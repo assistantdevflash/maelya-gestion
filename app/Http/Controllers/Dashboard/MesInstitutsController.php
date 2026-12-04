@@ -3,8 +3,15 @@
 namespace App\Http\Controllers\Dashboard;
 
 use App\Http\Controllers\Controller;
-use App\Models\Institut;
+use App\Models\Client;
+use App\Models\Credit;
 use App\Models\EtablissementType;
+use App\Models\Institut;
+use App\Models\Produit;
+use App\Models\RendezVous;
+use App\Models\User;
+use App\Models\Vente;
+use App\Services\PlanLimitesService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
@@ -23,7 +30,7 @@ class MesInstitutsController extends Controller
 
         // Inclure l'institut principal s'il n'est pas déjà dans la liste
         $primaryInstitut = $user->institut;
-        if ($primaryInstitut && !$instituts->contains('id', $primaryInstitut->id)) {
+        if ($primaryInstitut && ! $instituts->contains('id', $primaryInstitut->id)) {
             $instituts = $instituts->prepend($primaryInstitut->loadCount('users'));
         }
 
@@ -50,7 +57,7 @@ class MesInstitutsController extends Controller
 
         $nbActuels = Institut::where('proprietaire_id', $user->id)->count();
         // Compter aussi l'institut principal
-        if ($user->institut && !Institut::where('proprietaire_id', $user->id)->where('id', $user->institut_id)->exists()) {
+        if ($user->institut && ! Institut::where('proprietaire_id', $user->id)->where('id', $user->institut_id)->exists()) {
             $nbActuels++;
         }
 
@@ -59,13 +66,13 @@ class MesInstitutsController extends Controller
         }
 
         $data = $request->validate([
-            'nom'       => ['required', 'string', 'max:100'],
-            'ville'     => ['nullable', 'string', 'max:100'],
-            'adresse'   => ['nullable', 'string', 'max:255'],
+            'nom' => ['required', 'string', 'max:100'],
+            'ville' => ['nullable', 'string', 'max:100'],
+            'adresse' => ['nullable', 'string', 'max:255'],
             'telephone' => ['nullable', 'string', 'max:20'],
-            'email'     => ['nullable', 'email', 'max:150'],
-            'type'      => ['required', 'string', Rule::exists('etablissement_types', 'code')->where('actif', true)],
-            'logo'      => ['nullable', 'image', 'max:2048'],
+            'email' => ['nullable', 'email', 'max:150'],
+            'type' => ['required', 'string', Rule::exists('etablissement_types', 'code')->where('actif', true)],
+            'logo' => ['nullable', 'image', 'max:2048'],
         ]);
 
         // Gérer l'upload du logo
@@ -75,8 +82,8 @@ class MesInstitutsController extends Controller
 
         $institut = Institut::create([
             ...$data,
-            'type'            => $data['type'],
-            'actif'           => true,
+            'type' => $data['type'],
+            'actif' => true,
         ]);
 
         $institut->forceFill(['proprietaire_id' => $user->id])->save();
@@ -95,29 +102,29 @@ class MesInstitutsController extends Controller
         abort_unless($aAcces, 403, 'Accès refusé.');
 
         $data = $request->validate([
-            'nom'       => ['required', 'string', 'max:100'],
-            'ville'     => ['nullable', 'string', 'max:100'],
-            'adresse'   => ['nullable', 'string', 'max:255'],
+            'nom' => ['required', 'string', 'max:100'],
+            'ville' => ['nullable', 'string', 'max:100'],
+            'adresse' => ['nullable', 'string', 'max:255'],
             'telephone' => ['nullable', 'string', 'max:20'],
-            'email'     => ['nullable', 'email', 'max:150'],
-            'type'      => ['required', 'string', Rule::exists('etablissement_types', 'code')->where('actif', true)],
-            'couleur_primaire'   => ['nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'email' => ['nullable', 'email', 'max:150'],
+            'type' => ['required', 'string', Rule::exists('etablissement_types', 'code')->where('actif', true)],
+            'couleur_primaire' => ['nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'couleur_secondaire' => ['nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
-            'couleur_accent'     => ['nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'couleur_accent' => ['nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
             // Horaires d'ouverture : servent à refuser les RDV hors créneaux
-            'heure_ouverture'    => ['nullable', 'date_format:H:i'],
-            'heure_fermeture'    => ['nullable', 'date_format:H:i'],
-            'jours_ouverture'    => ['nullable', 'array'],
-            'jours_ouverture.*'  => ['integer', 'between:1,7'],
+            'heure_ouverture' => ['nullable', 'date_format:H:i'],
+            'heure_fermeture' => ['nullable', 'date_format:H:i'],
+            'jours_ouverture' => ['nullable', 'array'],
+            'jours_ouverture.*' => ['integer', 'between:1,7'],
             // Mentions légales obligatoires sur les documents commerciaux
-            'rccm'          => ['nullable', 'string', 'max:50'],
+            'rccm' => ['nullable', 'string', 'max:50'],
             'numero_fiscal' => ['nullable', 'string', 'max:50'],
             // Gestion de stock
             'stock_negatif_autorise' => ['nullable', 'boolean'],
             // Facturation : séquence des numéros et relances clients
-            'facturation_sequence'   => ['nullable', 'in:journaliere,annuelle'],
+            'facturation_sequence' => ['nullable', 'in:journaliere,annuelle'],
             'facture_relance_active' => ['nullable', 'boolean'],
-            'facture_relance_message'=> ['nullable', 'string', 'max:2000'],
+            'facture_relance_message' => ['nullable', 'string', 'max:2000'],
         ]);
 
         // Les jours cochés sont transmis sous forme de tableau de cases à cocher
@@ -129,7 +136,7 @@ class MesInstitutsController extends Controller
         // qui les affiche : le formulaire principal ne doit pas les réinitialiser.
         if ($request->boolean('_facturation')) {
             $data['facture_relance_active'] = $request->boolean('facture_relance_active');
-            $data['facturation_sequence']   = $data['facturation_sequence'] ?? 'journaliere';
+            $data['facturation_sequence'] = $data['facturation_sequence'] ?? 'journaliere';
             $data['stock_negatif_autorise'] = $request->boolean('stock_negatif_autorise');
         } else {
             unset($data['facturation_sequence'], $data['facture_relance_active'], $data['facture_relance_message'], $data['stock_negatif_autorise']);
@@ -138,7 +145,7 @@ class MesInstitutsController extends Controller
         $institut->update($data);
 
         return redirect()->route('dashboard.mes-instituts.edit', $institut)
-            ->with('success', "Fiche de \"" . $data['nom'] . "\" mise à jour.");
+            ->with('success', 'Fiche de "'.$data['nom'].'" mise à jour.');
     }
 
     public function updateLogo(Request $request, Institut $institut)
@@ -169,10 +176,10 @@ class MesInstitutsController extends Controller
         $aAcces = $institut->proprietaire_id === $user->id || $user->institut_id === $institut->id;
         abort_unless($aAcces, 403, 'Accès refusé.');
 
-        $institut->update(['vitrine_active' => !$institut->vitrine_active]);
+        $institut->update(['vitrine_active' => ! $institut->vitrine_active]);
 
         // Si on désactive la vitrine, on désactive aussi la réservation en ligne
-        if (!$institut->vitrine_active) {
+        if (! $institut->vitrine_active) {
             $institut->update(['reservation_en_ligne' => false]);
         }
 
@@ -190,12 +197,12 @@ class MesInstitutsController extends Controller
         abort_unless($aAcces, 403, 'Accès refusé.');
 
         // Impossible d'activer la réservation si la vitrine est désactivée
-        if (!$institut->vitrine_active && !$institut->reservation_en_ligne) {
+        if (! $institut->vitrine_active && ! $institut->reservation_en_ligne) {
             return redirect()->route('dashboard.mes-instituts.index')
                 ->with('error', 'Activez d\'abord la page vitrine avant d\'activer la réservation en ligne.');
         }
 
-        $institut->update(['reservation_en_ligne' => !$institut->reservation_en_ligne]);
+        $institut->update(['reservation_en_ligne' => ! $institut->reservation_en_ligne]);
 
         $msg = $institut->reservation_en_ligne
             ? "Réservation en ligne activée pour \"{$institut->nom}\"."
@@ -220,11 +227,16 @@ class MesInstitutsController extends Controller
         // Un établissement en sommeil (quota du plan dépassé) n'est pas utilisable
         if ($institut->estEnSommeil()) {
             return back()->with('error', "L'établissement \"{$institut->nom}\" est en sommeil : "
-                . ($institut->sommeil_motif ?: 'limite du plan atteinte.')
-                . ' Passez à un plan supérieur pour le réactiver.');
+                .($institut->sommeil_motif ?: 'limite du plan atteinte.')
+                .' Passez à un plan supérieur pour le réactiver.');
         }
 
         session(['current_institut_id' => $institut->id]);
+
+        // Mémorisé une requête : si la page courante n'existe pas dans le nouvel
+        // établissement (module métier absent, enregistrement rattaché à
+        // l'ancien…), on ramène l'utilisateur au tableau de bord au lieu d'un 404.
+        session()->flash('institut_switch', $institut->nom);
 
         return redirect()->back();
     }
@@ -238,11 +250,11 @@ class MesInstitutsController extends Controller
 
         abort_unless($institut->proprietaire_id === $user->id, 403, 'Accès refusé.');
 
-        $ok = app(\App\Services\PlanLimitesService::class)->reactiverInstitut($institut, $user);
+        $ok = app(PlanLimitesService::class)->reactiverInstitut($institut, $user);
 
-        if (!$ok) {
+        if (! $ok) {
             return back()->with('error', 'Votre plan ne permet pas de réactiver cet établissement. '
-                . 'Passez à un plan supérieur pour augmenter votre quota.');
+                .'Passez à un plan supérieur pour augmenter votre quota.');
         }
 
         return back()->with('success', "L'établissement \"{$institut->nom}\" est de nouveau actif.");
@@ -263,18 +275,18 @@ class MesInstitutsController extends Controller
         $aAcces = $institut->proprietaire_id === $user->id || $user->institut_id === $institut->id;
         abort_unless($aAcces, 403, 'Accès refusé.');
 
-        $debutMois     = now()->startOfMonth();
+        $debutMois = now()->startOfMonth();
         $moisPrecedent = now()->subMonthNoOverflow()->startOfMonth();
 
-        $ventesMois = \App\Models\Vente::withoutGlobalScopes()
+        $ventesMois = Vente::withoutGlobalScopes()
             ->where('institut_id', $institut->id)
             ->where('statut', 'validee')
             ->where('created_at', '>=', $debutMois);
 
-        $caMois       = (int) (clone $ventesMois)->sum('total');
+        $caMois = (int) (clone $ventesMois)->sum('total');
         $nbVentesMois = (clone $ventesMois)->count();
 
-        $caPrecedent = (int) \App\Models\Vente::withoutGlobalScopes()
+        $caPrecedent = (int) Vente::withoutGlobalScopes()
             ->where('institut_id', $institut->id)
             ->where('statut', 'validee')
             ->where('created_at', '>=', $moisPrecedent)
@@ -286,40 +298,40 @@ class MesInstitutsController extends Controller
             : null;
 
         $stats = [
-            'clients'         => \App\Models\Client::withoutGlobalScopes()
+            'clients' => Client::withoutGlobalScopes()
                 ->where('institut_id', $institut->id)->where('actif', true)->count(),
-            'nouveaux_clients' => \App\Models\Client::withoutGlobalScopes()
+            'nouveaux_clients' => Client::withoutGlobalScopes()
                 ->where('institut_id', $institut->id)->where('actif', true)
                 ->where('created_at', '>=', $debutMois)->count(),
-            'produits'        => \App\Models\Produit::withoutGlobalScopes()
+            'produits' => Produit::withoutGlobalScopes()
                 ->where('institut_id', $institut->id)->where('actif', true)->count(),
-            'ca_mois'         => $caMois,
-            'ventes_mois'     => $nbVentesMois,
-            'ca_precedent'    => $caPrecedent,
-            'evolution'       => $evolution,
-            'credits_encours' => (int) \App\Models\Credit::withoutGlobalScopes()
+            'ca_mois' => $caMois,
+            'ventes_mois' => $nbVentesMois,
+            'ca_precedent' => $caPrecedent,
+            'evolution' => $evolution,
+            'credits_encours' => (int) Credit::withoutGlobalScopes()
                 ->where('institut_id', $institut->id)->where('statut', 'en_cours')->sum('reste_a_payer'),
-            'rdv_a_venir'     => \App\Models\RendezVous::withoutGlobalScopes()
+            'rdv_a_venir' => RendezVous::withoutGlobalScopes()
                 ->where('institut_id', $institut->id)
                 ->whereIn('statut', ['en_attente', 'confirme'])
                 ->where('debut_le', '>=', now())
                 ->count(),
         ];
 
-        $equipe = \App\Models\User::where('institut_id', $institut->id)
+        $equipe = User::where('institut_id', $institut->id)
             ->orderBy('prenom')
             ->get();
 
-        $dernieresVentes = \App\Models\Vente::withoutGlobalScopes()
+        $dernieresVentes = Vente::withoutGlobalScopes()
             ->where('institut_id', $institut->id)
             ->with('client')
             ->latest()
             ->limit(6)
             ->get();
 
-        $typeLabel   = EtablissementType::libellePour($institut->type);
-        $estCourant  = $institut->id === $user->currentInstitutId();
-        $vitrineUrl  = route('vitrine.show', $institut->slug);
+        $typeLabel = EtablissementType::libellePour($institut->type);
+        $estCourant = $institut->id === $user->currentInstitutId();
+        $vitrineUrl = route('vitrine.show', $institut->slug);
 
         return view('dashboard.mes-instituts.show', compact(
             'institut', 'stats', 'equipe', 'dernieresVentes',
@@ -336,6 +348,7 @@ class MesInstitutsController extends Controller
         abort_unless($aAcces, 403);
 
         $etablissementTypes = EtablissementType::actifs()->ordered()->get();
+
         return view('dashboard.mes-instituts.edit', compact('institut', 'etablissementTypes'));
     }
 
@@ -357,9 +370,9 @@ class MesInstitutsController extends Controller
         abort_unless($institut->proprietaire_id === $user->id || $user->institut_id === $institut->id, 403);
 
         $data = $request->validate([
-            'couleur_primaire'   => ['required', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'couleur_primaire' => ['required', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'couleur_secondaire' => ['required', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
-            'couleur_accent'     => ['required', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'couleur_accent' => ['required', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
         ]);
 
         $institut->update($data);
@@ -375,9 +388,9 @@ class MesInstitutsController extends Controller
         abort_unless($institut->proprietaire_id === $user->id || $user->institut_id === $institut->id, 403);
 
         $institut->update([
-            'couleur_primaire'   => '#7c3aed',
+            'couleur_primaire' => '#7c3aed',
             'couleur_secondaire' => '#ec4899',
-            'couleur_accent'     => '#f59e0b',
+            'couleur_accent' => '#f59e0b',
         ]);
 
         return back()->with('success', 'Couleurs réinitialisées aux valeurs par défaut.');

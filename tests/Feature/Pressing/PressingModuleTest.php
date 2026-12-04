@@ -123,6 +123,52 @@ class PressingModuleTest extends TestCase
         $this->assertStringNotContainsString('dashboard.pressing', $nav);
     }
 
+    public function test_changer_d_etablissement_depuis_une_page_module_redirige_vers_le_dashboard(): void
+    {
+        $this->creerTypePressing();
+        $user = $this->creerAdmin([], ['type' => 'pressing']);
+
+        $this->actingAs($user)
+            ->get(route('dashboard.pressing.depots.index'))
+            ->assertOk();
+
+        $salon = $this->creerInstitut(['nom' => 'Salon secondaire', 'type' => 'salon_coiffure']);
+        $salon->forceFill(['proprietaire_id' => $user->id])->save();
+
+        $this->actingAs($user)
+            ->from(route('dashboard.pressing.depots.index'))
+            ->post(route('dashboard.mes-instituts.switch', $salon))
+            ->assertRedirect(route('dashboard.pressing.depots.index'));
+
+        // Le navigateur recharge la page courante : le module n'existe pas ici
+        $this->actingAs($user)
+            ->get(route('dashboard.pressing.depots.index'))
+            ->assertRedirect(route('dashboard.index'))
+            ->assertSessionHas('warning');
+
+        $this->actingAs($user)
+            ->get(route('dashboard.index'))
+            ->assertOk();
+    }
+
+    public function test_changer_d_etablissement_reste_sur_la_page_si_elle_existe_toujours(): void
+    {
+        $this->creerTypePressing();
+        $user = $this->creerAdmin([], ['type' => 'pressing']);
+
+        $autrePressing = $this->creerInstitut(['nom' => 'Pressing secondaire', 'type' => 'pressing']);
+        $autrePressing->forceFill(['proprietaire_id' => $user->id])->save();
+
+        $this->actingAs($user)
+            ->from(route('dashboard.pressing.depots.index'))
+            ->post(route('dashboard.mes-instituts.switch', $autrePressing))
+            ->assertRedirect(route('dashboard.pressing.depots.index'));
+
+        $this->actingAs($user)
+            ->get(route('dashboard.pressing.depots.index'))
+            ->assertOk();
+    }
+
     public function test_les_routes_pressing_sont_inaccessibles_sans_module(): void
     {
         $user = $this->creerAdmin();

@@ -236,6 +236,13 @@ Un dépôt dont des articles ont déjà été retirés ne peut plus être annul�
 - Le bouton « Imprimer » lance directement la boîte d'impression via l'iframe
   commune `printPDF()` (même comportement que le ticket de vente), sans ouvrir
   de nouvel onglet.
+- Changement d'établissement depuis le sélecteur de la sidebar : la bascule
+  pose un flash `institut_switch` contenant le nom du nouvel établissement.
+  Si la page rechargée n'existe plus dans ce contexte (module métier absent,
+  enregistrement rattaché à l'ancien établissement…), le handler d'exceptions
+  (`bootstrap/app.php`) transforme le 404 en redirection vers le tableau de
+  bord avec un message d'information. Un 404 direct, sans bascule, reste un
+  404 (pas de fuite d'URL entre établissements).
 - Barre de navigation mobile (`lg:hidden`) : elle conserve l'entrée
   « Accueil » (tableau de bord) et reprend ensuite les entrées du module
   (max. 4, filtrées par rôle et par `Route::has`). Les libellés courts
