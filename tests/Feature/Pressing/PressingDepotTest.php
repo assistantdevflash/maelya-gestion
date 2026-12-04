@@ -425,6 +425,28 @@ class PressingDepotTest extends TestCase
         $this->assertDatabaseMissing('clients', ['telephone' => '0709999999']);
     }
 
+    public function test_le_bouton_ajouter_une_ligne_est_place_apres_la_derniere_ligne(): void
+    {
+        $user = $this->adminPressing();
+
+        $html = $this->actingAs($user)
+            ->get(route('dashboard.pressing.depots.create'))
+            ->assertOk()
+            ->getContent();
+
+        $header = strpos($html, 'Pièces déposées');
+        $bouton = strpos($html, 'Ajouter une ligne', $header);
+
+        $this->assertNotFalse($header);
+        $this->assertNotFalse($bouton);
+
+        $avantBouton = substr($html, 0, $bouton);
+        $dernierTemplate = strrpos($avantBouton, '</template>');
+
+        $this->assertNotFalse($dernierTemplate);
+        $this->assertGreaterThan($header, $dernierTemplate);
+    }
+
     public function test_le_formulaire_masque_le_client_de_passage_et_filtre_les_prestations(): void
     {
         $user = $this->adminPressing();

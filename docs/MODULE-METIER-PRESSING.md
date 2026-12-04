@@ -172,6 +172,8 @@ supplémentaire.
 - Le dépôt est retrouvable depuis la **recherche globale** du tableau de bord
   par son numéro, son code de retrait, le nom ou le téléphone du client
   (uniquement pour les établissements dont le module pressing est actif).
+- Le bouton « Ajouter une ligne » est placé sous la dernière ligne, aligné à
+  droite, pour enchaîner rapidement la saisie des pièces.
 
 ### 5.2. Statuts
 

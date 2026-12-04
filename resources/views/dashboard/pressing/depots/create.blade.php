@@ -108,13 +108,7 @@
 
             {{-- Lignes --}}
             <div class="card p-5 space-y-4">
-                <div class="flex items-center justify-between gap-3">
-                    <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Pièces déposées</h2>
-                    <button type="button" @click="ajouterLigne()" class="btn-secondary text-xs py-1.5 px-3">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v12m6-6H6"/></svg>
-                        Ajouter une ligne
-                    </button>
-                </div>
+                <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Pièces déposées</h2>
 
                 <div class="space-y-3">
                     <template x-for="(ligne, index) in lignes" :key="index">
@@ -188,6 +182,13 @@
                             </div>
                         </div>
                     </template>
+                </div>
+
+                <div class="flex justify-end">
+                    <button type="button" @click="ajouterLigne()" class="btn-secondary text-xs py-1.5 px-3">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v12m6-6H6"/></svg>
+                        Ajouter une ligne
+                    </button>
                 </div>
             </div>
 
