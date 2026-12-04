@@ -4,6 +4,7 @@ namespace Tests\Feature\Pressing;
 
 use App\Models\Avoir;
 use App\Models\CategoriePrestation;
+use App\Models\Client;
 use App\Models\EtablissementType;
 use App\Models\PressingDepot;
 use App\Models\User;
@@ -240,5 +241,54 @@ class PressingDepotTest extends TestCase
             ->get(route('dashboard.clients.show', $depot->client))
             ->assertOk()
             ->assertSee('#'.$depot->numero);
+    }
+
+    public function test_un_client_selectionne_prime_sur_les_champs_de_passage(): void
+    {
+        $user = $this->adminPressing();
+
+        $client = Client::create([
+            'institut_id' => $user->institut_id,
+            'type_client' => 'personne_physique',
+            'prenom' => 'Frank',
+            'nom' => 'Ballo',
+            'telephone' => '0700000001',
+            'actif' => true,
+            'points_fidelite' => 0,
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('dashboard.pressing.depots.store'), [
+                'client_id' => $client->id,
+                // Ces champs sont masqués côté interface dès qu'un client est
+                // sélectionné ; le serveur doit malgré tout privilégier client_id.
+                'client_nom' => 'Autre Personne',
+                'client_telephone' => '0709999999',
+                'lignes' => [
+                    ['designation' => 'Chemise', 'quantite' => 1, 'prix_unitaire' => 1000],
+                ],
+                'montant_paye' => 0,
+                'mode_paiement' => 'cash',
+            ])
+            ->assertRedirect();
+
+        $depot = PressingDepot::latest('created_at')->firstOrFail();
+
+        $this->assertSame($client->id, $depot->client_id);
+        $this->assertDatabaseMissing('clients', ['telephone' => '0709999999']);
+    }
+
+    public function test_le_formulaire_masque_le_client_de_passage_et_filtre_les_prestations(): void
+    {
+        $user = $this->adminPressing();
+
+        $html = $this->actingAs($user)
+            ->get(route('dashboard.pressing.depots.create'))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('x-show="!selected"', $html);
+        $this->assertStringContainsString(':disabled="selected"', $html);
+        $this->assertStringContainsString('prestationsDisponibles(index)', $html);
     }
 }

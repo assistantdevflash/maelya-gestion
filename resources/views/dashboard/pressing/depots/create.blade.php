@@ -62,25 +62,30 @@
                     <p x-show="selected" x-cloak class="mt-2 text-xs text-emerald-600 dark:text-emerald-400">
                         Client sélectionné : <span class="font-semibold" x-text="selected?.nom"></span>
                     </p>
-                </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                        <label class="form-label">Ou nom du client de passage</label>
-                        <input type="text" name="client_nom" value="{{ old('client_nom') }}" maxlength="100"
-                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100"
-                               placeholder="Ex : Awa Traoré">
-                    </div>
-                    <div>
-                        <label class="form-label">Téléphone</label>
-                        <input type="text" name="client_telephone" value="{{ old('client_telephone') }}" maxlength="30"
-                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100"
-                               placeholder="Ex : 0701020304">
+                    {{-- Client de passage : masqué dès qu'un client existant est sélectionné. --}}
+                    <div x-show="!selected" x-cloak class="mt-3 space-y-3">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="form-label">Ou nom du client de passage</label>
+                                <input type="text" name="client_nom" value="{{ old('client_nom') }}" maxlength="100"
+                                       :disabled="selected"
+                                       class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100"
+                                       placeholder="Ex : Awa Traoré">
+                            </div>
+                            <div>
+                                <label class="form-label">Téléphone</label>
+                                <input type="text" name="client_telephone" value="{{ old('client_telephone') }}" maxlength="30"
+                                       :disabled="selected"
+                                       class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100"
+                                       placeholder="Ex : 0701020304">
+                            </div>
+                        </div>
+                        <p class="text-xs text-gray-400 dark:text-slate-500">
+                            Laissez vide pour un dépôt anonyme. Un client existant est retrouvé automatiquement par son téléphone.
+                        </p>
                     </div>
                 </div>
-                <p class="text-xs text-gray-400 dark:text-slate-500">
-                    Laissez vide pour un dépôt anonyme. Un client existant est retrouvé automatiquement par son téléphone.
-                </p>
             </div>
 
             {{-- Dates et notes --}}
@@ -129,7 +134,7 @@
                                             @change="choisirPrestation(index, $event.target.value)"
                                             class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
                                         <option value="">— Saisie libre —</option>
-                                        <template x-for="p in prestations" :key="p.id">
+                                        <template x-for="p in prestationsDisponibles(index)" :key="p.id">
                                             <option :value="p.id" x-text="p.nom + ' — ' + format(p.prix) + ' F'"></option>
                                         </template>
                                     </select>
@@ -288,6 +293,18 @@
 
                     this.lignes[index].designation = prestation.nom;
                     this.lignes[index].prix_unitaire = prestation.prix;
+                },
+
+                /**
+                 * Une prestation déjà choisie sur une autre ligne ne doit pas
+                 * être proposée à nouveau : on évite les doublons de tarif.
+                 */
+                prestationsDisponibles(index) {
+                    const dejaChoisies = this.lignes
+                        .filter((ligne, i) => i !== index && ligne.prestation_id)
+                        .map((ligne) => ligne.prestation_id);
+
+                    return this.prestations.filter((prestation) => !dejaChoisies.includes(prestation.id));
                 },
 
                 format(montant) {

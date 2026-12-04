@@ -165,6 +165,10 @@ supplémentaire.
 - Code de retrait court (pour le suivi public / le ticket).
 - Calcul serveur du total (le total envoyé par le navigateur n'est jamais
   utilisé).
+- Dès qu'un client existant est sélectionné, les champs « client de passage »
+  et leur aide sont masqués et désactivés.
+- Une prestation déjà choisie sur une ligne n'est plus proposée dans les
+  listes déroulantes des autres lignes, pour éviter les doublons de tarif.
 
 ### 5.2. Statuts
 
