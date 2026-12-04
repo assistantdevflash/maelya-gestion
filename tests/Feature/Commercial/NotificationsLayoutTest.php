@@ -19,15 +19,15 @@ class NotificationsLayoutTest extends TestCase
     public function test_un_commercial_voit_la_page_dans_le_layout_commercial(): void
     {
         $user = User::factory()->create([
-            'prenom'      => 'Awa',
+            'prenom' => 'Awa',
             'nom_famille' => 'Diomandé',
-            'role'        => 'commercial',
-            'actif'       => true,
+            'role' => 'commercial',
+            'actif' => true,
         ]);
 
         CommercialProfile::create([
             'user_id' => $user->id,
-            'code'    => strtoupper(Str::random(6)),
+            'code' => strtoupper(Str::random(6)),
         ]);
 
         $html = $this->actingAs($user)
@@ -41,7 +41,7 @@ class NotificationsLayoutTest extends TestCase
 
         // La barre de recherche globale de l'espace établissement ne doit pas
         // apparaître.
-        $this->assertStringNotContainsString('Rechercher client, vente, devis', $html);
+        $this->assertStringNotContainsString('global-search-overlay', $html);
     }
 
     public function test_un_administrateur_garde_le_layout_du_tableau_de_bord(): void
@@ -53,7 +53,7 @@ class NotificationsLayoutTest extends TestCase
             ->assertOk()
             ->getContent();
 
-        $this->assertStringContainsString('Rechercher client, vente, devis', $html);
+        $this->assertStringContainsString('global-search-overlay', $html);
         $this->assertStringNotContainsString('Guide Porte-à-Porte', $html);
     }
 }

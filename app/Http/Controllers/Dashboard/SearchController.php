@@ -9,6 +9,7 @@ use App\Models\Commande;
 use App\Models\Devis;
 use App\Models\Facture;
 use App\Models\Prestation;
+use App\Models\PressingDepot;
 use App\Models\Produit;
 use App\Models\RendezVous;
 use App\Models\Vente;
@@ -62,6 +63,41 @@ class SearchController extends Controller
                 'url'        => route('dashboard.ventes.show', $v),
                 'icone'      => 'vente',
             ]);
+
+        // ── Dépôts pressing (module métier actif) ──
+        $depotsPressing = collect();
+        if (auth()->user()->aModule('pressing')) {
+            $codeRetrait = strtoupper($q);
+
+            $depotsPressing = PressingDepot::where('institut_id', $institutId)
+                ->where(function ($sql) use ($q, $codeRetrait) {
+                    $sql->whereRaw('UPPER(code_retrait) LIKE ?', ['%' . $codeRetrait . '%'])
+                        ->orWhere('numero', 'like', "%{$q}%")
+                        ->orWhereHas('client', function ($q2) use ($q) {
+                            $q2->where('prenom', 'like', "%{$q}%")
+                                ->orWhere('nom', 'like', "%{$q}%")
+                                ->orWhere('raison_sociale', 'like', "%{$q}%")
+                                ->orWhere('telephone', 'like', "%{$q}%");
+                        });
+                })
+                ->with('client:id,prenom,nom,type_client,raison_sociale,telephone')
+                ->latest('date_depot')
+                ->limit($limit)
+                ->get([
+                    'id', 'numero', 'code_retrait', 'statut', 'statut_paiement',
+                    'montant_total', 'montant_paye', 'date_retrait_prevue',
+                    'client_id', 'date_depot',
+                ])
+                ->map(fn ($d) => [
+                    'id'         => $d->id,
+                    'label'      => 'Dépôt #' . $d->numero . ' — ' . $d->code_retrait,
+                    'sous_label' => ($d->client?->nom_complet ?? 'Client de passage')
+                        . ' · ' . $d->statut_label
+                        . ' · retrait ' . ($d->date_retrait_prevue?->format('d/m/Y') ?? '—'),
+                    'url'        => route('dashboard.pressing.depots.show', $d),
+                    'icone'      => 'pressing',
+                ]);
+        }
 
         // ── Rendez-vous ──
         $rdvs = RendezVous::where('institut_id', $institutId)
@@ -190,6 +226,7 @@ class SearchController extends Controller
         $groupes = collect([
             ['cle' => 'clients',    'titre' => 'Clients',         'icone' => 'client',     'resultats' => $clients],
             ['cle' => 'ventes',     'titre' => 'Ventes',          'icone' => 'vente',      'resultats' => $ventes],
+            ['cle' => 'pressings',  'titre' => 'Dépôts pressing', 'icone' => 'pressing',   'resultats' => $depotsPressing],
             ['cle' => 'devis',      'titre' => 'Devis',           'icone' => 'devis',      'resultats' => $devis],
             ['cle' => 'factures',   'titre' => 'Factures',        'icone' => 'facture',    'resultats' => $factures],
             ['cle' => 'commandes',  'titre' => 'Commandes boutique', 'icone' => 'commande', 'resultats' => $commandes],

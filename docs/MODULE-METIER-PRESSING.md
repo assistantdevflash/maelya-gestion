@@ -169,6 +169,9 @@ supplémentaire.
   et leur aide sont masqués et désactivés.
 - Une prestation déjà choisie sur une ligne n'est plus proposée dans les
   listes déroulantes des autres lignes, pour éviter les doublons de tarif.
+- Le dépôt est retrouvable depuis la **recherche globale** du tableau de bord
+  par son numéro, son code de retrait, le nom ou le téléphone du client
+  (uniquement pour les établissements dont le module pressing est actif).
 
 ### 5.2. Statuts
 
