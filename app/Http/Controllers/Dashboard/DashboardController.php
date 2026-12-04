@@ -282,13 +282,28 @@ class DashboardController extends Controller
             ];
         }
 
+        // Indicateurs du module lavage auto (uniquement si le type est rattaché).
+        $lavageStats = null;
+        if ($user->aModule('lavage_auto') && \Illuminate\Support\Facades\Schema::hasTable('lavage_passages')) {
+            $lavageStats = [
+                'en_attente'     => \App\Models\LavagePassage::enAttente()->count(),
+                'en_cours'       => \App\Models\LavagePassage::enCours()->count(),
+                'termines_jour'  => \App\Models\LavagePassage::termines()->duJour()->count(),
+                'impayes'        => \App\Models\LavagePassage::impayes()->count(),
+                'recette_jour'   => (int) Vente::query()
+                    ->where(fn ($q) => $q->whereNotNull('lavage_passage_id')->orWhereNotNull('lavage_abonnement_id'))
+                    ->whereDate('created_at', $today)
+                    ->sum('total'),
+            ];
+        }
+
         return view('dashboard.index', compact(
             'caJour', 'caMois', 'creditMois', 'nbClients', 'ventesJour', 'ventesMois',
             'nouveauxClientsJour', 'depensesMois', 'resultatMois', 'resultatMoisPrec',
             'paiementsCash', 'paiementsMobile', 'paiementsCarte', 'paiementsMixte', 'paiementsCredit',
             'labels', 'data', 'chartData', 'dernieresVentes', 'alertesStock', 'nbAlertesStock',
             'abonnement', 'joursRestants', 'anniversairesAujourdhui', 'abonnementSursis', 'sursisJours',
-            'rdvsAvenir', 'pressingStats',
+            'rdvsAvenir', 'pressingStats', 'lavageStats',
             'caJourPrec', 'caMoisPrec', 'ventesJourPrec', 'ventesMoisPrec',
             'evolutionCa', 'evolutionCaJour', 'evolutionCaMois',
             'evolutionVentesJour', 'evolutionVentesMois', 'evolutionClientsJour',

@@ -8,6 +8,7 @@ use App\Models\CodeReduction;
 use App\Models\Commande;
 use App\Models\Devis;
 use App\Models\Facture;
+use App\Models\LavagePassage;
 use App\Models\Prestation;
 use App\Models\PressingDepot;
 use App\Models\Produit;
@@ -96,6 +97,38 @@ class SearchController extends Controller
                         . ' · retrait ' . ($d->date_retrait_prevue?->format('d/m/Y') ?? '—'),
                     'url'        => route('dashboard.pressing.depots.show', $d),
                     'icone'      => 'pressing',
+                ]);
+        }
+
+        // ── Lavages (module métier actif) ──
+        $lavages = collect();
+        if (auth()->user()->aModule('lavage_auto')) {
+            $plaque = strtoupper(str_replace(' ', '', $q));
+
+            $lavages = LavagePassage::where('institut_id', $institutId)
+                ->where(function ($sql) use ($q, $plaque) {
+                    $sql->where('numero', 'like', "%{$q}%")
+                        ->orWhere('code_suivi', 'like', "%{$q}%")
+                        ->orWhereHas('vehicule', fn ($q2) => $q2->where('plaque', 'like', '%'.$plaque.'%'))
+                        ->orWhereHas('client', function ($q2) use ($q) {
+                            $q2->where('prenom', 'like', "%{$q}%")
+                                ->orWhere('nom', 'like', "%{$q}%")
+                                ->orWhere('raison_sociale', 'like', "%{$q}%")
+                                ->orWhere('telephone', 'like', "%{$q}%");
+                        });
+                })
+                ->with(['client:id,prenom,nom,type_client,raison_sociale,telephone', 'vehicule:id,plaque,marque,modele'])
+                ->latest('date_passage')
+                ->limit($limit)
+                ->get(['id', 'numero', 'code_suivi', 'statut', 'statut_paiement', 'montant_total', 'montant_paye', 'client_id', 'vehicule_id', 'date_passage'])
+                ->map(fn ($l) => [
+                    'id'         => $l->id,
+                    'label'      => 'Lavage #' . $l->numero . ($l->vehicule?->plaque ? ' — ' . $l->vehicule->plaque : ''),
+                    'sous_label' => ($l->client?->nom_complet ?? 'Client de passage')
+                        . ' · ' . $l->statut_label
+                        . ' · ' . $l->date_passage?->format('d/m/Y H:i'),
+                    'url'        => route('dashboard.lavage.passages.show', $l),
+                    'icone'      => 'lavage',
                 ]);
         }
 
@@ -227,6 +260,7 @@ class SearchController extends Controller
             ['cle' => 'clients',    'titre' => 'Clients',         'icone' => 'client',     'resultats' => $clients],
             ['cle' => 'ventes',     'titre' => 'Ventes',          'icone' => 'vente',      'resultats' => $ventes],
             ['cle' => 'pressings',  'titre' => 'Dépôts pressing', 'icone' => 'pressing',   'resultats' => $depotsPressing],
+            ['cle' => 'lavages',    'titre' => 'Lavages',          'icone' => 'lavage',     'resultats' => $lavages],
             ['cle' => 'devis',      'titre' => 'Devis',           'icone' => 'devis',      'resultats' => $devis],
             ['cle' => 'factures',   'titre' => 'Factures',        'icone' => 'facture',    'resultats' => $factures],
             ['cle' => 'commandes',  'titre' => 'Commandes boutique', 'icone' => 'commande', 'resultats' => $commandes],

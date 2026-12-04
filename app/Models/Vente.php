@@ -42,7 +42,7 @@ class Vente extends Model
     }
 
     protected $fillable = [
-        'institut_id', 'client_id', 'pressing_depot_id', 'user_id', 'numero', 'numero_facture', 'total',
+        'institut_id', 'client_id', 'pressing_depot_id', 'lavage_passage_id', 'lavage_abonnement_id', 'user_id', 'numero', 'numero_facture', 'total',
         'montant_paye', 'remise', 'pourboire', 'code_reduction_id',
         'mode_paiement', 'reference_paiement', 'montant_cash', 'montant_mobile', 'montant_carte',
         'statut', 'credit_statut', 'motif_annulation', 'annulee_le', 'annulee_par', 'notes', 'ip_address',
@@ -77,6 +77,16 @@ class Vente extends Model
     public function pressingDepot()
     {
         return $this->belongsTo(PressingDepot::class, 'pressing_depot_id');
+    }
+
+    public function lavagePassage()
+    {
+        return $this->belongsTo(LavagePassage::class, 'lavage_passage_id');
+    }
+
+    public function lavageAbonnement()
+    {
+        return $this->belongsTo(LavageAbonnement::class, 'lavage_abonnement_id');
     }
 
     public function user()

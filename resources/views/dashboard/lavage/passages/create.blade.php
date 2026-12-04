@@ -1,0 +1,356 @@
+<x-dashboard-layout>
+    @php
+        $prestationsData = $prestations->map(fn ($p) => [
+            'id'    => $p->id,
+            'nom'   => $p->nom,
+            'prix'  => (int) $p->prix,
+        ])->values();
+    @endphp
+
+    <div class="max-w-5xl mx-auto space-y-5"
+         x-data="lavagePassageForm(@js($prestationsData), @js(old('vehicule_plaque')), @js(old('vehicule_marque')), @js(old('vehicule_modele')), @js(old('vehicule_couleur')), @js(old('vehicule_type', 'citadine')))">
+        <div class="flex items-center gap-3">
+            <a href="{{ route('dashboard.lavage.passages.index') }}" class="btn-icon text-gray-400 hover:text-gray-600" title="Retour">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+            </a>
+            <div>
+                <h1 class="text-2xl font-display font-bold text-gray-900 dark:text-white tracking-tight">Nouveau lavage</h1>
+                <p class="text-sm text-gray-500 dark:text-slate-400 mt-0.5">Enregistrez le véhicule, les formules et l'encaissement.</p>
+            </div>
+        </div>
+
+        @if($errors->any())
+            <div class="alert-error">
+                <ul class="list-disc list-inside text-sm space-y-1">
+                    @foreach($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
+        <form method="POST" action="{{ route('dashboard.lavage.passages.store') }}" class="space-y-5">
+            @csrf
+
+            {{-- Véhicule --}}
+            <div class="card p-5 space-y-4">
+                <div class="flex items-center justify-between gap-2">
+                    <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Véhicule</h2>
+                    <span class="text-xs text-gray-400 dark:text-slate-500">La plaque crée la fiche automatiquement</span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div class="relative">
+                        <label class="form-label">Plaque *</label>
+                        <input type="text" name="vehicule_plaque" x-model="plaque" @input.debounce.300ms="rechercherVehicule()"
+                               maxlength="20" required placeholder="Ex : AB 123 CD"
+                               class="form-input uppercase dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                        <input type="hidden" name="vehicule_id" :value="selection?.id ?? ''">
+
+                        <div x-show="resultats.length > 0" x-cloak x-transition
+                             class="absolute z-20 mt-1 w-full bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-600 rounded-xl shadow-lg overflow-hidden">
+                            <template x-for="vehicule in resultats" :key="vehicule.id">
+                                <button type="button" @click="choisirVehicule(vehicule)"
+                                        class="w-full text-left px-4 py-2.5 hover:bg-gray-50 dark:hover:bg-slate-700 transition">
+                                    <span class="block text-sm font-semibold text-gray-900 dark:text-white" x-text="vehicule.plaque"></span>
+                                    <span class="block text-xs text-gray-400" x-text="vehicule.description + (vehicule.client ? ' · ' + vehicule.client : '')"></span>
+                                </button>
+                            </template>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="form-label">Type de véhicule</label>
+                        <select name="vehicule_type" x-model="type" class="form-select dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                            @foreach(\App\Models\LavageVehicule::TYPES as $code => $label)
+                                <option value="{{ $code }}">{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label">Marque</label>
+                        <input type="text" name="vehicule_marque" x-model="marque" maxlength="50"
+                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                    </div>
+                    <div>
+                        <label class="form-label">Modèle</label>
+                        <input type="text" name="vehicule_modele" x-model="modele" maxlength="50"
+                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                    </div>
+                    <div>
+                        <label class="form-label">Couleur</label>
+                        <input type="text" name="vehicule_couleur" x-model="couleur" maxlength="30"
+                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                    </div>
+                </div>
+
+                {{-- Carnet utilisable --}}
+                <template x-if="carnet">
+                    <label class="flex items-start gap-3 rounded-xl border border-emerald-200 dark:border-emerald-800/40 bg-emerald-50/60 dark:bg-emerald-950/20 p-3 cursor-pointer">
+                        <input type="checkbox" x-model="utiliserCarnet" class="mt-0.5 rounded border-gray-300 text-emerald-600">
+                        <span class="text-sm text-emerald-800 dark:text-emerald-300">
+                            Utiliser le carnet <strong x-text="carnet.libelle"></strong>
+                            (<span x-text="carnet.solde"></span> lavage(s) restant(s))
+                        </span>
+                    </label>
+                </template>
+                <input type="hidden" name="abonnement_id" :value="carnetActif ? carnet.id : ''">
+            </div>
+
+            {{-- Client --}}
+            <div class="card p-5 space-y-4" x-data="lavageClientPicker()">
+                <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Client</h2>
+
+                <div class="relative">
+                    <label class="form-label">Rechercher un client existant</label>
+                    <div class="relative">
+                        <input type="text" x-model="query" @input.debounce.300ms="search()" @focus="open = results.length > 0"
+                               placeholder="Nom ou téléphone…"
+                               class="form-input pr-10 dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                        <button type="button" x-show="selected" @click="effacer()" class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600" title="Retirer la sélection">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                        </button>
+                    </div>
+                    <input type="hidden" name="client_id" :value="selected?.id ?? ''">
+
+                    <div x-show="open && results.length > 0" x-transition x-cloak
+                         class="absolute z-20 mt-1 w-full bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-600 rounded-xl shadow-lg overflow-hidden">
+                        <template x-for="client in results" :key="client.id">
+                            <button type="button" @click="choisir(client)"
+                                    class="w-full text-left px-4 py-2.5 hover:bg-gray-50 dark:hover:bg-slate-700 transition">
+                                <span class="block text-sm font-medium text-gray-900 dark:text-white" x-text="client.nom"></span>
+                                <span class="block text-xs text-gray-400" x-text="client.telephone || '—'"></span>
+                            </button>
+                        </template>
+                    </div>
+
+                    <p x-show="selected" x-cloak class="mt-2 text-xs text-emerald-600 dark:text-emerald-400">
+                        Client sélectionné : <span class="font-semibold" x-text="selected?.nom"></span>
+                    </p>
+
+                    <div x-show="!selected" x-cloak class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="form-label">Ou nom du client de passage</label>
+                            <input type="text" name="client_nom" value="{{ old('client_nom') }}" maxlength="100"
+                                   :disabled="selected"
+                                   class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100"
+                                   placeholder="Ex : Awa Traoré">
+                        </div>
+                        <div>
+                            <label class="form-label">Téléphone</label>
+                            <input type="text" name="client_telephone" value="{{ old('client_telephone') }}" maxlength="30"
+                                   :disabled="selected"
+                                   class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100"
+                                   placeholder="Ex : 0701020304">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {{-- Formules --}}
+            <div class="card p-5 space-y-4">
+                <div class="flex items-center justify-between gap-2">
+                    <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Formules</h2>
+                    <span class="text-xs text-gray-400 dark:text-slate-500" x-text="lignes.length + ' ligne(s)'"></span>
+                </div>
+
+                <div class="space-y-3">
+                    <template x-for="(ligne, index) in lignes" :key="index">
+                        <div class="rounded-xl border border-gray-200 dark:border-slate-600 p-4 space-y-3 bg-gray-50/40 dark:bg-slate-800/30">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs font-semibold text-gray-500 dark:text-slate-400" x-text="'Ligne ' + (index + 1)"></span>
+                                <button type="button" @click="supprimerLigne(index)" x-show="lignes.length > 1"
+                                        class="text-red-500 hover:text-red-600 text-xs font-medium">
+                                    Supprimer
+                                </button>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div class="sm:col-span-2">
+                                    <label class="form-label">Formule *</label>
+                                    <select :name="'lignes[' + index + '][prestation_id]'" x-model="ligne.prestation_id" required
+                                            class="form-select dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                                        <option value="">Choisir une formule…</option>
+                                        <template x-for="prestation in prestationsDisponibles(index)" :key="prestation.id">
+                                            <option :value="prestation.id" x-text="prestation.nom + ' — ' + formatPrix(prestation.prix) + ' F'"></option>
+                                        </template>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="form-label">Quantité</label>
+                                    <input type="number" min="1" max="99" :name="'lignes[' + index + '][quantite]'"
+                                           x-model.number="ligne.quantite"
+                                           class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                                </div>
+                            </div>
+
+                            <p class="text-right text-sm font-semibold text-gray-700 dark:text-slate-200"
+                               x-text="formatPrix(sousTotal(ligne)) + ' F'"></p>
+                        </div>
+                    </template>
+                </div>
+
+                <div class="flex justify-end">
+                    <button type="button" @click="ajouterLigne()" class="btn-secondary text-sm">+ Ajouter une ligne</button>
+                </div>
+            </div>
+
+            {{-- Laveur et encaissement --}}
+            <div class="card p-5 space-y-4">
+                <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Laveur et encaissement</h2>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="form-label">Laveur affecté</label>
+                        <select name="employe_id" class="form-select dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                            <option value="">— Non affecté —</option>
+                            @foreach($employes as $employe)
+                                <option value="{{ $employe->id }}" @selected(old('employe_id') === $employe->id)>
+                                    {{ $employe->nom_complet }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label">Notes</label>
+                        <input type="text" name="notes" maxlength="1000" value="{{ old('notes') }}"
+                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100"
+                               placeholder="Consignes, rayures…">
+                    </div>
+                    <div>
+                        <label class="form-label">Montant encaissé (FCFA)</label>
+                        <input type="number" name="montant_paye" min="0" value="{{ old('montant_paye', 0) }}"
+                               :disabled="!!carnetActif"
+                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                    </div>
+                    <div>
+                        <label class="form-label">Mode de paiement</label>
+                        <select name="mode_paiement" :disabled="!!carnetActif"
+                                class="form-select dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                            <option value="cash">Espèces</option>
+                            <option value="mobile_money">Mobile Money</option>
+                            <option value="carte">Carte</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between gap-3 pt-2 border-t border-gray-100 dark:border-slate-700">
+                    <p class="text-sm text-gray-500 dark:text-slate-400">
+                        Total : <span class="font-bold text-gray-900 dark:text-white" x-text="formatPrix(total()) + ' FCFA'"></span>
+                    </p>
+                    <button type="submit" class="btn-primary">Enregistrer le lavage</button>
+                </div>
+            </div>
+        </form>
+    </div>
+
+    @push('scripts')
+    <script>
+        function lavageClientPicker() {
+            return {
+                query: '',
+                results: [],
+                open: false,
+                selected: null,
+                async search() {
+                    if (this.selected || this.query.length < 2) {
+                        this.results = [];
+                        return;
+                    }
+
+                    const reponse = await fetch('{{ route('dashboard.lavage.clients.recherche') }}?q=' + encodeURIComponent(this.query), {
+                        credentials: 'same-origin',
+                        headers: { 'Accept': 'application/json' },
+                    });
+
+                    this.results = reponse.ok ? await reponse.json() : [];
+                    this.open = true;
+                },
+                choisir(client) {
+                    this.selected = client;
+                    this.query = client.nom;
+                    this.open = false;
+                },
+                effacer() {
+                    this.selected = null;
+                    this.query = '';
+                    this.results = [];
+                },
+            };
+        }
+
+        function lavagePassageForm(prestations, plaque, marque, modele, couleur, type) {
+            return {
+                prestations,
+                lignes: [{ prestation_id: '', quantite: 1 }],
+                plaque: plaque || '',
+                marque: marque || '',
+                modele: modele || '',
+                couleur: couleur || '',
+                type: type || 'citadine',
+                selection: null,
+                carnet: null,
+                utiliserCarnet: false,
+                resultats: [],
+                async rechercherVehicule() {
+                    const terme = (this.plaque || '').trim();
+
+                    // Toute modification de la plaque invalide la sélection
+                    this.selection = null;
+                    this.carnet = null;
+                    this.utiliserCarnet = false;
+
+                    if (terme.length < 2) {
+                        this.resultats = [];
+                        return;
+                    }
+
+                    const reponse = await fetch('{{ route('dashboard.lavage.vehicules.recherche') }}?q=' + encodeURIComponent(terme), {
+                        credentials: 'same-origin',
+                        headers: { 'Accept': 'application/json' },
+                    });
+
+                    this.resultats = reponse.ok ? await reponse.json() : [];
+                },
+                choisirVehicule(vehicule) {
+                    this.selection = vehicule;
+                    this.plaque = vehicule.plaque;
+                    this.marque = vehicule.marque || '';
+                    this.modele = vehicule.modele || '';
+                    this.couleur = vehicule.couleur || '';
+                    this.type = vehicule.type_vehicule || 'citadine';
+                    this.carnet = vehicule.abonnement || null;
+                    this.utiliserCarnet = !!vehicule.abonnement;
+                    this.resultats = [];
+                },
+                get carnetActif() {
+                    return this.utiliserCarnet ? this.carnet : null;
+                },
+                ajouterLigne() {
+                    this.lignes.push({ prestation_id: '', quantite: 1 });
+                },
+                supprimerLigne(index) {
+                    this.lignes.splice(index, 1);
+                },
+                prestationsDisponibles(index) {
+                    const choisies = this.lignes
+                        .filter((ligne, i) => i !== index && ligne.prestation_id)
+                        .map(ligne => ligne.prestation_id);
+
+                    return this.prestations.filter(p => !choisies.includes(p.id));
+                },
+                sousTotal(ligne) {
+                    const prestation = this.prestations.find(p => p.id === ligne.prestation_id);
+
+                    return prestation ? prestation.prix * (parseInt(ligne.quantite) || 0) : 0;
+                },
+                total() {
+                    return this.lignes.reduce((somme, ligne) => somme + this.sousTotal(ligne), 0);
+                },
+                formatPrix(valeur) {
+                    return new Intl.NumberFormat('fr-FR').format(valeur || 0);
+                },
+            };
+        }
+    </script>
+    @endpush
+</x-dashboard-layout>

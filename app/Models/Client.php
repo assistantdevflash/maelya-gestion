@@ -41,6 +41,11 @@ class Client extends Model
         });
     }
 
+    public function lavagePassages()
+    {
+        return $this->hasMany(LavagePassage::class, 'client_id')->latest('date_passage');
+    }
+
     public function ventes()
     {
         return $this->hasMany(Vente::class, 'client_id');

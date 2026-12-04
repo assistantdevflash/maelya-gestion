@@ -40,9 +40,14 @@ class EtablissementTypeSeeder extends Seeder
             // Sur une installation neuve, les migrations passent avant le
             // seeder : le rattachement automatique de la migration ne trouve
             // donc encore aucune ligne. On le refait ici.
-            if (($type['code'] ?? null) === 'pressing'
-                && Schema::hasColumn('etablissement_types', 'module_metier')) {
-                $attributs['module_metier'] = 'pressing';
+            if (Schema::hasColumn('etablissement_types', 'module_metier')) {
+                if (($type['code'] ?? null) === 'pressing') {
+                    $attributs['module_metier'] = 'pressing';
+                }
+
+                if (($type['code'] ?? null) === 'lavage_auto') {
+                    $attributs['module_metier'] = 'lavage_auto';
+                }
             }
 
             EtablissementType::updateOrCreate(

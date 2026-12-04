@@ -438,6 +438,21 @@
                                 : 0
                         );
                     }
+                    $__moduleBadgeLavage = 0;
+                    if (is_array($__moduleConfig) && ($__moduleConfig['actif'] ?? false) && $__moduleMetier === 'lavage_auto') {
+                        $__iidLavage = session('current_institut_id', auth()->user()->institut_id);
+                        $__moduleBadgeLavage = \Illuminate\Support\Facades\Cache::remember(
+                            'sidebar_lavage_file_' . $__iidLavage,
+                            now()->addMinute(),
+                            fn () => \Illuminate\Support\Facades\Schema::hasTable('lavage_passages')
+                                ? \App\Models\LavagePassage::query()
+                                    ->where('institut_id', $__iidLavage)
+                                    ->whereIn('statut', ['en_attente', 'en_cours'])
+                                    ->whereDate('date_passage', now()->toDateString())
+                                    ->count()
+                                : 0
+                        );
+                    }
                 @endphp
                 @if(is_array($__moduleConfig) && ($__moduleConfig['actif'] ?? false))
                     <div class="module-metier-block mx-2 mt-10 rounded-2xl border border-primary-200 bg-gradient-to-b from-primary-50 via-white to-transparent p-2.5 shadow-sm dark:border-primary-500/25 dark:from-primary-500/[0.12] dark:via-primary-500/[0.05] dark:to-transparent dark:shadow-lg dark:shadow-primary-950/20"
@@ -465,6 +480,9 @@
                                     <span class="flex-1">{{ $__item['label'] }}</span>
                                     @if(($__item['route'] ?? '') === 'dashboard.pressing.retraits' && $__moduleBadge > 0)
                                     <span class="ml-auto inline-flex items-center justify-center w-5 h-5 text-[10px] font-bold text-white bg-amber-500 rounded-full">{{ $__moduleBadge }}</span>
+                                    @endif
+                                    @if(($__item['route'] ?? '') === 'dashboard.lavage.file' && $__moduleBadgeLavage > 0)
+                                    <span class="ml-auto inline-flex items-center justify-center w-5 h-5 text-[10px] font-bold text-white bg-amber-500 rounded-full">{{ $__moduleBadgeLavage }}</span>
                                     @endif
                                 </a>
                                 @endif
@@ -878,7 +896,7 @@
                     <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                     </svg>
-                    <span class="flex-1 text-left">Rechercher client, vente, dépôt, devis, facture...</span>
+                    <span class="flex-1 text-left">Rechercher client, vente, dépôt, lavage, devis, facture...</span>
                     <kbd class="hidden md:inline-flex items-center px-1.5 py-0.5 rounded-md bg-white dark:bg-slate-700 border border-gray-200 dark:border-slate-600 text-[10px] font-mono text-gray-400 dark:text-slate-400">⌘K</kbd>
                 </button>
             </div>
@@ -1100,7 +1118,7 @@
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                 </svg>
                 <input type="text" id="global-search-input"
-                       placeholder="Rechercher client, vente, dépôt, devis, facture..."
+                       placeholder="Rechercher client, vente, dépôt, lavage, devis, facture..."
                        class="flex-1 bg-transparent border-0 outline-none text-sm text-gray-900 dark:text-white placeholder-gray-400"
                        autocomplete="off">
                 <div id="global-search-spinner" class="hidden spinner spinner-sm flex-shrink-0" aria-hidden="true"></div>
@@ -1159,6 +1177,7 @@
             rdvs: '<svg class="w-3.5 h-3.5 text-purple-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>',
             prestations: '<svg class="w-3.5 h-3.5 text-primary-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.121 17.804A13.937 13.937 0 0112 16c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 11-6 0 3 3 0 016 0zm6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>',
             pressings: '<svg class="w-3.5 h-3.5 text-pink-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 4l4 2-2 4-2-1v11H8V9L6 10 4 6l4-2 4 2 4-2z"/></svg>',
+            lavages: '<svg class="w-3.5 h-3.5 text-sky-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/></svg>',
             produits: '<svg class="w-3.5 h-3.5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>',
             codes: '<svg class="w-3.5 h-3.5 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"/></svg>'
         };

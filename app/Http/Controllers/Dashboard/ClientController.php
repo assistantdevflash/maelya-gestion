@@ -283,6 +283,20 @@ class ClientController extends Controller
             ]);
         }
 
+        // Lavages auto : uniquement si l'établissement a le module actif.
+        if (auth()->user()->aModule('lavage_auto') && \Illuminate\Support\Facades\Schema::hasTable('lavage_passages')) {
+            foreach ($client->lavagePassages()->with('vehicule')->take(50)->get() as $passage) {
+                $timeline->push([
+                    'type'  => 'lavage',
+                    'date'  => $passage->date_passage,
+                    'titre' => 'Lavage ' . ($passage->vehicule?->plaque ?? $passage->numero) . ' · ' . number_format($passage->montant_total, 0, ',', ' ') . ' F',
+                    'sous'  => '#' . $passage->numero . ' · ' . $passage->statut_label,
+                    'url'   => route('dashboard.lavage.passages.show', $passage),
+                    'icon'  => '🚿',
+                ]);
+            }
+        }
+
         // Dépôts pressing : uniquement si l'établissement a le module actif.
         if (auth()->user()->aModule('pressing') && \Illuminate\Support\Facades\Schema::hasTable('pressing_depots')) {
             foreach ($client->pressingDepots()->take(50)->get() as $depot) {
@@ -336,7 +350,13 @@ class ClientController extends Controller
             $pressingDepots = $client->pressingDepots()->take(5)->get();
         }
 
-        return view('dashboard.clients.show', compact('client', 'ventes', 'rdvAVenir', 'rdvPasses', 'timeline', 'credits', 'devis', 'factures', 'commandes', 'codesReduction', 'avoirs', 'pressingDepots'));
+        // Derniers lavages (module métier actif uniquement).
+        $lavagePassages = collect();
+        if (auth()->user()->aModule('lavage_auto') && \Illuminate\Support\Facades\Schema::hasTable('lavage_passages')) {
+            $lavagePassages = $client->lavagePassages()->with('vehicule')->take(5)->get();
+        }
+
+        return view('dashboard.clients.show', compact('client', 'ventes', 'rdvAVenir', 'rdvPasses', 'timeline', 'credits', 'devis', 'factures', 'commandes', 'codesReduction', 'avoirs', 'pressingDepots', 'lavagePassages'));
     }
 
     public function update(Request $request, Client $client)

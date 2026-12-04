@@ -106,6 +106,23 @@
 
 ---
 
+### 6. [MODULE-METIER-LAVAGE-AUTO.md](./MODULE-METIER-LAVAGE-AUTO.md)
+**🚿 Deuxième module métier : Lavage auto**
+
+**Contenu :**
+- Fonctionnalités : lavages, file d'attente, carnets de lavages, formules
+- Production par laveur et statistiques
+- Modèle de données et flux techniques (carnet, encaissement, annulation)
+- Intégrations (recherche globale, fiche client, tableau de bord, barre mobile)
+- Tests et déploiement LWS
+
+**Quand l'utiliser :**
+- ✅ Exploiter ou faire évoluer le module lavage auto
+- ✅ Comprendre le modèle de carnet payé d'avance
+- ✅ Ajouter un troisième module métier en suivant le même canevas
+
+---
+
 ### 🆕 Je découvre le projet pour la première fois
 ```
 1. CONTEXTE-PROJET.md (sections "Vue d'ensemble" + "Architecture")

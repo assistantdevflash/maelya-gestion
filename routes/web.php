@@ -154,6 +154,14 @@ Route::get('/pressing/suivi/{depot}', [PressingPublicController::class, 'suivi']
     ->middleware(['signed', 'throttle:60,1'])
     ->name('pressing.suivi.public');
 
+// ─── Lavage auto : ticket et suivi public (liens signés) ────────────────────
+Route::get('/lavage/ticket/{passage}', [\App\Http\Controllers\LavagePublicController::class, 'ticket'])
+    ->middleware(['signed', 'throttle:30,1'])
+    ->name('lavage.ticket.public');
+Route::get('/lavage/suivi/{passage}', [\App\Http\Controllers\LavagePublicController::class, 'suivi'])
+    ->middleware(['signed', 'throttle:60,1'])
+    ->name('lavage.suivi.public');
+
 // ─── Inscription personnalisée (remplace Breeze) ─────────────────────────────
 Route::middleware('guest')->group(function () {
     Route::get('/inscription', [InscriptionController::class, 'index'])->name('inscription');
@@ -204,6 +212,39 @@ Route::middleware(['auth', 'abonnement.actif', 'email.verifie'])->prefix('dashbo
             Route::patch('tarifs/{prestation}/toggle', [PressingTarifController::class, 'toggle'])->name('tarifs.toggle');
             Route::delete('tarifs/{prestation}', [PressingTarifController::class, 'destroy'])->name('tarifs.destroy');
             Route::get('statistiques', [PressingStatistiqueController::class, 'index'])->name('statistiques');
+        });
+    });
+
+    // ─── Module métier Lavage auto ─────────────────────────────────────────
+    // Même principe que le pressing : un type non rattaché reçoit un 404 et
+    // conserve tous ses écrans habituels.
+    Route::prefix('lavage')->name('lavage.')->middleware('module:lavage_auto')->group(function () {
+        Route::get('lavages', [\App\Http\Controllers\Dashboard\Lavage\LavagePassageController::class, 'index'])->name('passages.index');
+        Route::get('lavages/creer', [\App\Http\Controllers\Dashboard\Lavage\LavagePassageController::class, 'create'])->name('passages.create');
+        Route::post('lavages', [\App\Http\Controllers\Dashboard\Lavage\LavagePassageController::class, 'store'])->name('passages.store');
+        Route::get('lavages/{passage}', [\App\Http\Controllers\Dashboard\Lavage\LavagePassageController::class, 'show'])->name('passages.show');
+        Route::post('lavages/{passage}/statut', [\App\Http\Controllers\Dashboard\Lavage\LavagePassageController::class, 'changerStatut'])->name('passages.statut');
+        Route::post('lavages/{passage}/paiement', [\App\Http\Controllers\Dashboard\Lavage\LavagePassageController::class, 'payer'])->name('passages.paiement');
+        Route::post('lavages/{passage}/annuler', [\App\Http\Controllers\Dashboard\Lavage\LavagePassageController::class, 'annuler'])->name('passages.annuler');
+        Route::get('lavages/{passage}/ticket', [\App\Http\Controllers\Dashboard\Lavage\LavagePassageController::class, 'ticket'])->name('passages.ticket');
+
+        Route::get('clients/recherche', [\App\Http\Controllers\Dashboard\Lavage\LavagePassageController::class, 'rechercheClients'])->name('clients.recherche');
+        Route::get('vehicules/recherche', [\App\Http\Controllers\Dashboard\Lavage\LavagePassageController::class, 'rechercheVehicules'])->name('vehicules.recherche');
+
+        Route::get('file', [\App\Http\Controllers\Dashboard\Lavage\LavageFileController::class, 'index'])->name('file');
+
+        Route::get('carnets', [\App\Http\Controllers\Dashboard\Lavage\LavageAbonnementController::class, 'index'])->name('abonnements.index');
+        Route::post('carnets', [\App\Http\Controllers\Dashboard\Lavage\LavageAbonnementController::class, 'store'])->name('abonnements.store');
+        Route::get('carnets/{abonnement}', [\App\Http\Controllers\Dashboard\Lavage\LavageAbonnementController::class, 'show'])->name('abonnements.show');
+        Route::post('carnets/{abonnement}/annuler', [\App\Http\Controllers\Dashboard\Lavage\LavageAbonnementController::class, 'annuler'])->name('abonnements.annuler');
+
+        Route::middleware('role:admin,gerant')->group(function () {
+            Route::get('formules', [\App\Http\Controllers\Dashboard\Lavage\LavageFormuleController::class, 'index'])->name('formules');
+            Route::post('formules', [\App\Http\Controllers\Dashboard\Lavage\LavageFormuleController::class, 'store'])->name('formules.store');
+            Route::put('formules/{prestation}', [\App\Http\Controllers\Dashboard\Lavage\LavageFormuleController::class, 'update'])->name('formules.update');
+            Route::patch('formules/{prestation}/toggle', [\App\Http\Controllers\Dashboard\Lavage\LavageFormuleController::class, 'toggle'])->name('formules.toggle');
+            Route::delete('formules/{prestation}', [\App\Http\Controllers\Dashboard\Lavage\LavageFormuleController::class, 'destroy'])->name('formules.destroy');
+            Route::get('statistiques', [\App\Http\Controllers\Dashboard\Lavage\LavageStatistiqueController::class, 'index'])->name('statistiques');
         });
     });
 

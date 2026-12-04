@@ -120,6 +120,29 @@ $currentTab = request('onglet', 'achats');
                 </div>
             </div>
             @endif
+
+            @if(isset($lavagePassages) && $lavagePassages->isNotEmpty())
+            <div class="card p-5">
+                <h3 class="font-semibold text-sm text-gray-700 dark:text-gray-200 mb-3 flex items-center gap-2">
+                    <span class="w-6 h-6 rounded-lg bg-sky-100 dark:bg-sky-500/20 flex items-center justify-center text-xs">🚿</span>
+                    Lavages auto
+                </h3>
+                <div class="space-y-2">
+                    @foreach($lavagePassages as $passage)
+                        <a href="{{ route('dashboard.lavage.passages.show', $passage) }}"
+                           class="flex items-center justify-between gap-2 p-2 -mx-2 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-800/50 transition">
+                            <span class="min-w-0">
+                                <span class="block text-sm font-medium text-gray-800 dark:text-slate-200">{{ $passage->vehicule?->plaque ?? '#'.$passage->numero }}</span>
+                                <span class="block text-[11px] text-gray-400 dark:text-slate-500">{{ $passage->date_passage?->format('d/m/Y') }}</span>
+                            </span>
+                            <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 dark:bg-slate-700 dark:text-slate-300">
+                                {{ $passage->statut_label }}
+                            </span>
+                        </a>
+                    @endforeach
+                </div>
+            </div>
+            @endif
             <a href="{{ route('dashboard.clients.index') }}" class="hidden lg:flex items-center justify-center gap-2 p-3 rounded-xl bg-gray-50 dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-700 text-sm text-gray-500 dark:text-gray-400 transition">← Retour aux clients</a>
         </div>
         <div class="lg:col-span-3 card overflow-hidden">
