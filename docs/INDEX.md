@@ -110,34 +110,20 @@
 **🚿 Deuxième module métier : Lavage auto**
 
 **Contenu :**
-- Fonctionnalités : lavages, file d'attente, carnets de lavages, formules
-- Production par laveur et statistiques
-- Modèle de données et flux techniques (carnet, encaissement, annulation)
-- Intégrations (recherche globale, fiche client, tableau de bord, barre mobile)
-- Tests et déploiement LWS
+- Fonctionnement de la couche : association type → module, résolution,
+  middleware, menu sidebar et barre mobile, tableau de bord
+- Fonctionnalités : lavages, statuts, paiements, carnets de lavages,
+  véhicules, formules, file d'attente, ticket et suivi public, statistiques
+  et production par laveur
+- Modèle de données complet et flux techniques (création, encaissement,
+  statuts, carnet, annulation)
+- Procédure technique d'implémentation en 8 étapes
+- Tests, exploitation et déploiement LWS
 
 **Quand l'utiliser :**
 - ✅ Exploiter ou faire évoluer le module lavage auto
 - ✅ Comprendre le modèle de carnet payé d'avance
 - ✅ Ajouter un troisième module métier en suivant le même canevas
-
----
-
-### 7. [MODULE-METIER-LAVERIE.md](./MODULE-METIER-LAVERIE.md)
-**🧺 Troisième module métier : Laverie libre-service**
-
-**Contenu :**
-- Différence avec `pressing` et `lavage_auto` (qui fait le travail, objet suivi)
-- Machines (laveuses / sécheuses), cycles minutés et état temps réel
-- Cartes prépayées / jetons avec solde en FCFA ou en cycles
-- Lavage au kilo en option, statistiques et taux d'occupation
-- Modèle de données, flux techniques, procédure d'implémentation
-- Tests prévus et déploiement LWS
-
-**Quand l'utiliser :**
-- ✅ Concevoir ou implémenter le module laverie libre-service
-- ✅ Comprendre la distinction pressing / laverie / lavage auto
-- ✅ Vérifier la non-régression avant mise en production
 
 ---
 

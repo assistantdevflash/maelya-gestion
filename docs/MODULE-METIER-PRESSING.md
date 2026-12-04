@@ -25,11 +25,8 @@ modifier le menu, les routes ou les contrôleurs existants.
 
 > **Attention au vocabulaire** : ce document décrit le module `pressing`
 > (dépôt / retrait de pièces par le personnel), dont le libellé de type est
-> « Pressing / Laverie ».
-> La **laverie libre-service** (machines, cycles minutés, cartes prépayées) est
-> un module distinct, décrit dans
-> [`MODULE-METIER-LAVERIE.md`](./MODULE-METIER-LAVERIE.md).
-> Le module véhicules est décrit dans
+> « Pressing / Laverie ». Le module **lavage auto** (véhicules, formules,
+> carnets) est un module distinct, décrit dans
 > [`MODULE-METIER-LAVAGE-AUTO.md`](./MODULE-METIER-LAVAGE-AUTO.md).
 
 ---
