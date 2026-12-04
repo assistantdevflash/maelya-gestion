@@ -236,6 +236,11 @@ Un dépôt dont des articles ont déjà été retirés ne peut plus être annul�
 - Le bouton « Imprimer » lance directement la boîte d'impression via l'iframe
   commune `printPDF()` (même comportement que le ticket de vente), sans ouvrir
   de nouvel onglet.
+- Sur mobile, une iframe ne peut pas être imprimée (Chrome Android et Safari
+  iOS impriment la page courante, pas le PDF). `printPDF()` détecte ces
+  appareils et passe par la feuille de partage native (`navigator.share` avec
+  le fichier PDF), qui propose « Imprimer » ; à défaut, le PDF est ouvert dans
+  le lecteur du système.
 - Lien public signé (`URL::signedRoute`) pour :
   - ouvrir le ticket PDF ;
   - suivre l'état du dépôt sans compte.

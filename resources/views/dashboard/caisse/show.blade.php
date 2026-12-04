@@ -294,7 +294,7 @@
                         <div class="space-y-2">
                             @if(auth()->user()->aFonctionnalite('caisse_impression'))
                             <div x-data="printButton()">
-                                <button @click="print('{{ route('dashboard.ventes.ticket-pdf', $vente) }}')" 
+                                <button @click="print('{{ route('dashboard.ventes.ticket-pdf', $vente) }}', 'Ticket-{{ $vente->numero }}.pdf')" 
                                         :disabled="loading" 
                                         class="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed dark:bg-gray-800 dark:text-gray-300 dark:border-gray-600 dark:hover:bg-gray-700">
                                     <svg x-show="!loading" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -308,7 +308,7 @@
                                 </button>
                             </div>
                             <div x-data="printButton()">
-                                <button @click="print('{{ route('dashboard.ventes.facture-pdf', $vente) }}')" 
+                                <button @click="print('{{ route('dashboard.ventes.facture-pdf', $vente) }}', 'Facture-{{ $vente->numero_facture ?? $vente->numero }}.pdf')" 
                                         :disabled="loading" 
                                         class="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed dark:bg-gray-800 dark:text-gray-300 dark:border-gray-600 dark:hover:bg-gray-700">
                                     <svg x-show="!loading" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

@@ -460,8 +460,12 @@ class PressingDepotTest extends TestCase
         $ticketUrl = route('dashboard.pressing.depots.ticket', $depot);
 
         $this->assertStringContainsString('x-data="printButton()"', $html);
-        $this->assertStringContainsString("print('".$ticketUrl."')", $html);
+        $this->assertStringContainsString("print('".$ticketUrl."', 'Ticket-".$depot->code_retrait.".pdf')", $html);
         $this->assertStringNotContainsString('href="'.$ticketUrl.'" target="_blank"', $html);
+
+        // Sur mobile, une iframe ne peut pas être imprimée : on partage le PDF
+        $this->assertStringContainsString('function impressionMobile()', $html);
+        $this->assertStringContainsString('navigator.canShare', $html);
     }
 
     public function test_le_formulaire_masque_le_client_de_passage_et_filtre_les_prestations(): void

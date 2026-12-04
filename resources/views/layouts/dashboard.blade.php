@@ -1369,7 +1369,48 @@
 
 {{-- Fonction d'impression directe des PDF --}}
 <script>
-    function printPDF(url, buttonElement) {
+    // Les navigateurs mobiles (Chrome Android, Safari iOS) n'impriment pas le
+    // contenu d'une iframe : ils impriment la page courante, voire ignorent
+    // l'appel. On détecte ces appareils pour passer par le partage natif du PDF.
+    function impressionMobile() {
+        const ua = navigator.userAgent || '';
+        const mobile = /Android|iPhone|iPad|iPod|IEMobile|Opera Mini|Mobile/i.test(ua);
+        // iPadOS 13+ se présente comme un Mac tactile
+        const ipad = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+        return mobile || ipad;
+    }
+
+    async function imprimerPdfMobile(url, nomFichier) {
+        try {
+            const reponse = await fetch(url, { credentials: 'same-origin' });
+            if (!reponse.ok) throw new Error('PDF indisponible');
+
+            const blob = await reponse.blob();
+            const fichier = new File([blob], nomFichier || 'document.pdf', { type: 'application/pdf' });
+
+            if (navigator.canShare && navigator.canShare({ files: [fichier] })) {
+                await navigator.share({ files: [fichier], title: nomFichier || 'document.pdf' });
+                return;
+            }
+        } catch (e) {
+            // Partage annulé par l'utilisateur : rien à faire
+            if (e && e.name === 'AbortError') return;
+            console.warn('Partage du PDF impossible, ouverture directe :', e);
+        }
+
+        // Repli : le lecteur PDF du système propose lui-même l'impression
+        const fenetre = window.open(url, '_blank');
+        if (!fenetre) {
+            // Onglet bloqué (popup blocker) : on affiche le PDF dans l'onglet courant
+            window.location.href = url;
+        }
+    }
+
+    function printPDF(url, buttonElement, nomFichier) {
+        if (impressionMobile()) {
+            return imprimerPdfMobile(url, nomFichier);
+        }
+
         return new Promise((resolve, reject) => {
             // Créer une iframe cachée
             const iframe = document.createElement('iframe');
@@ -1436,12 +1477,12 @@
     function printButton() {
         return {
             loading: false,
-            async print(url) {
+            async print(url, nomFichier) {
                 if (this.loading) return;
 
                 this.loading = true;
                 try {
-                    await printPDF(url);
+                    await printPDF(url, null, nomFichier);
                 } catch (e) {
                     console.error('Erreur impression:', e);
                 } finally {
