@@ -130,6 +130,15 @@ Le menu latéral (`layouts/dashboard.blade.php`) parcourt le registre
 `config/modules-metier.php`. Pour chaque module actif, il affiche une section
 et ses entrées, filtrées par rôle.
 
+La section du module est volontairement **mise en avant** dans la sidebar :
+conteneur arrondi, bordure et fond dégradé dans la couleur primaire, libellé
+« Module métier ». Cela permet de distinguer immédiatement les écrans propres
+au métier des écrans génériques de l'application.
+
+L'entrée « Nouveau dépôt » n'est pas répétée dans le menu : la création se fait
+depuis le bouton en haut de la liste des dépôts (et depuis le widget du tableau
+de bord).
+
 Aucun `@if($type === 'pressing')` n'est nécessaire : le prochain module sera
 ajouté dans le registre et apparaîtra automatiquement.
 

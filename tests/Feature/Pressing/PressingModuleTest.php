@@ -41,7 +41,33 @@ class PressingModuleTest extends TestCase
         $this->actingAs($user)
             ->get(route('dashboard.index'))
             ->assertOk()
-            ->assertDontSee('Pressing / Laverie');
+            ->assertDontSee('Pressing / Laverie')
+            ->assertDontSee('module-metier-block', false)
+            ->assertDontSee('data-module="pressing"', false);
+    }
+
+    public function test_le_menu_du_module_ne_contient_pas_l_entree_nouveau_depot(): void
+    {
+        $routes = array_column(config('modules-metier.pressing.menu', []), 'route');
+
+        $this->assertNotContains('dashboard.pressing.depots.create', $routes);
+        $this->assertContains('dashboard.pressing.depots.index', $routes);
+        $this->assertContains('dashboard.pressing.retraits', $routes);
+    }
+
+    public function test_le_bloc_module_est_mis_en_avant_dans_la_sidebar(): void
+    {
+        $this->creerTypePressing();
+        $user = $this->creerAdmin([], ['type' => 'pressing']);
+
+        $html = $this->actingAs($user)
+            ->get(route('dashboard.index'))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('module-metier-block', $html);
+        $this->assertStringContainsString('data-module="pressing"', $html);
+        $this->assertStringContainsString('Module métier', $html);
     }
 
     public function test_les_routes_pressing_sont_inaccessibles_sans_module(): void

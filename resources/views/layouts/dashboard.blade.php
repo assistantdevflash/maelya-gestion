@@ -440,32 +440,37 @@
                     }
                 @endphp
                 @if(is_array($__moduleConfig) && ($__moduleConfig['actif'] ?? false))
-                    <p class="px-3 mt-14 mb-2 text-[10px] font-bold text-gray-400 uppercase tracking-[0.1em]">
-                        {{ $__moduleConfig['emoji'] ?? '' }} {{ $__moduleConfig['libelle'] }}
-                    </p>
-                    @foreach($__moduleConfig['menu'] ?? [] as $__item)
-                        @if(Route::has($__item['route'] ?? '') && in_array(auth()->user()->role, $__item['roles'] ?? ['admin', 'gerant', 'employe'], true))
-                        @php
-                            $__itemActive = request()->routeIs($__item['match'] ?? $__item['route']);
-                            // « Dépôts » ne doit pas être surligné quand on est sur
-                            // le formulaire « Nouveau dépôt ».
-                            if (($__item['route'] ?? '') === 'dashboard.pressing.depots.index'
-                                && request()->routeIs('dashboard.pressing.depots.create')) {
-                                $__itemActive = false;
-                            }
-                        @endphp
-                        <a href="{{ route($__item['route']) }}"
-                           class="sidebar-link {{ $__itemActive ? 'active' : '' }}">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="{{ $__item['icon'] ?? 'M12 6v6m0 0v6m0-6h6m-6 0H6' }}"/>
-                            </svg>
-                            <span class="flex-1">{{ $__item['label'] }}</span>
-                            @if(($__item['route'] ?? '') === 'dashboard.pressing.retraits' && $__moduleBadge > 0)
-                            <span class="ml-auto inline-flex items-center justify-center w-5 h-5 text-[10px] font-bold text-white bg-amber-500 rounded-full">{{ $__moduleBadge }}</span>
-                            @endif
-                        </a>
-                        @endif
-                    @endforeach
+                    <div class="module-metier-block mx-2 mt-10 rounded-2xl border border-primary-200 bg-gradient-to-b from-primary-50 via-white to-transparent p-2.5 shadow-sm dark:border-primary-500/25 dark:from-primary-500/[0.12] dark:via-primary-500/[0.05] dark:to-transparent dark:shadow-lg dark:shadow-primary-950/20"
+                         data-module="{{ $__moduleMetier }}">
+                        <div class="flex items-center gap-2 px-2 pb-2.5 pt-1">
+                            <span class="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-xl bg-primary-100 text-sm text-primary-700 dark:bg-primary-500/20 dark:text-primary-300">
+                                {{ $__moduleConfig['emoji'] ?? '📦' }}
+                            </span>
+                            <div class="min-w-0">
+                                <p class="truncate text-[10px] font-bold uppercase tracking-[0.12em] text-primary-700 dark:text-primary-300">
+                                    {{ $__moduleConfig['libelle'] }}
+                                </p>
+                                <p class="text-[9px] font-medium uppercase tracking-[0.08em] text-gray-500">Module métier</p>
+                            </div>
+                        </div>
+
+                        <div class="space-y-1">
+                            @foreach($__moduleConfig['menu'] ?? [] as $__item)
+                                @if(Route::has($__item['route'] ?? '') && in_array(auth()->user()->role, $__item['roles'] ?? ['admin', 'gerant', 'employe'], true))
+                                <a href="{{ route($__item['route']) }}"
+                                   class="sidebar-link {{ request()->routeIs($__item['match'] ?? $__item['route']) ? 'active' : '' }}">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="{{ $__item['icon'] ?? 'M12 6v6m0 0v6m0-6h6m-6 0H6' }}"/>
+                                    </svg>
+                                    <span class="flex-1">{{ $__item['label'] }}</span>
+                                    @if(($__item['route'] ?? '') === 'dashboard.pressing.retraits' && $__moduleBadge > 0)
+                                    <span class="ml-auto inline-flex items-center justify-center w-5 h-5 text-[10px] font-bold text-white bg-amber-500 rounded-full">{{ $__moduleBadge }}</span>
+                                    @endif
+                                </a>
+                                @endif
+                            @endforeach
+                        </div>
+                    </div>
                 @endif
 
                 {{-- Depenses (employes) --}}
