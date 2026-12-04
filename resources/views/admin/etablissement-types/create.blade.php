@@ -49,6 +49,27 @@
                 <p class="mt-1 text-xs text-gray-500 dark:text-slate-400">Généré automatiquement depuis le libellé (modifiable)</p>
             </div>
 
+            @if($moduleColumn ?? false)
+            {{-- Module métier --}}
+            <div>
+                <label class="form-label">Module métier</label>
+                <select name="module_metier" class="form-input @error('module_metier') border-red-400 @enderror">
+                    <option value="">Aucun module spécifique</option>
+                    @foreach($modules ?? [] as $module)
+                        <option value="{{ $module['code'] }}" @selected(old('module_metier') === $module['code'])>
+                            {{ $module['libelle'] }}
+                        </option>
+                    @endforeach
+                </select>
+                @error('module_metier')
+                    <p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                @enderror
+                <p class="mt-1 text-xs text-gray-500 dark:text-slate-400">
+                    Ajoute des écrans dédiés aux établissements de ce type. Laissez vide pour un fonctionnement standard.
+                </p>
+            </div>
+            @endif
+
             {{-- Position --}}
             <div>
                 <label class="form-label">Position d'affichage</label>

@@ -115,6 +115,39 @@
         {{-- ═══ BANNIÈRES PROCHAINS RDV ═══ --}}
         <x-banniere-rdv :rdvs="$rdvsAvenir" />
 
+        {{-- ═══ MODULE MÉTIER : PRESSING / LAVERIE ═══ --}}
+        @if(!empty($pressingStats))
+        <div class="card p-5">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+                <div>
+                    <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">👕 Pressing / Laverie</h2>
+                    <p class="text-xs text-gray-500 dark:text-slate-400 mt-0.5">Activité des dépôts et retraits.</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <a href="{{ route('dashboard.pressing.depots.create') }}" class="btn-primary text-xs py-1.5 px-3">Nouveau dépôt</a>
+                    <a href="{{ route('dashboard.pressing.retraits') }}" class="btn-secondary text-xs py-1.5 px-3">Retraits du jour</a>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+                @php
+                    $pressingCartes = [
+                        ['label' => 'En cours', 'valeur' => $pressingStats['en_cours'], 'suffixe' => ''],
+                        ['label' => 'Prêts', 'valeur' => $pressingStats['prets'], 'suffixe' => ''],
+                        ['label' => 'Retraits du jour', 'valeur' => $pressingStats['retraits_jour'], 'suffixe' => ''],
+                        ['label' => 'Impayés', 'valeur' => $pressingStats['impayes'], 'suffixe' => ''],
+                        ['label' => 'Recette du jour', 'valeur' => $pressingStats['recette_jour'], 'suffixe' => ' F'],
+                    ];
+                @endphp
+                @foreach($pressingCartes as $carte)
+                <a href="{{ route('dashboard.pressing.depots.index') }}" class="rounded-xl bg-gray-50 dark:bg-slate-800/60 px-3 py-2.5 hover:bg-gray-100 dark:hover:bg-slate-800 transition">
+                    <p class="text-[11px] font-medium text-gray-500 dark:text-slate-400 truncate">{{ $carte['label'] }}</p>
+                    <p class="text-lg font-bold text-gray-900 dark:text-white leading-tight">{{ number_format($carte['valeur'], 0, ',', ' ') }}{{ $carte['suffixe'] }}</p>
+                </a>
+                @endforeach
+            </div>
+        </div>
+        @endif
+
         {{-- ═══ KPI CARDS ═══ --}}
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
             {{-- CA du jour --}}

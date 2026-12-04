@@ -282,6 +282,20 @@ class ClientController extends Controller
                 'icon'  => '💳',
             ]);
         }
+
+        // Dépôts pressing : uniquement si l'établissement a le module actif.
+        if (auth()->user()->aModule('pressing') && \Illuminate\Support\Facades\Schema::hasTable('pressing_depots')) {
+            foreach ($client->pressingDepots()->take(50)->get() as $depot) {
+                $timeline->push([
+                    'type'  => 'pressing',
+                    'date'  => $depot->date_depot,
+                    'titre' => 'Dépôt pressing · ' . number_format($depot->montant_total, 0, ',', ' ') . ' F',
+                    'sous'  => '#' . $depot->numero . ' · ' . $depot->statut_label,
+                    'url'   => route('dashboard.pressing.depots.show', $depot),
+                    'icon'  => '👕',
+                ]);
+            }
+        }
         foreach ($client->rendezVous()->with('prestations')->latest('debut_le')->take(50)->get() as $r) {
             $timeline->push([
                 'type'  => 'rdv',
@@ -316,7 +330,13 @@ class ClientController extends Controller
         $codesReduction = $client->codesReduction()->latest()->take(50)->get();
         $avoirs = $client->avoirs()->with(['vente', 'codeReduction'])->latest()->take(20)->get();
 
-        return view('dashboard.clients.show', compact('client', 'ventes', 'rdvAVenir', 'rdvPasses', 'timeline', 'credits', 'devis', 'factures', 'commandes', 'codesReduction', 'avoirs'));
+        // Derniers dépôts pressing (module métier actif uniquement).
+        $pressingDepots = collect();
+        if (auth()->user()->aModule('pressing') && \Illuminate\Support\Facades\Schema::hasTable('pressing_depots')) {
+            $pressingDepots = $client->pressingDepots()->take(5)->get();
+        }
+
+        return view('dashboard.clients.show', compact('client', 'ventes', 'rdvAVenir', 'rdvPasses', 'timeline', 'credits', 'devis', 'factures', 'commandes', 'codesReduction', 'avoirs', 'pressingDepots'));
     }
 
     public function update(Request $request, Client $client)

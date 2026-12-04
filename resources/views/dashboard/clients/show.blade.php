@@ -98,6 +98,28 @@ $currentTab = request('onglet', 'achats');
                     <button @click="$dispatch('open-print-modal')" class="w-full flex items-center gap-3 p-2.5 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-800/20 text-sm text-gray-600 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 transition group text-left"><span class="w-8 h-8 rounded-lg bg-gray-100 dark:bg-slate-700 flex items-center justify-center text-gray-600 dark:text-gray-400 flex-shrink-0 group-hover:scale-105 transition-transform">🖨️</span>Imprimer la fiche</button>
                 </div>
             </div>
+            @if(isset($pressingDepots) && $pressingDepots->isNotEmpty())
+            <div class="card p-5">
+                <h3 class="font-semibold text-sm text-gray-700 dark:text-gray-200 mb-3 flex items-center gap-2">
+                    <span class="w-6 h-6 rounded-lg bg-pink-100 dark:bg-pink-500/20 flex items-center justify-center text-xs">👕</span>
+                    Dépôts pressing
+                </h3>
+                <div class="space-y-2">
+                    @foreach($pressingDepots as $depot)
+                        <a href="{{ route('dashboard.pressing.depots.show', $depot) }}"
+                           class="flex items-center justify-between gap-2 p-2 -mx-2 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-800/50 transition">
+                            <span class="min-w-0">
+                                <span class="block text-sm font-medium text-gray-800 dark:text-slate-200">#{{ $depot->numero }}</span>
+                                <span class="block text-[11px] text-gray-400 dark:text-slate-500">{{ $depot->date_depot?->format('d/m/Y') }}</span>
+                            </span>
+                            <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 dark:bg-slate-700 dark:text-slate-300">
+                                {{ $depot->statut_label }}
+                            </span>
+                        </a>
+                    @endforeach
+                </div>
+            </div>
+            @endif
             <a href="{{ route('dashboard.clients.index') }}" class="hidden lg:flex items-center justify-center gap-2 p-3 rounded-xl bg-gray-50 dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-700 text-sm text-gray-500 dark:text-gray-400 transition">← Retour aux clients</a>
         </div>
         <div class="lg:col-span-3 card overflow-hidden">

@@ -4,6 +4,8 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 class Institut extends Model
@@ -81,6 +83,80 @@ class Institut extends Model
     public function estUtilisable(): bool
     {
         return (bool) $this->actif && !$this->en_sommeil;
+    }
+
+    /**
+     * Module métier associé au type de l'établissement.
+     *
+     * La colonne `module_metier` peut ne pas encore exister lors d'un
+     * déploiement (code déployé avant migration) : dans ce cas on renvoie
+     * null, ce qui laisse l'application fonctionner exactement comme avant.
+     */
+    public function moduleMetier(): ?string
+    {
+        if (! $this->type) {
+            return null;
+        }
+
+        static $colonneDisponible = null;
+
+        $colonneDisponible ??= Schema::hasTable('etablissement_types')
+            && Schema::hasColumn('etablissement_types', 'module_metier');
+
+        if (! $colonneDisponible) {
+            return null;
+        }
+
+        $modules = Cache::remember(
+            'etablissement_type_modules',
+            now()->addMinutes(30),
+            fn () => EtablissementType::query()
+                ->whereNotNull('module_metier')
+                ->pluck('module_metier', 'code')
+                ->all()
+        );
+
+        $module = $modules[$this->type] ?? null;
+
+        if (! $module) {
+            return null;
+        }
+
+        $config = config('modules-metier.' . $module);
+
+        if (! is_array($config) || ! ($config['actif'] ?? false)) {
+            return null;
+        }
+
+        static $tablesDisponibles = [];
+
+        foreach ((array) ($config['tables'] ?? []) as $table) {
+            $tablesDisponibles[$table] ??= Schema::hasTable($table);
+
+            if (! $tablesDisponibles[$table]) {
+                return null;
+            }
+        }
+
+        return $module;
+    }
+
+    /** L'établissement dispose-t-il du module métier demandé ? */
+    public function aModule(string $module): bool
+    {
+        return $this->moduleMetier() === $module;
+    }
+
+    /**
+     * Configuration du ou des modules actifs de l'établissement.
+     *
+     * @return array<string, array>
+     */
+    public function modulesMetierActifs(): array
+    {
+        $module = $this->moduleMetier();
+
+        return $module ? [$module => (array) config('modules-metier.' . $module, [])] : [];
     }
 
     public function scopeUtilisables($query)

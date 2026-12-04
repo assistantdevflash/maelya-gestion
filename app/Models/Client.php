@@ -51,6 +51,11 @@ class Client extends Model
         return $this->hasMany(Credit::class);
     }
 
+    public function pressingDepots()
+    {
+        return $this->hasMany(PressingDepot::class, 'client_id')->latest('date_depot');
+    }
+
     public function avoirs()
     {
         return $this->hasMany(Avoir::class, 'client_id');

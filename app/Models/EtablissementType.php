@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Type d'établissement géré depuis l'espace super admin.
@@ -24,6 +25,7 @@ class EtablissementType extends Model
     protected $fillable = [
         'code',
         'libelle',
+        'module_metier',
         'actif',
         'position',
     ];
@@ -32,6 +34,62 @@ class EtablissementType extends Model
         'actif' => 'boolean',
         'position' => 'integer',
     ];
+
+    /**
+     * Toute modification d'un type invalide la correspondance type → module
+     * mise en cache par Institut::moduleMetier().
+     */
+    protected static function booted(): void
+    {
+        static::saved(fn () => Cache::forget('etablissement_type_modules'));
+        static::deleted(fn () => Cache::forget('etablissement_type_modules'));
+    }
+
+    /**
+     * Module réellement utilisable pour ce type.
+     *
+     * Renvoie null si aucun module n'est associé, si le module n'existe plus
+     * dans la configuration ou s'il a été désactivé.
+     */
+    public function moduleMetierValide(): ?string
+    {
+        $module = $this->module_metier;
+
+        if (! $module) {
+            return null;
+        }
+
+        $config = config('modules-metier.' . $module);
+
+        return is_array($config) && ($config['actif'] ?? false) ? $module : null;
+    }
+
+    /**
+     * Libellé du module associé, pour l'administration.
+     */
+    public function getLibelleModuleAttribute(): ?string
+    {
+        $module = $this->moduleMetierValide();
+
+        return $module ? (config('modules-metier.' . $module . '.libelle') ?? $module) : null;
+    }
+
+    /**
+     * Modules proposés dans le formulaire d'administration.
+     *
+     * @return array<int, array{code:string, libelle:string}>
+     */
+    public static function modulesDisponibles(): array
+    {
+        return collect(config('modules-metier', []))
+            ->filter(fn ($module) => is_array($module) && ($module['actif'] ?? false))
+            ->map(fn ($module, $code) => [
+                'code'    => $code,
+                'libelle' => $module['libelle'] ?? $code,
+            ])
+            ->values()
+            ->all();
+    }
 
     /**
      * Identifiant lisible utilisé dans les URL de référencement.

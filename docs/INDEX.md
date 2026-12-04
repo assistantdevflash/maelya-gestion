@@ -88,6 +88,24 @@
 
 ## 🚀 Parcours Recommandés
 
+### 5. [MODULE-METIER-PRESSING.md](./MODULE-METIER-PRESSING.md)
+**👕 Couche « modules métier » et premier module Pressing / Laverie**
+
+**Contenu :**
+- Principe de séparation entre feature de plan et module métier
+- Règles de non-régression (établissements sans module)
+- Fonctionnalités complètes du module pressing
+- Modèle de données et flux techniques
+- Procédure d'implémentation et d'exploitation
+- Tests prévus
+
+**Quand l'utiliser :**
+- ✅ Comprendre comment ajouter un futur type d'activité
+- ✅ Exploiter ou faire évoluer le module pressing
+- ✅ Vérifier qu'une modification ne casse pas les autres établissements
+
+---
+
 ### 🆕 Je découvre le projet pour la première fois
 ```
 1. CONTEXTE-PROJET.md (sections "Vue d'ensemble" + "Architecture")

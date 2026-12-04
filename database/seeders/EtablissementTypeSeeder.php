@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\EtablissementType;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Schema;
 
 class EtablissementTypeSeeder extends Seeder
 {
@@ -34,9 +35,19 @@ class EtablissementTypeSeeder extends Seeder
         ];
 
         foreach ($types as $type) {
+            $attributs = $type;
+
+            // Sur une installation neuve, les migrations passent avant le
+            // seeder : le rattachement automatique de la migration ne trouve
+            // donc encore aucune ligne. On le refait ici.
+            if (($type['code'] ?? null) === 'pressing'
+                && Schema::hasColumn('etablissement_types', 'module_metier')) {
+                $attributs['module_metier'] = 'pressing';
+            }
+
             EtablissementType::updateOrCreate(
                 ['code' => $type['code']],
-                array_merge($type, ['actif' => true])
+                array_merge($attributs, ['actif' => true])
             );
         }
     }

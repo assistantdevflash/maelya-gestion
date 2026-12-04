@@ -266,13 +266,29 @@ class DashboardController extends Controller
 
         $chartData = ['labels' => $labels, 'values' => $data];
 
+        // Indicateurs du module métier (uniquement si le type est rattaché).
+        // Aucune requête pressing n'est exécutée pour les autres établissements.
+        $pressingStats = null;
+        if ($user->aModule('pressing') && \Illuminate\Support\Facades\Schema::hasTable('pressing_depots')) {
+            $pressingStats = [
+                'en_cours'      => \App\Models\PressingDepot::enCours()->count(),
+                'prets'         => \App\Models\PressingDepot::prets()->count(),
+                'retraits_jour' => \App\Models\PressingDepot::retraitsDuJour()->count(),
+                'impayes'       => \App\Models\PressingDepot::impayes()->count(),
+                'recette_jour'  => (int) Vente::query()
+                    ->whereNotNull('pressing_depot_id')
+                    ->whereDate('created_at', $today)
+                    ->sum('total'),
+            ];
+        }
+
         return view('dashboard.index', compact(
             'caJour', 'caMois', 'creditMois', 'nbClients', 'ventesJour', 'ventesMois',
             'nouveauxClientsJour', 'depensesMois', 'resultatMois', 'resultatMoisPrec',
             'paiementsCash', 'paiementsMobile', 'paiementsCarte', 'paiementsMixte', 'paiementsCredit',
             'labels', 'data', 'chartData', 'dernieresVentes', 'alertesStock', 'nbAlertesStock',
             'abonnement', 'joursRestants', 'anniversairesAujourdhui', 'abonnementSursis', 'sursisJours',
-            'rdvsAvenir',
+            'rdvsAvenir', 'pressingStats',
             'caJourPrec', 'caMoisPrec', 'ventesJourPrec', 'ventesMoisPrec',
             'evolutionCa', 'evolutionCaJour', 'evolutionCaMois',
             'evolutionVentesJour', 'evolutionVentesMois', 'evolutionClientsJour',

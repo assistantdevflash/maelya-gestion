@@ -208,6 +208,23 @@ class User extends Authenticatable
     }
 
     /**
+     * Module métier de l'établissement actif (session multi-institut).
+     *
+     * Distinct de aFonctionnalite() : un module dépend du type d'établissement,
+     * pas du plan d'abonnement.
+     */
+    public function moduleMetier(): ?string
+    {
+        return $this->institutActif?->moduleMetier();
+    }
+
+    /** L'établissement actif dispose-t-il du module métier demandé ? */
+    public function aModule(string $module): bool
+    {
+        return $this->institutActif?->aModule($module) ?? false;
+    }
+
+    /**
      * La caisse simplifiée (mode commerce / supermarché) est-elle accessible ?
      *
      * Elle repose entièrement sur le scan de codes-barres, réservé à la formule

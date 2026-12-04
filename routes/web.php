@@ -38,6 +38,11 @@ use App\Http\Controllers\VitrineController;
 use App\Http\Controllers\BoutiqueController;
 use App\Http\Controllers\Dashboard\BoutiqueConfigController;
 use App\Http\Controllers\Dashboard\CommandeController;
+use App\Http\Controllers\Dashboard\Pressing\PressingDepotController;
+use App\Http\Controllers\Dashboard\Pressing\PressingRetraitController;
+use App\Http\Controllers\Dashboard\Pressing\PressingStatistiqueController;
+use App\Http\Controllers\Dashboard\Pressing\PressingTarifController;
+use App\Http\Controllers\PressingPublicController;
 use Illuminate\Support\Facades\Route;
 
 // ─── Landing Page ─────────────────────────────────────────────────────────────
@@ -140,6 +145,15 @@ Route::get('/facture/{id}/{token?}', [\App\Http\Controllers\Dashboard\FactureCon
     ->middleware('throttle:30,1')
     ->name('facture.public');
 
+// ─── Pressing : ticket de dépôt et suivi public (liens signés) ──────────────
+// Le dépôt n'appartient à aucun compte : la signature empêche l'énumération.
+Route::get('/pressing/ticket/{depot}', [PressingPublicController::class, 'ticket'])
+    ->middleware(['signed', 'throttle:30,1'])
+    ->name('pressing.ticket.public');
+Route::get('/pressing/suivi/{depot}', [PressingPublicController::class, 'suivi'])
+    ->middleware(['signed', 'throttle:60,1'])
+    ->name('pressing.suivi.public');
+
 // ─── Inscription personnalisée (remplace Breeze) ─────────────────────────────
 Route::middleware('guest')->group(function () {
     Route::get('/inscription', [InscriptionController::class, 'index'])->name('inscription');
@@ -162,6 +176,35 @@ Route::middleware(['auth', 'abonnement.actif', 'email.verifie'])->prefix('dashbo
 
     // Recherche globale
     Route::get('search', \App\Http\Controllers\Dashboard\SearchController::class)->name('search');
+
+    // ─── Module métier Pressing / Laverie ──────────────────────────────────
+    // Le groupe est protégé par `module:pressing` : un établissement dont le
+    // type n'est pas rattaché au module reçoit un 404, sans aucune régression
+    // sur ses écrans existants.
+    Route::prefix('pressing')->name('pressing.')->middleware('module:pressing')->group(function () {
+        // Routes statiques avant le paramètre {depot}.
+        Route::get('depots', [PressingDepotController::class, 'index'])->name('depots.index');
+        Route::get('depots/creer', [PressingDepotController::class, 'create'])->name('depots.create');
+        Route::post('depots', [PressingDepotController::class, 'store'])->name('depots.store');
+        Route::get('depots/{depot}', [PressingDepotController::class, 'show'])->name('depots.show');
+        Route::post('depots/{depot}/statut', [PressingDepotController::class, 'changerStatut'])->name('depots.statut');
+        Route::post('depots/{depot}/paiement', [PressingDepotController::class, 'payer'])->name('depots.paiement');
+        Route::post('depots/{depot}/annuler', [PressingDepotController::class, 'annuler'])->name('depots.annuler');
+        Route::get('depots/{depot}/ticket', [PressingDepotController::class, 'ticket'])->name('depots.ticket');
+
+        Route::get('clients/recherche', [PressingDepotController::class, 'rechercheClients'])->name('clients.recherche');
+
+        Route::get('retraits', [PressingRetraitController::class, 'index'])->name('retraits');
+
+        Route::middleware('role:admin,gerant')->group(function () {
+            Route::get('tarifs', [PressingTarifController::class, 'index'])->name('tarifs');
+            Route::post('tarifs', [PressingTarifController::class, 'store'])->name('tarifs.store');
+            Route::put('tarifs/{prestation}', [PressingTarifController::class, 'update'])->name('tarifs.update');
+            Route::patch('tarifs/{prestation}/toggle', [PressingTarifController::class, 'toggle'])->name('tarifs.toggle');
+            Route::delete('tarifs/{prestation}', [PressingTarifController::class, 'destroy'])->name('tarifs.destroy');
+            Route::get('statistiques', [PressingStatistiqueController::class, 'index'])->name('statistiques');
+        });
+    });
 
     // Caisse & Ventes (tous les rôles)
     Route::get('caisse', [VenteController::class, 'caisse'])->name('caisse');

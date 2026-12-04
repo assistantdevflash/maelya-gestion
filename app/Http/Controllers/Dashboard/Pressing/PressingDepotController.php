@@ -1,0 +1,242 @@
+<?php
+
+namespace App\Http\Controllers\Dashboard\Pressing;
+
+use App\Http\Controllers\Controller;
+use App\Models\CategoriePrestation;
+use App\Models\Client;
+use App\Models\PressingDepot;
+use App\Models\Prestation;
+use App\Services\PressingService;
+use App\Services\PressingTicketPdfService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Validation\ValidationException;
+
+class PressingDepotController extends Controller
+{
+    public function __construct(private PressingService $service) {}
+
+    public function index(Request $request)
+    {
+        $search = trim((string) $request->input('q', ''));
+        $statut = $request->input('statut');
+        $date = $request->input('date');
+
+        $stats = [
+            'en_cours' => PressingDepot::enCours()->count(),
+            'prets' => PressingDepot::prets()->count(),
+            'retraits_jour' => PressingDepot::retraitsDuJour()->count(),
+            'impayes' => PressingDepot::impayes()->count(),
+        ];
+
+        $depots = PressingDepot::query()
+            ->with(['client', 'user'])
+            ->withSum('lignes as nb_pieces', 'quantite')
+            ->when($statut, fn ($q) => $q->where('statut', $statut))
+            ->when($date, fn ($q) => $q->whereDate('date_depot', $date))
+            ->when($search !== '', function ($q) use ($search) {
+                $q->where(function ($q2) use ($search) {
+                    $q2->where('numero', 'like', "%{$search}%")
+                        ->orWhere('code_retrait', 'like', "%{$search}%")
+                        ->orWhereHas('client', fn ($q3) => $q3->recherche($search));
+                });
+            })
+            ->latest('date_depot')
+            ->paginate(20)
+            ->withQueryString();
+
+        return view('dashboard.pressing.depots.index', compact('depots', 'stats', 'search', 'statut', 'date'));
+    }
+
+    public function create()
+    {
+        // Si la catégorie « Pressing » existe, on ne propose que ses tarifs :
+        // un pressing n'a pas besoin de voir les prestations d'un salon.
+        $categoriePressing = CategoriePrestation::query()
+            ->where('nom', (string) config('modules-metier.pressing.categorie_prestation', 'Pressing'))
+            ->first();
+
+        $prestations = Prestation::query()
+            ->with('categorie')
+            ->where('actif', true)
+            ->when($categoriePressing, fn ($q) => $q->where('categorie_id', $categoriePressing->id))
+            ->orderBy('nom')
+            ->get();
+
+        return view('dashboard.pressing.depots.create', compact('prestations'));
+    }
+
+    public function store(Request $request)
+    {
+        $data = $request->validate([
+            'client_id' => ['nullable', 'uuid'],
+            'client_nom' => ['nullable', 'string', 'max:100', 'required_with:client_telephone'],
+            'client_telephone' => ['nullable', 'string', 'max:30', 'required_with:client_nom'],
+            'date_retrait_prevue' => ['nullable', 'date'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+            'lignes' => ['required', 'array', 'min:1'],
+            'lignes.*.prestation_id' => ['nullable', 'uuid'],
+            'lignes.*.designation' => ['required', 'string', 'max:150'],
+            'lignes.*.type_piece' => ['nullable', 'string', 'max:50'],
+            'lignes.*.quantite' => ['required', 'integer', 'min:1', 'max:999'],
+            'lignes.*.prix_unitaire' => ['required', 'integer', 'min:0'],
+            'lignes.*.options' => ['nullable', 'array'],
+            'lignes.*.observations' => ['nullable', 'string', 'max:500'],
+            'montant_paye' => ['nullable', 'integer', 'min:0'],
+            'mode_paiement' => ['nullable', 'in:cash,mobile_money,carte'],
+            'reference_paiement' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        if (! empty($data['client_id'])) {
+            $clientExiste = Client::withoutGlobalScopes()
+                ->where('institut_id', Auth::user()->currentInstitutId())
+                ->where('id', $data['client_id'])
+                ->exists();
+
+            if (! $clientExiste) {
+                throw ValidationException::withMessages([
+                    'client_id' => 'Le client sélectionné est introuvable.',
+                ]);
+            }
+        }
+
+        $prestationIds = collect($data['lignes'])
+            ->pluck('prestation_id')
+            ->filter()
+            ->unique();
+
+        if ($prestationIds->isNotEmpty()) {
+            $valides = Prestation::withoutGlobalScopes()
+                ->where('institut_id', Auth::user()->currentInstitutId())
+                ->whereIn('id', $prestationIds)
+                ->pluck('id');
+
+            if ($valides->count() !== $prestationIds->count()) {
+                throw ValidationException::withMessages([
+                    'lignes' => 'Un tarif sélectionné est introuvable pour cet établissement.',
+                ]);
+            }
+        }
+
+        $total = collect($data['lignes'])->sum(
+            fn ($ligne) => (int) $ligne['quantite'] * (int) $ligne['prix_unitaire']
+        );
+
+        if ((int) ($data['montant_paye'] ?? 0) > $total) {
+            throw ValidationException::withMessages([
+                'montant_paye' => 'Le montant encaissé ne peut pas dépasser le total du dépôt.',
+            ]);
+        }
+
+        try {
+            $depot = $this->service->creerDepot($data, Auth::user());
+        } catch (\InvalidArgumentException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+
+        return redirect()
+            ->route('dashboard.pressing.depots.show', $depot)
+            ->with('success', 'Dépôt '.$depot->numero.' créé avec succès.');
+    }
+
+    public function show(PressingDepot $depot)
+    {
+        $depot->load(['lignes.prestation', 'client', 'user', 'statuts.user', 'ventes', 'annulePar']);
+
+        $ticketUrl = URL::signedRoute('pressing.ticket.public', ['depot' => $depot->id]);
+        $suiviUrl = URL::signedRoute('pressing.suivi.public', ['depot' => $depot->id]);
+
+        return view('dashboard.pressing.depots.show', compact('depot', 'ticketUrl', 'suiviUrl'));
+    }
+
+    public function changerStatut(Request $request, PressingDepot $depot)
+    {
+        $data = $request->validate([
+            'statut' => ['required', 'string', 'in:'.implode(',', array_keys(PressingDepot::STATUTS))],
+            'commentaire' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        try {
+            $this->service->changerStatut($depot, $data['statut'], Auth::user(), $data['commentaire'] ?? null);
+        } catch (\InvalidArgumentException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Statut mis à jour : '.(PressingDepot::STATUTS[$data['statut']] ?? $data['statut']).'.');
+    }
+
+    public function payer(Request $request, PressingDepot $depot)
+    {
+        $data = $request->validate([
+            'montant' => ['required', 'integer', 'min:1'],
+            'mode_paiement' => ['required', 'in:cash,mobile_money,carte'],
+            'reference_paiement' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        try {
+            $this->service->encaisser(
+                $depot,
+                (int) $data['montant'],
+                $data['mode_paiement'],
+                $data['reference_paiement'] ?? null,
+                Auth::user()
+            );
+        } catch (\InvalidArgumentException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Encaissement enregistré.');
+    }
+
+    public function annuler(Request $request, PressingDepot $depot)
+    {
+        $data = $request->validate([
+            'motif_annulation' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        try {
+            $this->service->annuler($depot, Auth::user(), $data['motif_annulation'] ?? null);
+        } catch (\InvalidArgumentException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Dépôt annulé. Les encaissements éventuels ont été transformés en avoir.');
+    }
+
+    public function ticket(PressingDepot $depot, PressingTicketPdfService $pdf)
+    {
+        $depot->loadMissing('lignes', 'client', 'institut', 'user');
+
+        return $pdf->reponse($depot);
+    }
+
+    /**
+     * Recherche de clients pour le formulaire de dépôt.
+     *
+     * On ne réutilise pas la route de la caisse : elle est protégée par la
+     * feature `clients`, alors qu'un pressing doit pouvoir créer un dépôt même
+     * sur un plan sans fichier client.
+     */
+    public function rechercheClients(Request $request)
+    {
+        $terme = trim((string) $request->input('q', ''));
+
+        $clients = Client::query()
+            ->where('actif', true)
+            ->when($terme !== '', fn ($q) => $q->recherche($terme))
+            ->orderBy('prenom')
+            ->orderBy('nom')
+            ->limit(15)
+            ->get();
+
+        return response()->json(
+            $clients->map(fn (Client $client) => [
+                'id' => $client->id,
+                'nom' => $client->nom_affichage,
+                'telephone' => $client->telephone ?? '',
+            ])->values()
+        );
+    }
+}

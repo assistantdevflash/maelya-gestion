@@ -1,0 +1,344 @@
+<x-dashboard-layout>
+    @php
+        $prestationsData = $prestations->map(fn ($p) => [
+            'id'        => $p->id,
+            'nom'       => $p->nom,
+            'prix'      => (int) $p->prix,
+            'categorie' => $p->categorie?->nom,
+        ])->values();
+    @endphp
+
+    <div class="max-w-5xl mx-auto space-y-5" x-data="pressingDepotForm(@js($prestationsData))">
+        <div class="flex items-center gap-3">
+            <a href="{{ route('dashboard.pressing.depots.index') }}" class="btn-icon text-gray-400 hover:text-gray-600" title="Retour">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+            </a>
+            <div>
+                <h1 class="text-2xl font-display font-bold text-gray-900 dark:text-white tracking-tight">Nouveau dépôt</h1>
+                <p class="text-sm text-gray-500 dark:text-slate-400 mt-0.5">Enregistrez les pièces et la date de retrait promise.</p>
+            </div>
+        </div>
+
+        @if($errors->any())
+            <div class="alert-error">
+                <ul class="list-disc list-inside text-sm space-y-1">
+                    @foreach($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
+        <form method="POST" action="{{ route('dashboard.pressing.depots.store') }}" class="space-y-5">
+            @csrf
+
+            {{-- Client --}}
+            <div class="card p-5 space-y-4">
+                <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Client</h2>
+
+                <div x-data="pressingClientPicker()" class="relative">
+                    <label class="form-label">Rechercher un client existant</label>
+                    <div class="relative">
+                        <input type="text" x-model="query" @input.debounce.300ms="search()" @focus="open = results.length > 0"
+                               placeholder="Nom ou téléphone…"
+                               class="form-input pr-10 dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                        <button type="button" x-show="selected" @click="effacer()" class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600" title="Retirer la sélection">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                        </button>
+                    </div>
+                    <input type="hidden" name="client_id" :value="selected?.id ?? ''">
+
+                    <div x-show="open && results.length > 0" x-transition x-cloak
+                         class="absolute z-20 mt-1 w-full bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-600 rounded-xl shadow-lg overflow-hidden">
+                        <template x-for="client in results" :key="client.id">
+                            <button type="button" @click="choisir(client)"
+                                    class="w-full text-left px-4 py-2.5 hover:bg-gray-50 dark:hover:bg-slate-700 transition">
+                                <span class="block text-sm font-medium text-gray-900 dark:text-white" x-text="client.nom"></span>
+                                <span class="block text-xs text-gray-400" x-text="client.telephone || '—'"></span>
+                            </button>
+                        </template>
+                    </div>
+
+                    <p x-show="selected" x-cloak class="mt-2 text-xs text-emerald-600 dark:text-emerald-400">
+                        Client sélectionné : <span class="font-semibold" x-text="selected?.nom"></span>
+                    </p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="form-label">Ou nom du client de passage</label>
+                        <input type="text" name="client_nom" value="{{ old('client_nom') }}" maxlength="100"
+                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100"
+                               placeholder="Ex : Awa Traoré">
+                    </div>
+                    <div>
+                        <label class="form-label">Téléphone</label>
+                        <input type="text" name="client_telephone" value="{{ old('client_telephone') }}" maxlength="30"
+                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100"
+                               placeholder="Ex : 0701020304">
+                    </div>
+                </div>
+                <p class="text-xs text-gray-400 dark:text-slate-500">
+                    Laissez vide pour un dépôt anonyme. Un client existant est retrouvé automatiquement par son téléphone.
+                </p>
+            </div>
+
+            {{-- Dates et notes --}}
+            <div class="card p-5 space-y-4">
+                <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Dépôt</h2>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="form-label">Date de retrait promise</label>
+                        <input type="date" name="date_retrait_prevue" value="{{ old('date_retrait_prevue', now()->addDay()->toDateString()) }}"
+                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                    </div>
+                    <div>
+                        <label class="form-label">Notes</label>
+                        <input type="text" name="notes" value="{{ old('notes') }}" maxlength="1000"
+                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100"
+                               placeholder="Instructions particulières…">
+                    </div>
+                </div>
+            </div>
+
+            {{-- Lignes --}}
+            <div class="card p-5 space-y-4">
+                <div class="flex items-center justify-between gap-3">
+                    <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Pièces déposées</h2>
+                    <button type="button" @click="ajouterLigne()" class="btn-secondary text-xs py-1.5 px-3">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v12m6-6H6"/></svg>
+                        Ajouter une ligne
+                    </button>
+                </div>
+
+                <div class="space-y-3">
+                    <template x-for="(ligne, index) in lignes" :key="index">
+                        <div class="rounded-xl border border-gray-200 dark:border-slate-600 p-4 space-y-3 bg-gray-50/40 dark:bg-slate-800/30">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs font-semibold text-gray-500 dark:text-slate-400" x-text="'Ligne ' + (index + 1)"></span>
+                                <button type="button" @click="supprimerLigne(index)" x-show="lignes.length > 1"
+                                        class="text-red-500 hover:text-red-600 text-xs font-medium">
+                                    Supprimer
+                                </button>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div class="sm:col-span-2">
+                                    <label class="form-label">Tarif existant (facultatif)</label>
+                                    <select :name="`lignes[${index}][prestation_id]`" x-model="ligne.prestation_id"
+                                            @change="choisirPrestation(index, $event.target.value)"
+                                            class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                                        <option value="">— Saisie libre —</option>
+                                        <template x-for="p in prestations" :key="p.id">
+                                            <option :value="p.id" x-text="p.nom + ' — ' + format(p.prix) + ' F'"></option>
+                                        </template>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="form-label">Désignation *</label>
+                                    <input type="text" :name="`lignes[${index}][designation]`" x-model="ligne.designation" required maxlength="150"
+                                           placeholder="Ex : Chemise blanche"
+                                           class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                                </div>
+                                <div>
+                                    <label class="form-label">Type de pièce</label>
+                                    <input type="text" :name="`lignes[${index}][type_piece]`" x-model="ligne.type_piece" maxlength="50"
+                                           placeholder="Chemise, costume, couette…"
+                                           class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                                </div>
+                                <div class="grid grid-cols-3 gap-2 sm:col-span-2">
+                                    <div>
+                                        <label class="form-label">Quantité *</label>
+                                        <input type="number" :name="`lignes[${index}][quantite]`" x-model.number="ligne.quantite" min="1" max="999" required
+                                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                                    </div>
+                                    <div>
+                                        <label class="form-label">Prix unitaire *</label>
+                                        <input type="number" :name="`lignes[${index}][prix_unitaire]`" x-model.number="ligne.prix_unitaire" min="0" required
+                                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                                    </div>
+                                    <div>
+                                        <label class="form-label">Sous-total</label>
+                                        <div class="form-input bg-gray-100 dark:bg-slate-800 font-semibold text-gray-600 dark:text-slate-300"
+                                             x-text="format((ligne.quantite || 0) * (ligne.prix_unitaire || 0)) + ' F'"></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="flex flex-wrap gap-4">
+                                <template x-for="option in options" :key="option.code">
+                                    <label class="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-slate-300">
+                                        <input type="checkbox" :name="`lignes[${index}][options][${option.code}]`" value="1" x-model="ligne.options[option.code]"
+                                               class="rounded text-primary-600">
+                                        <span x-text="option.label"></span>
+                                    </label>
+                                </template>
+                            </div>
+
+                            <div>
+                                <label class="form-label">Observations</label>
+                                <input type="text" :name="`lignes[${index}][observations]`" x-model="ligne.observations" maxlength="500"
+                                       placeholder="Tache, bouton manquant…"
+                                       class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
+            {{-- Paiement --}}
+            <div class="card p-5 space-y-4">
+                <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Encaissement</h2>
+
+                <div class="flex items-center justify-between rounded-xl bg-primary-50 dark:bg-primary-900/20 px-4 py-3">
+                    <span class="text-sm font-medium text-primary-800 dark:text-primary-300">Total du dépôt</span>
+                    <span class="text-xl font-bold text-primary-700 dark:text-primary-300" x-text="format(total) + ' FCFA'"></span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                        <label class="form-label">Montant encaissé maintenant</label>
+                        <input type="number" name="montant_paye" x-model.number="montantPaye" min="0" :max="total"
+                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                        <button type="button" @click="montantPaye = total" class="mt-1 text-xs text-primary-600 dark:text-primary-400 hover:underline">
+                            Tout encaisser
+                        </button>
+                    </div>
+                    <div>
+                        <label class="form-label">Mode de paiement</label>
+                        <select name="mode_paiement" x-model="modePaiement"
+                                class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                            <option value="cash">Espèces</option>
+                            <option value="mobile_money">Mobile money</option>
+                            <option value="carte">Carte bancaire</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label">Référence (facultatif)</label>
+                        <input type="text" name="reference_paiement" value="{{ old('reference_paiement') }}" maxlength="100"
+                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100"
+                               placeholder="N° transaction…">
+                    </div>
+                </div>
+                <p class="text-xs text-gray-400 dark:text-slate-500">
+                    Laissez 0 pour encaisser au retrait. Le reste à payer sera suivi dans le dépôt.
+                </p>
+            </div>
+
+            <div class="flex items-center justify-end gap-3">
+                <a href="{{ route('dashboard.pressing.depots.index') }}" class="btn-ghost">Annuler</a>
+                <button type="submit" class="btn-primary">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                    Créer le dépôt
+                </button>
+            </div>
+        </form>
+    </div>
+
+    @push('scripts')
+    <script>
+        document.addEventListener('alpine:init', () => {
+            Alpine.data('pressingDepotForm', (prestations) => ({
+                prestations: prestations || [],
+                options: [
+                    { code: 'lavage', label: 'Lavage' },
+                    { code: 'sechage', label: 'Séchage' },
+                    { code: 'repassage', label: 'Repassage' },
+                    { code: 'detachage', label: 'Détachage' },
+                ],
+                lignes: [{
+                    prestation_id: '',
+                    designation: '',
+                    type_piece: '',
+                    quantite: 1,
+                    prix_unitaire: 0,
+                    options: { lavage: true, sechage: false, repassage: false, detachage: false },
+                    observations: '',
+                }],
+                montantPaye: 0,
+                modePaiement: 'cash',
+
+                get total() {
+                    return this.lignes.reduce((total, ligne) => {
+                        return total + ((parseInt(ligne.quantite) || 0) * (parseInt(ligne.prix_unitaire) || 0));
+                    }, 0);
+                },
+
+                ajouterLigne() {
+                    this.lignes.push({
+                        prestation_id: '',
+                        designation: '',
+                        type_piece: '',
+                        quantite: 1,
+                        prix_unitaire: 0,
+                        options: { lavage: true, sechage: false, repassage: false, detachage: false },
+                        observations: '',
+                    });
+                },
+
+                supprimerLigne(index) {
+                    if (this.lignes.length > 1) {
+                        this.lignes.splice(index, 1);
+                    }
+                },
+
+                choisirPrestation(index, id) {
+                    const prestation = this.prestations.find((p) => p.id === id);
+                    if (!prestation) return;
+
+                    this.lignes[index].designation = prestation.nom;
+                    this.lignes[index].prix_unitaire = prestation.prix;
+                },
+
+                format(montant) {
+                    return new Intl.NumberFormat('fr-FR').format(parseInt(montant) || 0);
+                },
+            }));
+
+            Alpine.data('pressingClientPicker', () => ({
+                query: '',
+                results: [],
+                open: false,
+                selected: null,
+                loading: false,
+
+                async search() {
+                    if (this.query.trim().length < 2) {
+                        this.results = [];
+                        return;
+                    }
+
+                    this.loading = true;
+
+                    try {
+                        const response = await fetch(
+                            `{{ route('dashboard.pressing.clients.recherche') }}?q=${encodeURIComponent(this.query)}`,
+                            { headers: { 'Accept': 'application/json' } }
+                        );
+
+                        this.results = response.ok ? await response.json() : [];
+                        this.open = true;
+                    } catch (error) {
+                        this.results = [];
+                    } finally {
+                        this.loading = false;
+                    }
+                },
+
+                choisir(client) {
+                    this.selected = client;
+                    this.query = client.nom;
+                    this.open = false;
+                },
+
+                effacer() {
+                    this.selected = null;
+                    this.query = '';
+                    this.results = [];
+                    this.open = false;
+                },
+            }));
+        });
+    </script>
+    @endpush
+</x-dashboard-layout>

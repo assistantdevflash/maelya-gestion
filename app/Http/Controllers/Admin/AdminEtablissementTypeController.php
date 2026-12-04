@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\EtablissementType;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class AdminEtablissementTypeController extends Controller
 {
@@ -23,7 +25,10 @@ class AdminEtablissementTypeController extends Controller
      */
     public function create()
     {
-        return view('admin.etablissement-types.create');
+        $modules = EtablissementType::modulesDisponibles();
+        $moduleColumn = Schema::hasColumn('etablissement_types', 'module_metier');
+
+        return view('admin.etablissement-types.create', compact('modules', 'moduleColumn'));
     }
 
     /**
@@ -31,12 +36,20 @@ class AdminEtablissementTypeController extends Controller
      */
     public function store(Request $request)
     {
-        $validated = $request->validate([
+        $moduleColumn = Schema::hasColumn('etablissement_types', 'module_metier');
+
+        $regles = [
             'libelle' => 'required|string|max:200',
             'code' => 'nullable|string|max:100|unique:etablissement_types,code',
             'position' => 'nullable|integer|min:0',
             'actif' => 'nullable|boolean',
-        ]);
+        ];
+
+        if ($moduleColumn) {
+            $regles['module_metier'] = ['nullable', 'string', Rule::in(array_keys(config('modules-metier', [])))];
+        }
+
+        $validated = $request->validate($regles);
 
         // Générer le code automatiquement depuis le libellé si absent
         if (empty($validated['code'])) {
@@ -46,6 +59,10 @@ class AdminEtablissementTypeController extends Controller
         // Valeurs par défaut
         $validated['actif'] = $request->has('actif');
         $validated['position'] = $validated['position'] ?? 0;
+
+        if ($moduleColumn) {
+            $validated['module_metier'] = $validated['module_metier'] ?: null;
+        }
 
         EtablissementType::create($validated);
 
@@ -58,7 +75,10 @@ class AdminEtablissementTypeController extends Controller
      */
     public function edit(EtablissementType $etablissementType)
     {
-        return view('admin.etablissement-types.edit', compact('etablissementType'));
+        $modules = EtablissementType::modulesDisponibles();
+        $moduleColumn = Schema::hasColumn('etablissement_types', 'module_metier');
+
+        return view('admin.etablissement-types.edit', compact('etablissementType', 'modules', 'moduleColumn'));
     }
 
     /**
@@ -66,15 +86,27 @@ class AdminEtablissementTypeController extends Controller
      */
     public function update(Request $request, EtablissementType $etablissementType)
     {
-        $validated = $request->validate([
+        $moduleColumn = Schema::hasColumn('etablissement_types', 'module_metier');
+
+        $regles = [
             'libelle' => 'required|string|max:200',
             'code' => 'required|string|max:100|unique:etablissement_types,code,' . $etablissementType->id,
             'position' => 'nullable|integer|min:0',
             'actif' => 'nullable|boolean',
-        ]);
+        ];
+
+        if ($moduleColumn) {
+            $regles['module_metier'] = ['nullable', 'string', Rule::in(array_keys(config('modules-metier', [])))];
+        }
+
+        $validated = $request->validate($regles);
 
         $validated['actif'] = $request->has('actif');
         $validated['position'] = $validated['position'] ?? 0;
+
+        if ($moduleColumn) {
+            $validated['module_metier'] = $validated['module_metier'] ?: null;
+        }
 
         $etablissementType->update($validated);
 

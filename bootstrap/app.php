@@ -24,6 +24,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'abonnement.actif' => \App\Http\Middleware\AbonnementActif::class,
             'role'             => \App\Http\Middleware\CheckRole::class,
             'feature'          => \App\Http\Middleware\RequireFeature::class,
+            'module'           => \App\Http\Middleware\RequireModuleMetier::class,
             'email.verifie'    => \App\Http\Middleware\EnsureEmailVerifie::class,
             'compte.actif'     => \App\Http\Middleware\CompteActif::class,
         ]);

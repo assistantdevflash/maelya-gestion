@@ -42,7 +42,7 @@ class Vente extends Model
     }
 
     protected $fillable = [
-        'institut_id', 'client_id', 'user_id', 'numero', 'numero_facture', 'total',
+        'institut_id', 'client_id', 'pressing_depot_id', 'user_id', 'numero', 'numero_facture', 'total',
         'montant_paye', 'remise', 'pourboire', 'code_reduction_id',
         'mode_paiement', 'reference_paiement', 'montant_cash', 'montant_mobile', 'montant_carte',
         'statut', 'credit_statut', 'motif_annulation', 'annulee_le', 'annulee_par', 'notes', 'ip_address',
@@ -72,6 +72,11 @@ class Vente extends Model
     public function client()
     {
         return $this->belongsTo(Client::class, 'client_id');
+    }
+
+    public function pressingDepot()
+    {
+        return $this->belongsTo(PressingDepot::class, 'pressing_depot_id');
     }
 
     public function user()

@@ -1,0 +1,550 @@
+# Couche « modules métier » — Pressing / Laverie
+
+> Document de conception et de mise en œuvre.
+> Créé le 04/12/2026 — préalable à l'implémentation.
+
+---
+
+## 1. Objectif
+
+Maëlya Gestion est une application généraliste : caisse, clients, rendez-vous,
+stocks, finances, boutique. Certains métiers ont besoin de fonctionnalités
+supplémentaires qui n'ont de sens **que pour eux**.
+
+Le premier module métier implémenté est **Pressing / Laverie** :
+
+- un ticket de dépôt listant les pièces et la date de retrait promise ;
+- le suivi des statuts (déposé, en traitement, prêt, retiré) ;
+- l'encaissement à la commande ou au retrait, avec suivi des impayés ;
+- l'historique des dépôts par client ;
+- la recette du jour et le volume de pièces traitées.
+
+D'autres modules suivront (dépôt de gaz, auto-école, etc.). La couche est donc
+conçue pour être **générique** : ajouter un module ne doit pas nécessiter de
+modifier le menu, les routes ou les contrôleurs existants.
+
+---
+
+## 2. Principe directeur : ne pas confondre « feature » et « module »
+
+L'application possède déjà une notion de **feature** liée au plan
+d'abonnement :
+
+- `User::aFonctionnalite('stock')` ;
+- middleware `feature:stock` ;
+- configuration dans `config/plans-features.php`.
+
+Cette notion répond à la question : **« ce client a-t-il payé pour cette
+fonctionnalité ? »**.
+
+La couche « module métier » répond à une autre question :
+
+> **« ce type d'établissement a-t-il besoin de cet écran ? »**
+
+Les deux dimensions sont indépendantes :
+
+| Situation | Feature | Module | Résultat |
+|---|---|---|---|
+| Salon de coiffure en Premium | oui | non | aucun écran pressing |
+| Pressing en essai gratuit | oui (essai = `*`) | oui | écran pressing accessible |
+| Pressing dont le plan n'inclut pas une option avancée | non | oui | écran pressing de base, option avancée verrouillée |
+
+Le module pressing est donc **activé par le type d'établissement**, pas par le
+plan. Une feature optionnelle peut être associée à un module pour les
+fonctions avancées (statistiques, notifications), via la clé `feature` du
+registre.
+
+---
+
+## 3. Non-régression : règle absolue
+
+L'application est en production. La couche module ne doit **jamais** modifier
+le comportement d'un établissement qui n'a pas de module valide et actif.
+
+Concrètement :
+
+1. Si la colonne `etablissement_types.module_metier` n'existe pas encore
+   (déploiement du code avant migration), les helpers renvoient `null` /
+   `false` sans lever d'erreur.
+2. Si le type de l'établissement n'est associé à aucun module, le menu, les
+   routes, le widget du tableau de bord et la fiche client restent exactement
+   comme avant.
+3. Aucune route existante n'est modifiée. Les routes pressing sont ajoutées
+   dans un groupe protégé par le middleware `module:pressing` ; sans module,
+   elles répondent 404.
+4. Les tables pressing sont nouvelles. Aucune table existante n'est modifiée,
+   à l'exception de deux colonnes nullable :
+   - `etablissement_types.module_metier` ;
+   - `ventes.pressing_depot_id` (pour rattacher un encaissement à un dépôt).
+5. Les gardes `Schema::hasTable` / `Schema::hasColumn` empêchent toute erreur
+   si une migration n'a pas encore été exécutée.
+
+---
+
+## 4. Fonctionnement de la couche
+
+### 4.1. Association type → module
+
+Une colonne nullable `module_metier` est ajoutée à `etablissement_types`.
+
+Le super administrateur choisit le module dans le formulaire de création /
+édition d'un type. Exemple :
+
+| Type | Code | Module métier |
+|---|---|---|
+| Pressing / Laverie | `pressing` | `pressing` |
+| Laverie | `laverie` | `pressing` |
+| Salon de coiffure | `salon_coiffure` | *(vide)* |
+
+Ainsi, plusieurs types peuvent partager le même module. Un type créé plus tard
+peut être rattaché au pressing sans modifier le code.
+
+### 4.2. Résolution
+
+`Institut::moduleMetier()` :
+
+1. lit le code du type (`instituts.type`) ;
+2. cherche le `module_metier` correspondant dans `etablissement_types` ;
+3. vérifie que le module existe dans `config/modules-metier.php` et est actif ;
+4. renvoie le code du module, ou `null`.
+
+`User::aModule('pressing')` applique la même logique à l'**établissement actif**
+(session `current_institut_id`), et non à l'établissement principal du compte.
+C'est indispensable en multi-établissements.
+
+### 4.3. Middleware
+
+Le middleware `module` (alias enregistré dans `bootstrap/app.php`) :
+
+- renvoie 404 si l'établissement actif n'a pas le module ;
+- renvoie 404 si le module est désactivé dans la configuration ;
+- si le module déclare une `feature` optionnelle et que l'utilisateur ne l'a
+  pas, redirige vers la page d'upgrade (GET) ou renvoie 403 (POST).
+
+Il est distinct de `feature` : un établissement sans le module ne doit pas être
+envoyé vers une page d'upgrade pour une fonctionnalité qui ne le concerne pas.
+
+### 4.4. Menu
+
+Le menu latéral (`layouts/dashboard.blade.php`) parcourt le registre
+`config/modules-metier.php`. Pour chaque module actif, il affiche une section
+et ses entrées, filtrées par rôle.
+
+Aucun `@if($type === 'pressing')` n'est nécessaire : le prochain module sera
+ajouté dans le registre et apparaîtra automatiquement.
+
+### 4.5. Tableau de bord
+
+`DashboardController` calcule des indicateurs pressing uniquement si
+`auth()->user()->aModule('pressing')` et si la table existe. Sinon, la vue
+`dashboard.index` ne reçoit pas la variable et n'affiche aucun bloc
+supplémentaire.
+
+---
+
+## 5. Fonctionnalités du module Pressing / Laverie
+
+### 5.1. Dépôts
+
+- Création d'un ticket avec :
+  - client existant ou création rapide ;
+  - une ou plusieurs lignes d'articles (désignation, type de pièce,
+    quantité, prix unitaire, options, observations) ;
+  - date de retrait promise ;
+  - notes.
+- Numéro de ticket unique par établissement : `P-YYMMDD-XXXX`.
+- Code de retrait court (pour le suivi public / le ticket).
+- Calcul serveur du total (le total envoyé par le navigateur n'est jamais
+  utilisé).
+
+### 5.2. Statuts
+
+Statuts : `depose`, `en_traitement`, `pret`, `retire`, `annule`.
+
+Transitions autorisées :
+
+```
+depose        → en_traitement, annule
+en_traitement → pret, annule
+pret          → retire, annule
+retire        → (terminal)
+annule        → (terminal)
+```
+
+Chaque transition est enregistrée dans `pressing_depot_statuts` avec l'auteur
+et un commentaire optionnel.
+
+### 5.3. Paiements
+
+- Paiement à la création, au retrait, ou acompte puis solde.
+- Chaque encaissement crée une **vente** réelle (`ventes`) rattachée au dépôt
+  via `ventes.pressing_depot_id`.
+- La vente contient une ligne libre (`vente_items.type = libre`) afin de
+  rester compatible avec la caisse, les tickets PDF et les rapports.
+- `pressing_depots.montant_paye` et `statut_paiement` sont recalculés après
+  chaque encaissement :
+  - `impaye` : 0 encaissé ;
+  - `partiel` : entre 0 et le total ;
+  - `paye` : total encaissé.
+
+### 5.4. Ticket et suivi public
+
+- Ticket PDF au format rouleau 80 mm (`pdf/pressing-ticket.blade.php`), mis en
+  cache sur disque comme le ticket de caisse.
+- Lien public signé (`URL::signedRoute`) pour :
+  - ouvrir le ticket PDF ;
+  - suivre l'état du dépôt sans compte.
+- Les routes publiques sont ajoutées au préfixe `pressing.` dans
+  `InstitutScope::ROUTES_PUBLIQUES` pour ne pas être filtrées par le
+  multi-tenant.
+
+### 5.5. Retraits du jour
+
+Liste des dépôts dont la date de retrait promise est aujourd'hui ou dépassée,
+et dont le statut n'est ni `retire` ni `annule`. Actions rapides :
+« Marquer prêt », « Retirer ».
+
+### 5.6. Tarifs
+
+Les tarifs utilisent le catalogue existant `categories_prestations` /
+`prestations`. Le module gère une catégorie « Pressing » :
+
+- création de la catégorie à la demande ;
+- ajout / modification / suppression de prestations ;
+- invalidation du cache caisse (`caisse_catalog_{institut_id}`) après chaque
+  modification, pour que les nouveaux tarifs apparaissent immédiatement.
+
+### 5.7. Statistiques
+
+- dépôts en cours, prêts, retraits du jour, impayés ;
+- pièces traitées ;
+- recette du jour et du mois (à partir des ventes rattachées) ;
+- répartition par type de pièce ;
+- évolution mensuelle.
+
+### 5.8. Notifications
+
+Lorsqu'un dépôt passe au statut `pret`, si le client possède une adresse
+e-mail, un e-mail `PressingDepotPret` lui est envoyé. Les canaux SMS / WhatsApp
+pourront être ajoutés ultérieurement sans changer le module.
+
+### 5.9. Fiche client
+
+La fiche client existante affiche les dépôts pressing dans la timeline
+d'activité, uniquement si le module est actif.
+
+---
+
+## 6. Modèle de données
+
+### 6.1. `etablissement_types`
+
+| Colonne | Type | Description |
+|---|---|---|
+| `module_metier` | string(50) nullable | Code du module (`pressing`, …) |
+
+### 6.2. `pressing_depots`
+
+| Colonne | Type | Description |
+|---|---|---|
+| `id` | uuid | clé primaire |
+| `institut_id` | uuid | établissement |
+| `client_id` | uuid nullable | client |
+| `user_id` | uuid | utilisateur ayant créé le dépôt |
+| `numero` | string(30) | `P-YYMMDD-XXXX`, unique par établissement |
+| `code_retrait` | string(12) nullable | code court de retrait |
+| `statut` | string(20) | `depose`, `en_traitement`, `pret`, `retire`, `annule` |
+| `statut_paiement` | string(20) | `impaye`, `partiel`, `paye` |
+| `date_depot` | timestamp | date de dépôt |
+| `date_retrait_prevue` | date nullable | date promise |
+| `retire_le` | timestamp nullable | date réelle de retrait |
+| `montant_total` | integer | total calculé |
+| `montant_paye` | integer | total encaissé |
+| `notes` | text nullable | notes |
+| `annule_le` | timestamp nullable | date d'annulation |
+| `annule_par` | uuid nullable | auteur de l'annulation |
+| `motif_annulation` | string nullable | motif |
+| `timestamps`, `softDeletes` | | |
+
+Index : `(institut_id, statut)`, `(institut_id, date_retrait_prevue)`,
+`(client_id)`, unique `(institut_id, numero)`.
+
+### 6.3. `pressing_depot_lignes`
+
+| Colonne | Type | Description |
+|---|---|---|
+| `id` | uuid | clé primaire |
+| `depot_id` | uuid | dépôt |
+| `prestation_id` | uuid nullable | tarif utilisé |
+| `designation` | string(150) | libellé de la pièce |
+| `type_piece` | string(50) nullable | chemise, costume, couette… |
+| `quantite` | integer | quantité |
+| `prix_unitaire` | integer | prix unitaire |
+| `sous_total` | integer | quantité × prix |
+| `options` | json nullable | lavage, séchage, repassage, détachage |
+| `observations` | text nullable | remarques |
+| `timestamps` | | |
+
+### 6.4. `pressing_depot_statuts`
+
+| Colonne | Type | Description |
+|---|---|---|
+| `id` | uuid | clé primaire |
+| `depot_id` | uuid | dépôt |
+| `statut` | string(20) | nouveau statut |
+| `user_id` | uuid nullable | auteur |
+| `commentaire` | text nullable | commentaire |
+| `timestamps` | | |
+
+### 6.5. `ventes.pressing_depot_id`
+
+Colonne nullable + index + clé étrangère `nullOnDelete`. Permet de retrouver
+tous les encaissements d'un dépôt sans créer un système de paiement parallèle.
+
+---
+
+## 7. Flux techniques
+
+### 7.1. Création d'un dépôt
+
+1. Validation serveur (`StorePressingDepotRequest`) :
+   - client facultatif ;
+   - au moins une ligne ;
+   - quantité ≥ 1, prix ≥ 0 ;
+   - date de retrait facultative.
+2. `PressingService::creerDepot()` dans une transaction :
+   - génération du numéro et du code de retrait ;
+   - création du dépôt ;
+   - création des lignes ;
+   - calcul du total ;
+   - encaissement initial éventuel.
+3. Redirection vers la fiche du dépôt avec message de succès.
+
+### 7.2. Encaissement
+
+`PressingService::encaisser()` dans une transaction :
+
+1. vérifie que le montant est > 0 et ≤ reste à payer ;
+2. crée une `Vente` (`mode_paiement`, `total = montant`,
+   `montant_paye = montant`, `pressing_depot_id`) ;
+3. crée une `VenteItem` de type `libre` ;
+4. met à jour `montant_paye` et `statut_paiement` du dépôt ;
+5. purge le cache du ticket PDF et le cache du tableau de bord.
+
+### 7.3. Changement de statut
+
+`PressingService::changerStatut()` :
+
+1. vérifie la transition autorisée ;
+2. met à jour le dépôt (`statut`, `retire_le` si `retire`) ;
+3. ajoute une ligne d'historique ;
+4. si le nouveau statut est `pret` et que le client a un e-mail, envoie
+   `PressingDepotPret` ;
+5. purge le cache PDF.
+
+### 7.4. Annulation
+
+`PressingService::annuler()` :
+
+1. vérifie que le dépôt n'est pas déjà retiré ou annulé ;
+2. pour chaque vente rattachée, crée un avoir via `AvoirService` et annule la
+   vente ;
+3. passe le dépôt en `annule` avec auteur / date / motif ;
+4. ajoute l'historique.
+
+---
+
+## 8. Intégration avec l'existant
+
+| Brique existante | Utilisation |
+|---|---|
+| `Client` | relation `pressingDepots()` |
+| `Vente` / `VenteItem` | encaissements et rapports |
+| `Prestation` / `CategoriePrestation` | tarifs |
+| `AvoirService` | annulation avec paiement |
+| `TicketPdfService` (modèle) | cache PDF du ticket pressing |
+| `BelongsToInstitut` / `InstitutScope` | multi-tenant |
+| `Auditable`, `EnregistreActivite` | traçabilité |
+| `NotificationService` / `Mail` | notification de disponibilité |
+| `layouts.dashboard` | menu |
+| `DashboardController` | widget |
+
+---
+
+## 9. Procédure technique d'implémentation
+
+### Étape 1 — Socle
+
+1. Migration `add_module_metier_to_etablissement_types`.
+2. `config/modules-metier.php`.
+3. `EtablissementType` : `module_metier` fillable, helpers.
+4. `Institut::moduleMetier()`, `Institut::aModule()`.
+5. `User::aModule()`.
+6. Middleware `RequireModuleMetier` + alias `module`.
+7. Menu conditionnel dans `layouts/dashboard.blade.php`.
+8. Formulaire admin des types (création / édition).
+9. Seeder mis à jour.
+
+### Étape 2 — Modèle pressing
+
+1. Migrations `pressing_depots`, `pressing_depot_lignes`,
+   `pressing_depot_statuts`.
+2. Migration `ventes.pressing_depot_id`.
+3. Modèles `PressingDepot`, `PressingDepotLigne`, `PressingDepotStatut`.
+4. Relations `Vente::pressingDepot()`, `Client::pressingDepots()`.
+
+### Étape 3 — Services
+
+1. `PressingService` : création, lignes, encaissement, statut, annulation.
+2. `PressingTicketPdfService` : génération et cache du ticket.
+3. `PressingDepotPret` (Mail) + vue e-mail.
+
+### Étape 4 — Contrôleurs et routes
+
+1. `PressingDepotController` (index, create, store, show, statut, paiement,
+   annulation, ticket).
+2. `PressingRetraitController` (retraits du jour).
+3. `PressingTarifController` (tarifs).
+4. `PressingStatistiqueController`.
+5. `PressingPublicController` (ticket et suivi signés).
+6. Groupe de routes `dashboard.pressing.*` avec middleware `module:pressing`.
+7. Routes publiques `pressing.*` + exclusion du scope.
+
+### Étape 5 — Vues
+
+1. `dashboard/pressing/depots/index.blade.php`
+2. `dashboard/pressing/depots/create.blade.php`
+3. `dashboard/pressing/depots/show.blade.php`
+4. `dashboard/pressing/retraits.blade.php`
+5. `dashboard/pressing/tarifs.blade.php`
+6. `dashboard/pressing/statistiques.blade.php`
+7. `pdf/pressing-ticket.blade.php`
+8. `pressing/suivi.blade.php`
+9. Widget dans `dashboard/index.blade.php`
+10. Timeline dans `dashboard/clients/show` (contrôleur).
+
+### Étape 6 — Validation
+
+1. `php artisan migrate` sur base de test.
+2. Tests de non-régression : un institut sans module ne voit aucun menu et
+   reçoit 404 sur les routes pressing.
+3. Tests fonctionnels : création, paiement, statut, annulation, ticket.
+4. `php artisan test` et `./vendor/bin/pint --test`.
+
+---
+
+## 10. Tests prévus
+
+- **Socle**
+  - `Institut::moduleMetier()` renvoie `null` sans colonne / sans association.
+  - `User::aModule()` utilise l'établissement actif.
+  - Le menu n'affiche pas la section pressing pour un type non associé.
+  - Les routes pressing renvoient 404 sans module.
+- **Dépôt**
+  - Création avec lignes et calcul du total.
+  - Numéro unique par établissement.
+  - Transition de statut valide / invalide.
+  - Encaissement total et partiel.
+  - Annulation sans paiement et avec paiement (avoir).
+  - Ticket PDF accessible en signé.
+- **Non-régression**
+  - Un institut `salon_coiffure` continue d'accéder à ses routes existantes.
+  - Le dashboard ne contient pas de bloc pressing.
+
+---
+
+## 11. Exploitation
+
+### Activer le module pour un type existant
+
+1. Se connecter en super admin.
+2. Ouvrir **Types d'établissements**.
+3. Modifier le type « Pressing / Laverie ».
+4. Choisir le module « Pressing / Laverie ».
+5. Enregistrer.
+
+Les établissements de ce type voient immédiatement la section pressing.
+
+### Changer le type d'un établissement
+
+Le menu s'adapte. Les données pressing existantes ne sont jamais supprimées.
+Si l'établissement repasse au type pressing, il retrouve ses dépôts.
+
+### Désactiver un module
+
+Dans `config/modules-metier.php`, passer `actif` à `false`. Les routes
+répondent 404 et le menu disparaît, sans migration ni perte de données.
+
+---
+
+## 12. Limites et évolutions
+
+- Paiement Mobile Money en ligne pour le pressing : réutiliser les passerelles
+  existantes (`PaymentGatewayManager`) dans un lot ultérieur.
+- SMS / WhatsApp automatique : brancher un fournisseur dans
+  `PressingService::changerStatut()`.
+- Retrait partiel : ajouter un statut `partiellement_retire` si le besoin est
+  confirmé.
+- Étiquettes / QR par pièce : le champ `code_retrait` et les lignes sont prêts
+  pour une impression d'étiquettes.
+
+---
+
+## 13. Déploiement sur l'hébergement LWS (cPanel)
+
+### Règle importante : Node.js n'est pas installé sur le serveur
+
+L'hébergement LWS cPanel ne dispose pas de Node.js. Il est donc **interdit**
+d'exécuter `npm run build` sur le serveur.
+
+Le build doit être fait **en local**, puis les fichiers générés dans
+`public/build/` doivent être commités et poussés avec le reste du code.
+
+```bash
+# En local, avant de commit
+npm run build
+git add public/build
+git commit -m "Build frontend — module pressing"
+git push origin main
+```
+
+Le serveur ne reçoit que le résultat déjà compilé.
+
+### Commande de déploiement (une seule ligne)
+
+À exécuter en SSH après le push :
+
+```bash
+cd ~/maelya && git pull origin main && php artisan migrate --force && php artisan view:clear && php artisan config:cache && php artisan route:cache && php artisan queue:restart
+```
+
+Détail des étapes :
+
+| Commande | Pourquoi |
+|---|---|
+| `git pull origin main` | récupère le code ET le build `public/build` déjà compilé |
+| `php artisan migrate --force` | crée `pressing_depots`, `pressing_depot_lignes`, `pressing_depot_statuts` et ajoute `module_metier` + `ventes.pressing_depot_id` |
+| `php artisan view:clear` | supprime les vues Blade compilées (nouveaux écrans pressing) |
+| `php artisan config:cache` | recharge `config/modules-metier.php` |
+| `php artisan route:cache` | enregistre les nouvelles routes `dashboard.pressing.*` et `pressing.*` |
+| `php artisan queue:restart` | redémarre les workers pour prendre en compte le nouveau Mail `PressingDepotPret` |
+
+### Après le déploiement
+
+1. Vérifier que la page **Tableau de bord** d'un établissement pressing affiche
+   la section « Pressing / Laverie ».
+2. Vérifier qu'un établissement non pressing n'affiche **aucune** section
+   pressing et que `https://…/dashboard/pressing/depots` renvoie bien 404.
+3. Créer un dépôt de test, encaisser un acompte, passer le statut à « Prêt »,
+   puis vérifier le ticket PDF et la page de suivi.
+
+### Si le build n'est pas commité
+
+Sans `public/build` à jour, les nouveaux écrans s'afficheront sans les classes
+Tailwind récentes (mise en page dégradée). Le serveur ne pouvant pas compiler,
+il faut toujours penser à :
+
+```bash
+npm run build
+git add public/build
+```

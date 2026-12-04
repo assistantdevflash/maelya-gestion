@@ -1,0 +1,244 @@
+<?php
+
+namespace Tests\Feature\Pressing;
+
+use App\Models\Avoir;
+use App\Models\CategoriePrestation;
+use App\Models\EtablissementType;
+use App\Models\PressingDepot;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\URL;
+use Tests\TestCase;
+
+class PressingDepotTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Cache::forget('etablissement_type_modules');
+    }
+
+    private function adminPressing(): User
+    {
+        EtablissementType::updateOrCreate(
+            ['code' => 'pressing'],
+            [
+                'libelle' => 'Pressing / Laverie',
+                'module_metier' => 'pressing',
+                'actif' => true,
+                'position' => 12,
+            ]
+        );
+
+        return $this->creerAdmin([], ['type' => 'pressing']);
+    }
+
+    private function creerDepot(User $user, array $surcharges = []): PressingDepot
+    {
+        $payload = array_merge([
+            'client_nom' => 'Awa Traoré',
+            'client_telephone' => '0701020304',
+            'date_retrait_prevue' => now()->addDay()->toDateString(),
+            'lignes' => [
+                ['designation' => 'Chemise', 'type_piece' => 'Chemise', 'quantite' => 2, 'prix_unitaire' => 1000],
+                ['designation' => 'Pantalon', 'type_piece' => 'Pantalon', 'quantite' => 1, 'prix_unitaire' => 1500],
+            ],
+            'montant_paye' => 0,
+            'mode_paiement' => 'cash',
+        ], $surcharges);
+
+        $this->actingAs($user)
+            ->post(route('dashboard.pressing.depots.store'), $payload)
+            ->assertRedirect();
+
+        return PressingDepot::latest('created_at')->firstOrFail();
+    }
+
+    public function test_creation_d_un_depot_avec_lignes_et_client(): void
+    {
+        $user = $this->adminPressing();
+        $depot = $this->creerDepot($user);
+
+        $this->assertSame('depose', $depot->statut);
+        $this->assertSame(3500, $depot->montant_total);
+        $this->assertSame(0, $depot->montant_paye);
+        $this->assertSame('impaye', $depot->statut_paiement);
+        $this->assertNotNull($depot->client);
+        $this->assertSame('Awa Traoré', $depot->client->nom_affichage);
+        $this->assertCount(2, $depot->lignes);
+        $this->assertStringStartsWith('P-'.now()->format('ymd').'-', $depot->numero);
+    }
+
+    public function test_encaissement_initial_cree_une_vente_et_un_paiement_partiel(): void
+    {
+        $user = $this->adminPressing();
+        $depot = $this->creerDepot($user, ['montant_paye' => 2000]);
+
+        $this->assertSame(2000, $depot->montant_paye);
+        $this->assertSame(1500, $depot->montant_restant);
+        $this->assertSame('partiel', $depot->statut_paiement);
+        $this->assertSame(1, $depot->ventes()->count());
+        $this->assertSame($depot->id, $depot->ventes()->first()->pressing_depot_id);
+    }
+
+    public function test_le_solde_peut_etre_encaisse_au_retrait(): void
+    {
+        $user = $this->adminPressing();
+        $depot = $this->creerDepot($user, ['montant_paye' => 2000]);
+
+        $this->actingAs($user)
+            ->post(route('dashboard.pressing.depots.paiement', $depot), [
+                'montant' => 1500,
+                'mode_paiement' => 'mobile_money',
+            ])
+            ->assertRedirect();
+
+        $depot->refresh();
+
+        $this->assertSame(3500, $depot->montant_paye);
+        $this->assertSame('paye', $depot->statut_paiement);
+        $this->assertSame(2, $depot->ventes()->count());
+    }
+
+    public function test_les_transitions_de_statut_sont_controlees(): void
+    {
+        $user = $this->adminPressing();
+        $depot = $this->creerDepot($user);
+
+        $this->actingAs($user)
+            ->post(route('dashboard.pressing.depots.statut', $depot), ['statut' => 'pret'])
+            ->assertSessionHas('error');
+
+        $this->assertSame('depose', $depot->fresh()->statut);
+
+        $this->actingAs($user)
+            ->post(route('dashboard.pressing.depots.statut', $depot), ['statut' => 'en_traitement'])
+            ->assertRedirect();
+
+        $this->assertSame('en_traitement', $depot->fresh()->statut);
+
+        $this->actingAs($user)
+            ->post(route('dashboard.pressing.depots.statut', $depot), ['statut' => 'pret'])
+            ->assertRedirect();
+
+        $this->assertSame('pret', $depot->fresh()->statut);
+
+        $this->actingAs($user)
+            ->post(route('dashboard.pressing.depots.statut', $depot), ['statut' => 'retire'])
+            ->assertRedirect();
+
+        $depot->refresh();
+        $this->assertSame('retire', $depot->statut);
+        $this->assertNotNull($depot->retire_le);
+    }
+
+    public function test_annulation_avec_paiement_cree_un_avoir_et_annule_la_vente(): void
+    {
+        $user = $this->adminPressing();
+        $depot = $this->creerDepot($user, ['montant_paye' => 2000]);
+
+        $this->actingAs($user)
+            ->post(route('dashboard.pressing.depots.annuler', $depot), [
+                'motif_annulation' => 'Erreur de saisie',
+            ])
+            ->assertRedirect();
+
+        $depot->refresh();
+
+        $this->assertSame('annule', $depot->statut);
+        $this->assertSame('Erreur de saisie', $depot->motif_annulation);
+        $this->assertSame('annulee', $depot->ventes()->first()->statut);
+        $this->assertDatabaseCount('avoirs', 1);
+        $this->assertSame(2000, (int) Avoir::withoutGlobalScopes()->first()->montant);
+    }
+
+    public function test_le_ticket_et_le_suivi_publics_sont_accessibles_par_lien_signe(): void
+    {
+        $user = $this->adminPressing();
+        $depot = $this->creerDepot($user);
+
+        $ticketUrl = URL::signedRoute('pressing.ticket.public', ['depot' => $depot->id]);
+        $suiviUrl = URL::signedRoute('pressing.suivi.public', ['depot' => $depot->id]);
+
+        $this->get($ticketUrl)
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+
+        $this->get($suiviUrl)
+            ->assertOk()
+            ->assertSee('#'.$depot->numero)
+            ->assertSee('Déposé');
+    }
+
+    public function test_une_signature_invalide_est_refusee(): void
+    {
+        $user = $this->adminPressing();
+        $depot = $this->creerDepot($user);
+
+        $this->get('/pressing/suivi/'.$depot->id)->assertForbidden();
+    }
+
+    public function test_un_employe_ne_peut_pas_gerer_les_tarifs(): void
+    {
+        $admin = $this->adminPressing();
+
+        $employe = User::factory()->create([
+            'role' => 'employe',
+            'actif' => true,
+            'institut_id' => $admin->institut_id,
+        ]);
+
+        $this->actingAs($employe)
+            ->get(route('dashboard.pressing.tarifs'))
+            ->assertForbidden();
+    }
+
+    public function test_les_ecrans_du_module_s_affichent_sans_erreur(): void
+    {
+        $user = $this->adminPressing();
+        $depot = $this->creerDepot($user, ['montant_paye' => 1000]);
+
+        $this->actingAs($user)->get(route('dashboard.pressing.depots.show', $depot))->assertOk();
+        $this->actingAs($user)->get(route('dashboard.pressing.retraits'))->assertOk();
+        $this->actingAs($user)->get(route('dashboard.pressing.tarifs'))->assertOk();
+        $this->actingAs($user)->get(route('dashboard.pressing.statistiques'))->assertOk();
+        $this->actingAs($user)->get(route('dashboard.index'))->assertOk()->assertSee('Pressing / Laverie');
+    }
+
+    public function test_ajout_d_un_tarif_cree_la_categorie_pressing(): void
+    {
+        $user = $this->adminPressing();
+
+        $this->actingAs($user)
+            ->post(route('dashboard.pressing.tarifs.store'), [
+                'nom' => 'Chemise — lavage + repassage',
+                'prix' => 1000,
+            ])
+            ->assertRedirect();
+
+        $categorie = CategoriePrestation::where('nom', 'Pressing')->first();
+
+        $this->assertNotNull($categorie);
+        $this->assertDatabaseHas('prestations', [
+            'categorie_id' => $categorie->id,
+            'nom' => 'Chemise — lavage + repassage',
+            'prix' => 1000,
+        ]);
+    }
+
+    public function test_la_fiche_client_affiche_les_depots_pressing(): void
+    {
+        $user = $this->adminPressing();
+        $depot = $this->creerDepot($user);
+
+        $this->actingAs($user)
+            ->get(route('dashboard.clients.show', $depot->client))
+            ->assertOk()
+            ->assertSee('#'.$depot->numero);
+    }
+}

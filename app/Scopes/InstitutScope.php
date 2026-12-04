@@ -28,6 +28,8 @@ class InstitutScope implements Scope
         // Sans ça, un gérant connecté qui ouvre le lien d'un client d'un autre
         // établissement voyait un échéancier vide (relations filtrées).
         'credit.',
+        // Ticket / suivi public d'un dépôt pressing (lien signé).
+        'pressing.',
     ];
 
     public function apply(Builder $builder, Model $model): void

@@ -419,6 +419,55 @@
                 @endif
                 @endif
 
+                {{-- ── MODULE MÉTIER (dépend du type d'établissement) ───────── --}}
+                @php
+                    $__moduleMetier = auth()->user()->institutActif?->moduleMetier();
+                    $__moduleConfig = $__moduleMetier ? config('modules-metier.' . $__moduleMetier) : null;
+                    $__moduleBadge = 0;
+                    if (is_array($__moduleConfig) && ($__moduleConfig['actif'] ?? false) && $__moduleMetier === 'pressing') {
+                        $__iidPressing = session('current_institut_id', auth()->user()->institut_id);
+                        $__moduleBadge = \Illuminate\Support\Facades\Cache::remember(
+                            'sidebar_pressing_retraits_' . $__iidPressing,
+                            now()->addMinute(),
+                            fn () => \Illuminate\Support\Facades\Schema::hasTable('pressing_depots')
+                                ? \App\Models\PressingDepot::query()
+                                    ->where('institut_id', $__iidPressing)
+                                    ->whereIn('statut', ['depose', 'en_traitement', 'pret'])
+                                    ->whereDate('date_retrait_prevue', '<=', now()->toDateString())
+                                    ->count()
+                                : 0
+                        );
+                    }
+                @endphp
+                @if(is_array($__moduleConfig) && ($__moduleConfig['actif'] ?? false))
+                    <p class="px-3 mt-14 mb-2 text-[10px] font-bold text-gray-400 uppercase tracking-[0.1em]">
+                        {{ $__moduleConfig['emoji'] ?? '' }} {{ $__moduleConfig['libelle'] }}
+                    </p>
+                    @foreach($__moduleConfig['menu'] ?? [] as $__item)
+                        @if(Route::has($__item['route'] ?? '') && in_array(auth()->user()->role, $__item['roles'] ?? ['admin', 'gerant', 'employe'], true))
+                        @php
+                            $__itemActive = request()->routeIs($__item['match'] ?? $__item['route']);
+                            // « Dépôts » ne doit pas être surligné quand on est sur
+                            // le formulaire « Nouveau dépôt ».
+                            if (($__item['route'] ?? '') === 'dashboard.pressing.depots.index'
+                                && request()->routeIs('dashboard.pressing.depots.create')) {
+                                $__itemActive = false;
+                            }
+                        @endphp
+                        <a href="{{ route($__item['route']) }}"
+                           class="sidebar-link {{ $__itemActive ? 'active' : '' }}">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="{{ $__item['icon'] ?? 'M12 6v6m0 0v6m0-6h6m-6 0H6' }}"/>
+                            </svg>
+                            <span class="flex-1">{{ $__item['label'] }}</span>
+                            @if(($__item['route'] ?? '') === 'dashboard.pressing.retraits' && $__moduleBadge > 0)
+                            <span class="ml-auto inline-flex items-center justify-center w-5 h-5 text-[10px] font-bold text-white bg-amber-500 rounded-full">{{ $__moduleBadge }}</span>
+                            @endif
+                        </a>
+                        @endif
+                    @endforeach
+                @endif
+
                 {{-- Depenses (employes) --}}
                 @if(!auth()->user()->isAdmin())
                 <a href="{{ $featureHref('finances', route('dashboard.depenses.index')) }}"

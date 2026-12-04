@@ -52,6 +52,11 @@
                     <div class="flex-1 min-w-0">
                         <p class="font-semibold text-sm text-gray-900 dark:text-white">{{ $type->libelle }}</p>
                         <code class="text-xs bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300 px-1.5 py-0.5 rounded">{{ $type->code }}</code>
+                        @if($type->moduleMetierValide())
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-primary-100 text-primary-800 dark:bg-primary-900/30 dark:text-primary-300">
+                            {{ $type->libelle_module }}
+                        </span>
+                        @endif
                         @if($type->actif && !in_array($type->code, $codesSansPage, true) && !$type->aUnContenuDedie())
                         <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
                             Texte générique
@@ -105,6 +110,11 @@
                             </td>
                             <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
                                 {{ $type->libelle }}
+                                @if($type->moduleMetierValide())
+                                <span class="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-primary-100 text-primary-800 dark:bg-primary-900/30 dark:text-primary-300 align-middle">
+                                    {{ $type->libelle_module }}
+                                </span>
+                                @endif
                                 @if($type->actif && !in_array($type->code, $codesSansPage, true) && !$type->aUnContenuDedie())
                                 <span title="La page publique de ce type affiche le texte générique"
                                       class="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300 align-middle">
