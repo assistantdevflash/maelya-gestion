@@ -432,7 +432,7 @@
                             fn () => \Illuminate\Support\Facades\Schema::hasTable('pressing_depots')
                                 ? \App\Models\PressingDepot::query()
                                     ->where('institut_id', $__iidPressing)
-                                    ->whereIn('statut', ['depose', 'en_traitement', 'pret'])
+                                    ->whereIn('statut', ['depose', 'en_traitement', 'pret', 'partiellement_retire'])
                                     ->whereDate('date_retrait_prevue', '<=', now()->toDateString())
                                     ->count()
                                 : 0

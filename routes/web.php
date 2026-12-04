@@ -188,6 +188,7 @@ Route::middleware(['auth', 'abonnement.actif', 'email.verifie'])->prefix('dashbo
         Route::post('depots', [PressingDepotController::class, 'store'])->name('depots.store');
         Route::get('depots/{depot}', [PressingDepotController::class, 'show'])->name('depots.show');
         Route::post('depots/{depot}/statut', [PressingDepotController::class, 'changerStatut'])->name('depots.statut');
+        Route::post('depots/{depot}/retrait', [PressingDepotController::class, 'retirer'])->name('depots.retrait');
         Route::post('depots/{depot}/paiement', [PressingDepotController::class, 'payer'])->name('depots.paiement');
         Route::post('depots/{depot}/annuler', [PressingDepotController::class, 'annuler'])->name('depots.annuler');
         Route::get('depots/{depot}/ticket', [PressingDepotController::class, 'ticket'])->name('depots.ticket');

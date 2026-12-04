@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Traits\Auditable;
 use App\Traits\BelongsToInstitut;
+use App\Traits\EnregistreActivite;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -11,12 +12,13 @@ use Illuminate\Support\Str;
 
 class PressingDepot extends Model
 {
-    use \App\Traits\EnregistreActivite, Auditable, BelongsToInstitut, HasUuids, SoftDeletes;
+    use Auditable, BelongsToInstitut, EnregistreActivite, HasUuids, SoftDeletes;
 
     public const STATUTS = [
         'depose' => 'Déposé',
         'en_traitement' => 'En traitement',
         'pret' => 'Prêt',
+        'partiellement_retire' => 'Partiellement retiré',
         'retire' => 'Retiré',
         'annule' => 'Annulé',
     ];
@@ -31,7 +33,10 @@ class PressingDepot extends Model
     private const TRANSITIONS = [
         'depose' => ['en_traitement'],
         'en_traitement' => ['pret'],
-        'pret' => ['retire'],
+        // Le retrait (total ou partiel) passe exclusivement par
+        // PressingService::retirerPartiellement(), qui contrôle les quantités.
+        'pret' => [],
+        'partiellement_retire' => [],
         'retire' => [],
         'annule' => [],
     ];
@@ -103,6 +108,11 @@ class PressingDepot extends Model
         return $this->hasMany(PressingDepotStatut::class, 'depot_id')->latest();
     }
 
+    public function retraits()
+    {
+        return $this->hasMany(PressingDepotRetrait::class, 'depot_id')->latest();
+    }
+
     public function ventes()
     {
         return $this->hasMany(Vente::class, 'pressing_depot_id');
@@ -145,6 +155,21 @@ class PressingDepot extends Model
         }
 
         return (int) $this->lignes()->sum('quantite');
+    }
+
+    /** Nombre de pièces encore présentes au pressing. */
+    public function getTotalRestantAttribute(): int
+    {
+        if ($this->relationLoaded('lignes')) {
+            return (int) $this->lignes->sum(fn ($ligne) => $ligne->quantite_restante);
+        }
+
+        return (int) $this->lignes()->get()->sum(fn ($ligne) => $ligne->quantite_restante);
+    }
+
+    public function aDesArticlesRetires(): bool
+    {
+        return $this->lignes()->where('quantite_retiree', '>', 0)->exists();
     }
 
     /** Recalcule le total à partir des lignes et le statut de paiement. */
@@ -191,7 +216,7 @@ class PressingDepot extends Model
 
     public function scopeEnCours($query)
     {
-        return $query->whereIn('statut', ['depose', 'en_traitement', 'pret']);
+        return $query->whereIn('statut', ['depose', 'en_traitement', 'pret', 'partiellement_retire']);
     }
 
     public function scopePrets($query)

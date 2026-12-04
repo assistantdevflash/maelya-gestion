@@ -1,7 +1,7 @@
 @php
     $institut = $depot->institut;
     $cp = $institut->couleur_primaire ?? '#8B5CF6';
-    $etapes = ['depose' => 'Déposé', 'en_traitement' => 'En traitement', 'pret' => 'Prêt', 'retire' => 'Retiré'];
+    $etapes = ['depose' => 'Déposé', 'en_traitement' => 'En traitement', 'pret' => 'Prêt', 'partiellement_retire' => 'Partiellement retiré', 'retire' => 'Retiré'];
     $position = array_search($depot->statut, array_keys($etapes), true);
 @endphp
 <!DOCTYPE html>
@@ -37,7 +37,7 @@
                 <p class="text-lg font-bold">#{{ $depot->numero }}</p>
             </div>
             <span class="inline-flex px-3 py-1 rounded-full text-xs font-semibold
-                {{ $depot->statut === 'pret' ? 'bg-emerald-100 text-emerald-700' : ($depot->statut === 'annule' ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-700') }}">
+                {{ $depot->statut === 'pret' ? 'bg-emerald-100 text-emerald-700' : ($depot->statut === 'partiellement_retire' ? 'bg-orange-100 text-orange-700' : ($depot->statut === 'annule' ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-700')) }}">
                 {{ $depot->statut_label }}
             </span>
         </div>
@@ -97,6 +97,9 @@
                             <p class="font-medium">{{ $ligne->designation }}</p>
                             @if($ligne->type_piece)
                                 <p class="text-xs text-slate-400">{{ $ligne->type_piece }}</p>
+                            @endif
+                            @if($ligne->quantite_retiree > 0)
+                                <p class="text-xs text-emerald-600">Retiré : {{ $ligne->quantite_retiree }}/{{ $ligne->quantite }}</p>
                             @endif
                         </td>
                         <td class="py-2 text-center">{{ $ligne->quantite }}</td>

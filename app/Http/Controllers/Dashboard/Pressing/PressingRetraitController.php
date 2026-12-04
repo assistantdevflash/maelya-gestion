@@ -10,8 +10,9 @@ class PressingRetraitController extends Controller
     public function index()
     {
         $depots = PressingDepot::retraitsDuJour()
-            ->with(['client', 'user'])
+            ->with(['client', 'user', 'lignes'])
             ->withSum('lignes as nb_pieces', 'quantite')
+            ->withSum('lignes as nb_retirees', 'quantite_retiree')
             ->orderBy('date_retrait_prevue')
             ->orderBy('created_at')
             ->get();

@@ -6,6 +6,7 @@ use App\Http\Controllers\Dashboard\DashboardController;
 use App\Mail\PressingDepotPret;
 use App\Models\Client;
 use App\Models\PressingDepot;
+use App\Models\PressingDepotRetrait;
 use App\Models\PressingDepotStatut;
 use App\Models\User;
 use App\Models\Vente;
@@ -148,6 +149,99 @@ class PressingService
     }
 
     /**
+     * Enregistre un retrait, total ou partiel, des articles sélectionnés.
+     *
+     * @param  array<string, int>  $lignes  [id_ligne => quantité à retirer]
+     */
+    public function retirerPartiellement(
+        PressingDepot $depot,
+        array $lignes,
+        User $user,
+        ?string $commentaire = null
+    ): PressingDepot {
+        if (! in_array($depot->statut, ['pret', 'partiellement_retire'], true)) {
+            throw new \InvalidArgumentException('Seul un dépôt prêt peut être retiré.');
+        }
+
+        $depot->loadMissing('lignes');
+
+        $selection = collect($lignes)
+            ->map(fn ($quantite, $ligneId) => [
+                'id' => (string) $ligneId,
+                'quantite' => (int) $quantite,
+            ])
+            ->filter(fn ($item) => $item['quantite'] > 0);
+
+        if ($selection->isEmpty()) {
+            throw new \InvalidArgumentException('Sélectionnez au moins un article à retirer.');
+        }
+
+        foreach ($selection as $item) {
+            $ligne = $depot->lignes->firstWhere('id', $item['id']);
+
+            if (! $ligne) {
+                throw new \InvalidArgumentException('Article introuvable dans ce dépôt.');
+            }
+
+            if ($item['quantite'] > $ligne->quantite_restante) {
+                throw new \InvalidArgumentException(
+                    'La quantité à retirer dépasse le reste pour « '.$ligne->designation.' ».'
+                );
+            }
+        }
+
+        return DB::transaction(function () use ($depot, $selection, $user, $commentaire) {
+            $details = [];
+
+            foreach ($selection as $item) {
+                $ligne = $depot->lignes->firstWhere('id', $item['id']);
+                $ligne->quantite_retiree = (int) $ligne->quantite_retiree + $item['quantite'];
+                $ligne->save();
+
+                $details[] = [
+                    'ligne_id' => $ligne->id,
+                    'designation' => $ligne->designation,
+                    'quantite' => $item['quantite'],
+                ];
+            }
+
+            PressingDepotRetrait::create([
+                'depot_id' => $depot->id,
+                'user_id' => $user->id,
+                'lignes' => $details,
+                'commentaire' => $commentaire,
+            ]);
+
+            $depot->load('lignes');
+            $toutRetire = $depot->lignes->every(fn ($ligne) => $ligne->quantite_restante === 0);
+
+            $depot->statut = $toutRetire ? 'retire' : 'partiellement_retire';
+
+            if ($toutRetire) {
+                $depot->retire_le = now();
+            }
+
+            $depot->save();
+
+            $resume = collect($details)
+                ->map(fn ($detail) => $detail['quantite'].'× '.$detail['designation'])
+                ->implode(', ');
+
+            PressingDepotStatut::create([
+                'depot_id' => $depot->id,
+                'statut' => $depot->statut,
+                'user_id' => $user->id,
+                'commentaire' => $commentaire ?: ($toutRetire ? 'Retrait complet : ' : 'Retrait partiel : ').$resume,
+            ]);
+
+            app(PressingTicketPdfService::class)->oublier($depot);
+            $this->purgerCaches($depot->institut_id);
+
+            return $depot->fresh(['lignes', 'client', 'statuts', 'retraits', 'ventes']);
+        });
+    }
+
+    /**
      * Change le statut d'un dépôt en respectant les transitions autorisées.
      */
     public function changerStatut(
@@ -199,6 +293,10 @@ class PressingService
     {
         if ($depot->estTermine()) {
             throw new \InvalidArgumentException('Ce dépôt ne peut plus être annulé.');
+        }
+
+        if ($depot->aDesArticlesRetires()) {
+            throw new \InvalidArgumentException('Impossible d’annuler un dépôt dont des articles ont déjà été retirés.');
         }
 
         DB::transaction(function () use ($depot, $user, $motif) {

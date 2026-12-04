@@ -41,6 +41,7 @@
                                     'depose' => 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200',
                                     'en_traitement' => 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300',
                                     'pret' => 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300',
+                                    'partiellement_retire' => 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300',
                                     default => 'bg-gray-100 text-gray-600 dark:bg-slate-800 dark:text-slate-400',
                                 };
                             @endphp
@@ -64,7 +65,7 @@
                                         @endif
                                     </p>
                                     <p class="text-xs text-gray-400 dark:text-slate-500 mt-0.5">
-                                        {{ $depot->nb_pieces }} pièce(s) · retrait prévu le {{ $depot->date_retrait_prevue?->format('d/m/Y') }}
+                                        {{ $depot->nb_retirees > 0 ? $depot->nb_retirees . '/' . $depot->nb_pieces : $depot->nb_pieces }} pièce(s) · retrait prévu le {{ $depot->date_retrait_prevue?->format('d/m/Y') }}
                                     </p>
                                 </div>
 
@@ -83,13 +84,24 @@
                                             <button type="submit" class="btn-secondary text-xs py-1.5 px-3">Marquer prêt</button>
                                         </form>
                                     @endif
-                                    @if($depot->statut === 'pret')
-                                        <form method="POST" action="{{ route('dashboard.pressing.depots.statut', $depot) }}"
-                                              onsubmit="return confirm('Confirmer le retrait ?{{ $depot->est_impaye ? ' Il reste ' . number_format($depot->montant_restant, 0, ',', ' ') . ' F à payer.' : '' }}')">
-                                            @csrf
-                                            <input type="hidden" name="statut" value="retire">
-                                            <button type="submit" class="btn-primary text-xs py-1.5 px-3">Retirer</button>
-                                        </form>
+                                    @if(in_array($depot->statut, ['pret', 'partiellement_retire'], true))
+                                        @php
+                                            $restant = $depot->total_restant;
+                                            $ligneRestante = $depot->lignes->first(fn ($ligne) => $ligne->quantite_restante > 0);
+                                        @endphp
+                                        @if($restant > 1)
+                                            <a href="{{ route('dashboard.pressing.depots.show', $depot) }}" class="btn-primary text-xs py-1.5 px-3">
+                                                Choisir les articles
+                                            </a>
+                                        @elseif($ligneRestante)
+                                            <form method="POST" action="{{ route('dashboard.pressing.depots.retrait', $depot) }}"
+                                                  onsubmit="return confirm('Confirmer le retrait ?{{ $depot->est_impaye ? ' Il reste ' . number_format($depot->montant_restant, 0, ',', ' ') . ' F à payer.' : '' }}')">
+                                                @csrf
+                                                <input type="hidden" name="selection[{{ $ligneRestante->id }}]" value="1">
+                                                <input type="hidden" name="quantites[{{ $ligneRestante->id }}]" value="1">
+                                                <button type="submit" class="btn-primary text-xs py-1.5 px-3">Retirer</button>
+                                            </form>
+                                        @endif
                                     @endif
                                     <a href="{{ route('dashboard.pressing.depots.show', $depot) }}" class="btn-ghost text-xs">Détails</a>
                                 </div>

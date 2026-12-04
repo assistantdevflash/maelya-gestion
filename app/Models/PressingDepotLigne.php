@@ -13,11 +13,12 @@ class PressingDepotLigne extends Model
 
     protected $fillable = [
         'depot_id', 'prestation_id', 'designation', 'type_piece',
-        'quantite', 'prix_unitaire', 'sous_total', 'options', 'observations',
+        'quantite', 'quantite_retiree', 'prix_unitaire', 'sous_total', 'options', 'observations',
     ];
 
     protected $casts = [
         'quantite' => 'integer',
+        'quantite_retiree' => 'integer',
         'prix_unitaire' => 'integer',
         'sous_total' => 'integer',
         'options' => 'array',
@@ -58,5 +59,15 @@ class PressingDepotLigne extends Model
             ->all();
 
         return $actives ? implode(' · ', $actives) : '—';
+    }
+
+    public function getQuantiteRestanteAttribute(): int
+    {
+        return max(0, (int) $this->quantite - (int) $this->quantite_retiree);
+    }
+
+    public function getEstEntierementRetireeAttribute(): bool
+    {
+        return $this->quantite_restante === 0;
     }
 }

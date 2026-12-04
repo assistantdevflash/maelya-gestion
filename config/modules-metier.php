@@ -32,7 +32,7 @@ return [
         // Tables nécessaires au module. Si l'une manque (code déployé avant
         // migration), le module est considéré indisponible : menu masqué,
         // routes en 404, aucune régression pour les autres établissements.
-        'tables' => ['pressing_depots'],
+        'tables' => ['pressing_depots', 'pressing_depot_retraits'],
         'menu' => [
             [
                 'route' => 'dashboard.pressing.depots.index',

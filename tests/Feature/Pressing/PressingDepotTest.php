@@ -129,13 +129,160 @@ class PressingDepotTest extends TestCase
 
         $this->assertSame('pret', $depot->fresh()->statut);
 
+        // Le retrait ne passe plus par le changement de statut : il exige la
+        // sélection des articles et les quantités.
         $this->actingAs($user)
             ->post(route('dashboard.pressing.depots.statut', $depot), ['statut' => 'retire'])
+            ->assertSessionHasErrors('statut');
+
+        $this->assertSame('pret', $depot->fresh()->statut);
+
+        $selection = [];
+        $quantites = [];
+
+        foreach ($depot->fresh('lignes')->lignes as $ligne) {
+            $selection[$ligne->id] = '1';
+            $quantites[$ligne->id] = $ligne->quantite;
+        }
+
+        $this->actingAs($user)
+            ->post(route('dashboard.pressing.depots.retrait', $depot), [
+                'selection' => $selection,
+                'quantites' => $quantites,
+            ])
             ->assertRedirect();
 
         $depot->refresh();
+
         $this->assertSame('retire', $depot->statut);
         $this->assertNotNull($depot->retire_le);
+    }
+
+    public function test_le_retrait_partiel_met_a_jour_les_quantites_et_le_statut(): void
+    {
+        $user = $this->adminPressing();
+        $depot = $this->creerDepot($user);
+        $depot->update(['statut' => 'pret']);
+
+        $ligne = $depot->lignes()->firstOrFail();
+
+        $this->actingAs($user)
+            ->post(route('dashboard.pressing.depots.retrait', $depot), [
+                'selection' => [$ligne->id => '1'],
+                'quantites' => [$ligne->id => 1],
+            ])
+            ->assertRedirect();
+
+        $depot->refresh();
+        $ligne->refresh();
+
+        $this->assertSame('partiellement_retire', $depot->statut);
+        $this->assertSame(1, $ligne->quantite_retiree);
+        $this->assertSame(1, $ligne->quantite_restante);
+        $this->assertSame(1, $depot->retraits()->count());
+        $this->assertDatabaseHas('pressing_depot_statuts', [
+            'depot_id' => $depot->id,
+            'statut' => 'partiellement_retire',
+        ]);
+    }
+
+    public function test_le_retrait_complet_apres_un_retrait_partiel_passe_au_statut_retire(): void
+    {
+        $user = $this->adminPressing();
+        $depot = $this->creerDepot($user);
+        $depot->update(['statut' => 'pret']);
+
+        $premiereLigne = $depot->lignes()->firstOrFail();
+
+        $this->actingAs($user)
+            ->post(route('dashboard.pressing.depots.retrait', $depot), [
+                'selection' => [$premiereLigne->id => '1'],
+                'quantites' => [$premiereLigne->id => 1],
+            ])
+            ->assertRedirect();
+
+        $depot->refresh();
+        $selection = [];
+        $quantites = [];
+
+        foreach ($depot->lignes as $ligne) {
+            if ($ligne->quantite_restante > 0) {
+                $selection[$ligne->id] = '1';
+                $quantites[$ligne->id] = $ligne->quantite_restante;
+            }
+        }
+
+        $this->actingAs($user)
+            ->post(route('dashboard.pressing.depots.retrait', $depot), [
+                'selection' => $selection,
+                'quantites' => $quantites,
+            ])
+            ->assertRedirect();
+
+        $depot->refresh();
+
+        $this->assertSame('retire', $depot->statut);
+        $this->assertNotNull($depot->retire_le);
+        $this->assertSame(0, $depot->total_restant);
+    }
+
+    public function test_une_quantite_de_retrait_superieure_au_reste_est_refusee(): void
+    {
+        $user = $this->adminPressing();
+        $depot = $this->creerDepot($user);
+        $depot->update(['statut' => 'pret']);
+
+        $ligne = $depot->lignes()->firstOrFail();
+
+        $this->actingAs($user)
+            ->post(route('dashboard.pressing.depots.retrait', $depot), [
+                'selection' => [$ligne->id => '1'],
+                'quantites' => [$ligne->id => 99],
+            ])
+            ->assertSessionHas('error');
+
+        $this->assertSame(0, $ligne->fresh()->quantite_retiree);
+        $this->assertSame('pret', $depot->fresh()->statut);
+    }
+
+    public function test_l_annulation_est_refusee_apres_un_retrait_partiel(): void
+    {
+        $user = $this->adminPressing();
+        $depot = $this->creerDepot($user);
+        $depot->update(['statut' => 'pret']);
+
+        $ligne = $depot->lignes()->firstOrFail();
+
+        $this->actingAs($user)
+            ->post(route('dashboard.pressing.depots.retrait', $depot), [
+                'selection' => [$ligne->id => '1'],
+                'quantites' => [$ligne->id => 1],
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($user)
+            ->post(route('dashboard.pressing.depots.annuler', $depot), [
+                'motif_annulation' => 'Test',
+            ])
+            ->assertSessionHas('error');
+
+        $this->assertSame('partiellement_retire', $depot->fresh()->statut);
+    }
+
+    public function test_le_formulaire_de_retrait_affiche_les_articles_restants(): void
+    {
+        $user = $this->adminPressing();
+        $depot = $this->creerDepot($user);
+        $depot->update(['statut' => 'pret']);
+
+        $ligne = $depot->lignes()->firstOrFail();
+
+        $this->actingAs($user)
+            ->get(route('dashboard.pressing.depots.show', $depot))
+            ->assertOk()
+            ->assertSee('Retirer les articles')
+            ->assertSee('name="selection['.$ligne->id.']"', false)
+            ->assertSee('name="quantites['.$ligne->id.']"', false);
     }
 
     public function test_annulation_avec_paiement_cree_un_avoir_et_annule_la_vente(): void

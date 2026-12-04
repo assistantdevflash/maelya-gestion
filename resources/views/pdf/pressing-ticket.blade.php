@@ -82,6 +82,7 @@
             <div class="item-qty">
                 {{ $ligne->type_piece ?: '—' }}
                 @if($ligne->observations) · {{ $ligne->observations }} @endif
+                @if($ligne->quantite_retiree > 0) · Retiré {{ $ligne->quantite_retiree }}/{{ $ligne->quantite }} @endif
             </div>
         </td>
         <td style="text-align:center">{{ $ligne->quantite }}</td>

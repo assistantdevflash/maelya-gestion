@@ -34,6 +34,7 @@ class PressingDepotController extends Controller
         $depots = PressingDepot::query()
             ->with(['client', 'user'])
             ->withSum('lignes as nb_pieces', 'quantite')
+            ->withSum('lignes as nb_retirees', 'quantite_retiree')
             ->when($statut, fn ($q) => $q->where('statut', $statut))
             ->when($date, fn ($q) => $q->whereDate('date_depot', $date))
             ->when($search !== '', function ($q) use ($search) {
@@ -143,7 +144,7 @@ class PressingDepotController extends Controller
 
     public function show(PressingDepot $depot)
     {
-        $depot->load(['lignes.prestation', 'client', 'user', 'statuts.user', 'ventes', 'annulePar']);
+        $depot->load(['lignes.prestation', 'client', 'user', 'statuts.user', 'retraits.user', 'ventes', 'annulePar']);
 
         $ticketUrl = URL::signedRoute('pressing.ticket.public', ['depot' => $depot->id]);
         $suiviUrl = URL::signedRoute('pressing.suivi.public', ['depot' => $depot->id]);
@@ -154,7 +155,7 @@ class PressingDepotController extends Controller
     public function changerStatut(Request $request, PressingDepot $depot)
     {
         $data = $request->validate([
-            'statut' => ['required', 'string', 'in:'.implode(',', array_keys(PressingDepot::STATUTS))],
+            'statut' => ['required', 'string', 'in:en_traitement,pret'],
             'commentaire' => ['nullable', 'string', 'max:500'],
         ]);
 
@@ -165,6 +166,44 @@ class PressingDepotController extends Controller
         }
 
         return back()->with('success', 'Statut mis à jour : '.(PressingDepot::STATUTS[$data['statut']] ?? $data['statut']).'.');
+    }
+
+    /**
+     * Retrait total ou partiel : le formulaire coche les articles remis au
+     * client, avec une quantité ajustable par ligne.
+     */
+    public function retirer(Request $request, PressingDepot $depot)
+    {
+        $data = $request->validate([
+            'selection' => ['required', 'array', 'min:1'],
+            'selection.*' => ['accepted'],
+            'quantites' => ['nullable', 'array'],
+            'quantites.*' => ['integer', 'min:1'],
+        ], [
+            'selection.required' => 'Sélectionnez au moins un article à retirer.',
+            'selection.min' => 'Sélectionnez au moins un article à retirer.',
+        ]);
+
+        $lignes = [];
+
+        foreach (array_keys($data['selection']) as $ligneId) {
+            $lignes[$ligneId] = (int) ($data['quantites'][$ligneId] ?? 0);
+        }
+
+        try {
+            $this->service->retirerPartiellement($depot, $lignes, Auth::user());
+        } catch (\InvalidArgumentException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        $depot->refresh();
+
+        return back()->with(
+            'success',
+            $depot->statut === 'retire'
+                ? 'Retrait complet enregistré.'
+                : 'Retrait partiel enregistré : '.$depot->total_restant.' pièce(s) restante(s).'
+        );
     }
 
     public function payer(Request $request, PressingDepot $depot)

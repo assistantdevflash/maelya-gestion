@@ -13,6 +13,7 @@
                                 'depose' => 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200',
                                 'en_traitement' => 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300',
                                 'pret' => 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300',
+                                'partiellement_retire' => 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300',
                                 'retire' => 'bg-gray-100 text-gray-600 dark:bg-slate-800 dark:text-slate-400',
                                 'annule' => 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300',
                             };
@@ -52,7 +53,7 @@
         {{-- Étapes --}}
         <div class="card p-4">
             @php
-                $etapes = ['depose' => 'Déposé', 'en_traitement' => 'En traitement', 'pret' => 'Prêt', 'retire' => 'Retiré'];
+                $etapes = ['depose' => 'Déposé', 'en_traitement' => 'En traitement', 'pret' => 'Prêt', 'partiellement_retire' => 'Partiellement retiré', 'retire' => 'Retiré'];
                 $position = array_search($depot->statut, array_keys($etapes), true);
             @endphp
             <div class="flex items-center gap-2 sm:gap-4 overflow-x-auto">
@@ -77,6 +78,12 @@
             </div>
         </div>
 
+        @php
+            $lignesRestantes = $depot->lignes->filter(fn ($ligne) => $ligne->quantite_restante > 0);
+            $totalRestant = $lignesRestantes->sum('quantite_restante');
+            $aDesRetraits = $depot->lignes->sum('quantite_retiree') > 0;
+        @endphp
+
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
             {{-- Colonne principale --}}
             <div class="lg:col-span-2 space-y-5">
@@ -84,7 +91,10 @@
                 <div class="card overflow-hidden">
                     <div class="px-5 py-3 border-b border-gray-100 dark:border-slate-700 flex items-center justify-between">
                         <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Pièces déposées</h2>
-                        <span class="text-xs text-gray-400 dark:text-slate-500">{{ $depot->total_pieces }} pièce(s)</span>
+                        <span class="text-xs text-gray-400 dark:text-slate-500">
+                            {{ $depot->total_pieces }} pièce(s)
+                            @if($aDesRetraits) · {{ $totalRestant }} restante(s) @endif
+                        </span>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="min-w-full divide-y divide-gray-100 dark:divide-slate-700">
@@ -93,6 +103,7 @@
                                     <th class="px-5 py-2.5 text-left text-[11px] font-medium text-gray-500 dark:text-slate-400 uppercase">Désignation</th>
                                     <th class="px-5 py-2.5 text-left text-[11px] font-medium text-gray-500 dark:text-slate-400 uppercase">Options</th>
                                     <th class="px-5 py-2.5 text-center text-[11px] font-medium text-gray-500 dark:text-slate-400 uppercase">Qté</th>
+                                    <th class="px-5 py-2.5 text-center text-[11px] font-medium text-gray-500 dark:text-slate-400 uppercase">Retiré</th>
                                     <th class="px-5 py-2.5 text-right text-[11px] font-medium text-gray-500 dark:text-slate-400 uppercase">P.U.</th>
                                     <th class="px-5 py-2.5 text-right text-[11px] font-medium text-gray-500 dark:text-slate-400 uppercase">Total</th>
                                 </tr>
@@ -111,6 +122,16 @@
                                     </td>
                                     <td class="px-5 py-3 text-xs text-gray-500 dark:text-slate-400">{{ $ligne->options_libelle }}</td>
                                     <td class="px-5 py-3 text-center text-sm text-gray-700 dark:text-slate-300">{{ $ligne->quantite }}</td>
+                                    <td class="px-5 py-3 text-center text-sm">
+                                        @if($ligne->est_entierement_retiree)
+                                            <span class="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
+                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                                                {{ $ligne->quantite_retiree }}/{{ $ligne->quantite }}
+                                            </span>
+                                        @else
+                                            <span class="text-gray-500 dark:text-slate-400">{{ $ligne->quantite_retiree }}/{{ $ligne->quantite }}</span>
+                                        @endif
+                                    </td>
                                     <td class="px-5 py-3 text-right text-sm text-gray-700 dark:text-slate-300">{{ number_format($ligne->prix_unitaire, 0, ',', ' ') }} F</td>
                                     <td class="px-5 py-3 text-right text-sm font-semibold text-gray-900 dark:text-white">{{ number_format($ligne->sous_total, 0, ',', ' ') }} F</td>
                                 </tr>
@@ -118,12 +139,55 @@
                             </tbody>
                             <tfoot>
                                 <tr class="bg-gray-50 dark:bg-slate-800">
-                                    <td colspan="4" class="px-5 py-3 text-right text-sm font-semibold text-gray-700 dark:text-slate-300">TOTAL</td>
+                                    <td colspan="5" class="px-5 py-3 text-right text-sm font-semibold text-gray-700 dark:text-slate-300">TOTAL</td>
                                     <td class="px-5 py-3 text-right text-base font-bold text-primary-600 dark:text-primary-400">{{ number_format($depot->montant_total, 0, ',', ' ') }} F</td>
                                 </tr>
                             </tfoot>
                         </table>
                     </div>
+
+                    @if(in_array($depot->statut, ['pret', 'partiellement_retire'], true) && $lignesRestantes->isNotEmpty())
+                    <div class="border-t border-gray-100 dark:border-slate-700 p-5" x-data="{ selection: {} }">
+                        <div class="flex items-start justify-between gap-3 mb-3">
+                            <div>
+                                <h3 class="text-sm font-semibold text-gray-900 dark:text-white">Retirer les articles</h3>
+                                <p class="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
+                                    Cochez les articles remis au client. Ajustez la quantité si le retrait est partiel.
+                                </p>
+                            </div>
+                            <span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300">
+                                {{ $totalRestant }} restante(s)
+                            </span>
+                        </div>
+
+                        <form method="POST" action="{{ route('dashboard.pressing.depots.retrait', $depot) }}" class="space-y-2">
+                            @csrf
+
+                            @foreach($lignesRestantes as $ligne)
+                            <div class="flex items-center gap-3 rounded-xl border border-gray-200 dark:border-slate-600 px-3 py-2">
+                                <input type="checkbox" id="retrait-ligne-{{ $ligne->id }}"
+                                       x-model="selection['{{ $ligne->id }}']"
+                                       name="selection[{{ $ligne->id }}]" value="1"
+                                       class="w-4 h-4 rounded text-primary-600 border-gray-300 dark:border-slate-500">
+                                <label for="retrait-ligne-{{ $ligne->id }}" class="flex-1 min-w-0 cursor-pointer">
+                                    <span class="block text-sm font-medium text-gray-900 dark:text-white">{{ $ligne->designation }}</span>
+                                    <span class="block text-[11px] text-gray-400 dark:text-slate-500">
+                                        {{ $ligne->quantite_restante }} restant(s) sur {{ $ligne->quantite }}
+                                    </span>
+                                </label>
+                                <input type="number" name="quantites[{{ $ligne->id }}]"
+                                       value="{{ $ligne->quantite_restante }}" min="1" max="{{ $ligne->quantite_restante }}"
+                                       :disabled="!selection['{{ $ligne->id }}']" required
+                                       class="form-input w-20 text-sm text-center dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                            </div>
+                            @endforeach
+
+                            <div class="flex justify-end pt-2">
+                                <button type="submit" class="btn-primary text-sm">Valider le retrait</button>
+                            </div>
+                        </form>
+                    </div>
+                    @endif
                 </div>
 
                 {{-- Historique --}}
@@ -147,6 +211,32 @@
                         @endforelse
                     </div>
                 </div>
+
+                @if($depot->retraits->isNotEmpty())
+                <div class="card p-5">
+                    <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider mb-4">Retraits effectués</h2>
+                    <div class="space-y-3">
+                        @foreach($depot->retraits as $retrait)
+                        <div class="rounded-xl border border-gray-100 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800/30 p-3">
+                            <div class="flex items-center justify-between gap-2">
+                                <p class="text-xs font-medium text-gray-700 dark:text-slate-300">{{ $retrait->created_at?->format('d/m/Y à H:i') }}</p>
+                                <span class="text-[11px] text-gray-400 dark:text-slate-500">{{ $retrait->user?->nom_complet ?? '—' }}</span>
+                            </div>
+                            <ul class="mt-1.5 space-y-0.5">
+                                @foreach($retrait->lignes as $detail)
+                                    <li class="text-sm text-gray-600 dark:text-slate-400">
+                                        {{ $detail['quantite'] }}× {{ $detail['designation'] }}
+                                    </li>
+                                @endforeach
+                            </ul>
+                            @if($retrait->commentaire)
+                                <p class="text-[11px] text-gray-400 dark:text-slate-500 mt-1">{{ $retrait->commentaire }}</p>
+                            @endif
+                        </div>
+                        @endforeach
+                    </div>
+                </div>
+                @endif
             </div>
 
             {{-- Colonne latérale --}}
@@ -264,15 +354,7 @@
                         </form>
                     @endif
 
-                    @if($depot->peutPasserA('retire'))
-                        <form method="POST" action="{{ route('dashboard.pressing.depots.statut', $depot) }}"
-                              onsubmit="return confirm('Confirmer le retrait de ce dépôt ?{{ $depot->est_impaye ? ' Il reste ' . number_format($depot->montant_restant, 0, ',', ' ') . ' F à payer.' : '' }}')">
-                            @csrf
-                            <input type="hidden" name="statut" value="retire">
-                            <button type="submit" class="btn-primary w-full text-sm">Marquer retiré</button>
-                        </form>
-                    @endif
-
+                    @if(!$aDesRetraits)
                     <details class="pt-2 border-t border-gray-100 dark:border-slate-700">
                         <summary class="text-xs font-medium text-red-600 dark:text-red-400 cursor-pointer">Annuler le dépôt</summary>
                         <form method="POST" action="{{ route('dashboard.pressing.depots.annuler', $depot) }}" class="mt-2 space-y-2"
@@ -283,6 +365,11 @@
                             <button type="submit" class="btn-danger w-full text-sm">Confirmer l'annulation</button>
                         </form>
                     </details>
+                    @else
+                    <p class="pt-2 border-t border-gray-100 dark:border-slate-700 text-xs text-gray-400 dark:text-slate-500">
+                        Annulation impossible : des articles ont déjà été retirés.
+                    </p>
+                    @endif
                 </div>
                 @endif
 

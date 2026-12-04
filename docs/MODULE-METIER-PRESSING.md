@@ -175,20 +175,44 @@ supplémentaire.
 
 ### 5.2. Statuts
 
-Statuts : `depose`, `en_traitement`, `pret`, `retire`, `annule`.
+Statuts : `depose`, `en_traitement`, `pret`, `partiellement_retire`,
+`retire`, `annule`.
 
 Transitions autorisées :
 
 ```
-depose        → en_traitement, annule
-en_traitement → pret, annule
-pret          → retire, annule
-retire        → (terminal)
-annule        → (terminal)
+depose               → en_traitement
+en_traitement        → pret
+pret                 → retrait partiel ou total (via PressingService::retirerPartiellement)
+partiellement_retire → retrait du reste (via PressingService::retirerPartiellement)
+retire               → (terminal)
+annule               → (terminal)
 ```
 
 Chaque transition est enregistrée dans `pressing_depot_statuts` avec l'auteur
 et un commentaire optionnel.
+
+### 5.2.1. Retrait partiel
+
+Lorsqu'un dépôt contient plusieurs articles, l'écran de détail affiche une
+section **« Retirer les articles »** :
+
+- une case à cocher par ligne restante ;
+- une quantité ajustable (par défaut le reste de la ligne) ;
+- le bouton « Valider le retrait ».
+
+Le service `retirerPartiellement()` :
+
+1. vérifie que le dépôt est `pret` ou `partiellement_retire` ;
+2. vérifie que chaque ligne sélectionnée appartient au dépôt et que la
+   quantité ne dépasse pas le reste ;
+3. incrémente `pressing_depot_lignes.quantite_retiree` ;
+4. enregistre un historique détaillé dans `pressing_depot_retraits` ;
+5. passe le dépôt en `partiellement_retire`, ou en `retire` si toutes les
+   quantités sont retirées ;
+6. ajoute une entrée dans `pressing_depot_statuts`.
+
+Un dépôt dont des articles ont déjà été retirés ne peut plus être annulé.
 
 ### 5.3. Paiements
 
@@ -295,13 +319,25 @@ Index : `(institut_id, statut)`, `(institut_id, date_retrait_prevue)`,
 | `designation` | string(150) | libellé de la pièce |
 | `type_piece` | string(50) nullable | chemise, costume, couette… |
 | `quantite` | integer | quantité |
+| `quantite_retiree` | integer | quantité déjà remise au client (défaut 0) |
 | `prix_unitaire` | integer | prix unitaire |
 | `sous_total` | integer | quantité × prix |
 | `options` | json nullable | lavage, séchage, repassage, détachage |
 | `observations` | text nullable | remarques |
 | `timestamps` | | |
 
-### 6.4. `pressing_depot_statuts`
+### 6.4. `pressing_depot_retraits`
+
+| Colonne | Type | Description |
+|---|---|---|
+| `id` | uuid | clé primaire |
+| `depot_id` | uuid | dépôt |
+| `user_id` | uuid nullable | auteur du retrait |
+| `lignes` | json | détail des quantités retirées |
+| `commentaire` | text nullable | commentaire |
+| `timestamps` | | |
+
+### 6.5. `pressing_depot_statuts`
 
 | Colonne | Type | Description |
 |---|---|---|
@@ -312,7 +348,7 @@ Index : `(institut_id, statut)`, `(institut_id, date_retrait_prevue)`,
 | `commentaire` | text nullable | commentaire |
 | `timestamps` | | |
 
-### 6.5. `ventes.pressing_depot_id`
+### 6.6. `ventes.pressing_depot_id`
 
 Colonne nullable + index + clé étrangère `nullOnDelete`. Permet de retrouver
 tous les encaissements d'un dépôt sans créer un système de paiement parallèle.
@@ -351,22 +387,37 @@ tous les encaissements d'un dépôt sans créer un système de paiement parallè
 
 `PressingService::changerStatut()` :
 
-1. vérifie la transition autorisée ;
-2. met à jour le dépôt (`statut`, `retire_le` si `retire`) ;
+1. vérifie la transition autorisée (`depose → en_traitement → pret`) ;
+2. met à jour le dépôt ;
 3. ajoute une ligne d'historique ;
 4. si le nouveau statut est `pret` et que le client a un e-mail, envoie
    `PressingDepotPret` ;
 5. purge le cache PDF.
 
-### 7.4. Annulation
+Le passage à `retire` ou `partiellement_retire` ne passe pas par cette
+méthode : il est réservé à `retirerPartiellement()`.
+
+### 7.4. Retrait total ou partiel
+
+`PressingService::retirerPartiellement()` :
+
+1. vérifie que le dépôt est `pret` ou `partiellement_retire` ;
+2. vérifie chaque ligne sélectionnée et sa quantité restante ;
+3. incrémente `quantite_retiree` sur les lignes ;
+4. enregistre `pressing_depot_retraits` ;
+5. passe le dépôt en `partiellement_retire`, ou `retire` si tout est retiré ;
+6. ajoute l'historique, purge le cache PDF et les caches du tableau de bord.
+
+### 7.5. Annulation
 
 `PressingService::annuler()` :
 
 1. vérifie que le dépôt n'est pas déjà retiré ou annulé ;
-2. pour chaque vente rattachée, crée un avoir via `AvoirService` et annule la
+2. refuse l'annulation si des articles ont déjà été retirés ;
+3. pour chaque vente rattachée, crée un avoir via `AvoirService` et annule la
    vente ;
-3. passe le dépôt en `annule` avec auteur / date / motif ;
-4. ajoute l'historique.
+4. passe le dépôt en `annule` avec auteur / date / motif ;
+5. ajoute l'historique.
 
 ---
 
@@ -406,25 +457,31 @@ tous les encaissements d'un dépôt sans créer un système de paiement parallè
 1. Migrations `pressing_depots`, `pressing_depot_lignes`,
    `pressing_depot_statuts`.
 2. Migration `ventes.pressing_depot_id`.
-3. Modèles `PressingDepot`, `PressingDepotLigne`, `PressingDepotStatut`.
-4. Relations `Vente::pressingDepot()`, `Client::pressingDepots()`.
+3. Migration `add_retrait_partiel_to_pressing_tables`
+   (`quantite_retiree`, `pressing_depot_retraits`).
+4. Modèles `PressingDepot`, `PressingDepotLigne`, `PressingDepotStatut`,
+   `PressingDepotRetrait`.
+5. Relations `Vente::pressingDepot()`, `Client::pressingDepots()`,
+   `PressingDepot::retraits()`.
 
 ### Étape 3 — Services
 
-1. `PressingService` : création, lignes, encaissement, statut, annulation.
+1. `PressingService` : création, lignes, encaissement, statut, retrait
+   partiel/total, annulation.
 2. `PressingTicketPdfService` : génération et cache du ticket.
 3. `PressingDepotPret` (Mail) + vue e-mail.
 
 ### Étape 4 — Contrôleurs et routes
 
-1. `PressingDepotController` (index, create, store, show, statut, paiement,
-   annulation, ticket).
+1. `PressingDepotController` (index, create, store, show, statut, retrait,
+   paiement, annulation, ticket).
 2. `PressingRetraitController` (retraits du jour).
 3. `PressingTarifController` (tarifs).
 4. `PressingStatistiqueController`.
 5. `PressingPublicController` (ticket et suivi signés).
 6. Groupe de routes `dashboard.pressing.*` avec middleware `module:pressing`.
-7. Routes publiques `pressing.*` + exclusion du scope.
+7. Route `dashboard.pressing.depots.retrait`.
+8. Routes publiques `pressing.*` + exclusion du scope.
 
 ### Étape 5 — Vues
 
@@ -461,8 +518,16 @@ tous les encaissements d'un dépôt sans créer un système de paiement parallè
   - Numéro unique par établissement.
   - Transition de statut valide / invalide.
   - Encaissement total et partiel.
+  - Retrait partiel : quantités mises à jour, statut `partiellement_retire`,
+    historique `pressing_depot_retraits`.
+  - Retrait du reste : passage à `retire` et `retire_le`.
+  - Quantité de retrait supérieure au reste refusée.
+  - Annulation refusée après un retrait partiel.
   - Annulation sans paiement et avec paiement (avoir).
   - Ticket PDF accessible en signé.
+- **Recherche**
+  - Dépôt retrouvé par code de retrait, insensible à la casse.
+  - Aucun résultat pressing pour un établissement sans module.
 - **Non-régression**
   - Un institut `salon_coiffure` continue d'accéder à ses routes existantes.
   - Le dashboard ne contient pas de bloc pressing.
@@ -499,8 +564,6 @@ répondent 404 et le menu disparaît, sans migration ni perte de données.
   existantes (`PaymentGatewayManager`) dans un lot ultérieur.
 - SMS / WhatsApp automatique : brancher un fournisseur dans
   `PressingService::changerStatut()`.
-- Retrait partiel : ajouter un statut `partiellement_retire` si le besoin est
-  confirmé.
 - Étiquettes / QR par pièce : le champ `code_retrait` et les lignes sont prêts
   pour une impression d'étiquettes.
 
@@ -539,7 +602,7 @@ Détail des étapes :
 | Commande | Pourquoi |
 |---|---|
 | `git pull origin main` | récupère le code ET le build `public/build` déjà compilé |
-| `php artisan migrate --force` | crée `pressing_depots`, `pressing_depot_lignes`, `pressing_depot_statuts` et ajoute `module_metier` + `ventes.pressing_depot_id` |
+| `php artisan migrate --force` | crée les tables pressing, `pressing_depot_retraits`, et ajoute `module_metier`, `ventes.pressing_depot_id` et `quantite_retiree` |
 | `php artisan view:clear` | supprime les vues Blade compilées (nouveaux écrans pressing) |
 | `php artisan config:cache` | recharge `config/modules-metier.php` |
 | `php artisan route:cache` | enregistre les nouvelles routes `dashboard.pressing.*` et `pressing.*` |
