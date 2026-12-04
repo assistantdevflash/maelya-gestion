@@ -123,6 +123,24 @@
 
 ---
 
+### 7. [MODULE-METIER-LAVERIE.md](./MODULE-METIER-LAVERIE.md)
+**🧺 Troisième module métier : Laverie libre-service**
+
+**Contenu :**
+- Différence avec `pressing` et `lavage_auto` (qui fait le travail, objet suivi)
+- Machines (laveuses / sécheuses), cycles minutés et état temps réel
+- Cartes prépayées / jetons avec solde en FCFA ou en cycles
+- Lavage au kilo en option, statistiques et taux d'occupation
+- Modèle de données, flux techniques, procédure d'implémentation
+- Tests prévus et déploiement LWS
+
+**Quand l'utiliser :**
+- ✅ Concevoir ou implémenter le module laverie libre-service
+- ✅ Comprendre la distinction pressing / laverie / lavage auto
+- ✅ Vérifier la non-régression avant mise en production
+
+---
+
 ### 🆕 Je découvre le projet pour la première fois
 ```
 1. CONTEXTE-PROJET.md (sections "Vue d'ensemble" + "Architecture")
