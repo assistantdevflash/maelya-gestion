@@ -447,6 +447,23 @@ class PressingDepotTest extends TestCase
         $this->assertGreaterThan($header, $dernierTemplate);
     }
 
+    public function test_le_bouton_imprimer_lance_limpression_directe(): void
+    {
+        $user = $this->adminPressing();
+        $depot = $this->creerDepot($user);
+
+        $html = $this->actingAs($user)
+            ->get(route('dashboard.pressing.depots.show', $depot))
+            ->assertOk()
+            ->getContent();
+
+        $ticketUrl = route('dashboard.pressing.depots.ticket', $depot);
+
+        $this->assertStringContainsString('x-data="printButton()"', $html);
+        $this->assertStringContainsString("print('".$ticketUrl."')", $html);
+        $this->assertStringNotContainsString('href="'.$ticketUrl.'" target="_blank"', $html);
+    }
+
     public function test_le_formulaire_masque_le_client_de_passage_et_filtre_les_prestations(): void
     {
         $user = $this->adminPressing();

@@ -233,6 +233,9 @@ Un dépôt dont des articles ont déjà été retirés ne peut plus être annul�
 
 - Ticket PDF au format rouleau 80 mm (`pdf/pressing-ticket.blade.php`), mis en
   cache sur disque comme le ticket de caisse.
+- Le bouton « Imprimer » lance directement la boîte d'impression via l'iframe
+  commune `printPDF()` (même comportement que le ticket de vente), sans ouvrir
+  de nouvel onglet.
 - Lien public signé (`URL::signedRoute`) pour :
   - ouvrir le ticket PDF ;
   - suivre l'état du dépôt sans compte.
