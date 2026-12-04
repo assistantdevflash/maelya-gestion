@@ -70,6 +70,59 @@ class PressingModuleTest extends TestCase
         $this->assertStringContainsString('Module métier', $html);
     }
 
+    private function navMobile(string $html): string
+    {
+        preg_match('/<nav class="lg:hidden fixed bottom-0.*?<\/nav>/s', $html, $matches);
+
+        $this->assertNotEmpty($matches, 'Barre de navigation mobile introuvable');
+
+        return $matches[0];
+    }
+
+    public function test_la_barre_mobile_reprend_le_menu_du_module_avec_le_tableau_de_bord(): void
+    {
+        $this->creerTypePressing();
+        $user = $this->creerAdmin([], ['type' => 'pressing']);
+
+        $html = $this->actingAs($user)
+            ->get(route('dashboard.pressing.depots.index'))
+            ->assertOk()
+            ->getContent();
+
+        $nav = $this->navMobile($html);
+
+        $this->assertStringContainsString(route('dashboard.index'), $nav);
+        $this->assertStringContainsString(route('dashboard.pressing.depots.index'), $nav);
+        $this->assertStringContainsString(route('dashboard.pressing.retraits'), $nav);
+        $this->assertStringContainsString(route('dashboard.pressing.tarifs'), $nav);
+        $this->assertStringContainsString(route('dashboard.pressing.statistiques'), $nav);
+        $this->assertStringContainsString('data-module-nav', $nav);
+        $this->assertStringContainsString('aria-current="page"', $nav);
+
+        // Les entrées génériques cèdent la place au menu du module
+        $this->assertStringNotContainsString(route('dashboard.caisse'), $nav);
+        $this->assertStringNotContainsString(route('dashboard.finances.index'), $nav);
+    }
+
+    public function test_la_barre_mobile_reste_generique_sans_module_metier(): void
+    {
+        $user = $this->creerAdmin();
+
+        $html = $this->actingAs($user)
+            ->get(route('dashboard.index'))
+            ->assertOk()
+            ->getContent();
+
+        $nav = $this->navMobile($html);
+
+        $this->assertStringContainsString(route('dashboard.index'), $nav);
+        $this->assertStringContainsString(route('dashboard.clients.index'), $nav);
+        $this->assertStringContainsString(route('dashboard.caisse'), $nav);
+        $this->assertStringContainsString(route('dashboard.finances.index'), $nav);
+        $this->assertStringNotContainsString('data-module-nav', $nav);
+        $this->assertStringNotContainsString('dashboard.pressing', $nav);
+    }
+
     public function test_les_routes_pressing_sont_inaccessibles_sans_module(): void
     {
         $user = $this->creerAdmin();
