@@ -11,7 +11,7 @@
     <div class="max-w-5xl mx-auto space-y-5"
          x-data="lavagePassageForm(
              @js($prestationsData),
-             @js(old('vehicule_plaque')),
+             @js(\App\Support\PlaqueCiv::formater(old('vehicule_plaque'))),
              @js(old('vehicule_marque')),
              @js(old('vehicule_modele')),
              @js(old('vehicule_couleur')),
@@ -52,9 +52,9 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div class="relative">
                         <label class="form-label">Plaque *</label>
-                        <input type="text" name="vehicule_plaque" x-model="plaque"
+                        <input type="text" name="vehicule_plaque" x-model="plaque" data-plaque
                                @input.debounce.300ms="rechercherVehicule()" @change="rechercherVehicule()"
-                               maxlength="20" required placeholder="Ex : AB 123 CD"
+                               maxlength="20" required placeholder="Ex : AB-123-CD" autocomplete="off" spellcheck="false"
                                class="form-input uppercase dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
                         <input type="hidden" name="vehicule_id" :value="selection?.id ?? ''">
 
@@ -67,7 +67,7 @@
                             <template x-for="vehicule in resultats" :key="vehicule.id">
                                 <button type="button" @click="choisirVehicule(vehicule)"
                                         class="w-full text-left px-4 py-2.5 hover:bg-gray-50 dark:hover:bg-slate-700 transition">
-                                    <span class="block text-sm font-semibold text-gray-900 dark:text-white" x-text="vehicule.plaque"></span>
+                                    <span class="block text-sm font-semibold text-gray-900 dark:text-white" x-text="vehicule.plaque_formatee || vehicule.plaque"></span>
                                     <span class="block text-xs text-gray-400" x-text="vehicule.description + (vehicule.client ? ' · ' + vehicule.client : '')"></span>
                                 </button>
                             </template>
@@ -361,7 +361,8 @@
 
                     // Plaque reconnue à l'identique : on sélectionne la fiche
                     // pour que le carnet du véhicule soit proposé sans clic.
-                    const exact = this.resultats.find(v => v.plaque === terme.toUpperCase().replace(/\s+/g, ''));
+                    const saisie = terme.toUpperCase().replace(/[^A-Z0-9]/g, '');
+                    const exact = this.resultats.find(v => v.plaque === saisie);
 
                     if (exact) {
                         this.choisirVehicule(exact);
@@ -369,7 +370,7 @@
                 },
                 choisirVehicule(vehicule) {
                     this.selection = vehicule;
-                    this.plaque = vehicule.plaque;
+                    this.plaque = vehicule.plaque_formatee || vehicule.plaque;
                     this.marque = vehicule.marque || '';
                     this.modele = vehicule.modele || '';
                     this.couleur = vehicule.couleur || '';

@@ -292,6 +292,8 @@ class LavagePassageController extends Controller
     {
         $terme = trim((string) $request->input('q', ''));
 
+        $terme = \App\Support\PlaqueCiv::normaliser($terme);
+
         $vehicules = LavageVehicule::query()
             ->with(['client:id,prenom,nom,type_client,raison_sociale', 'categorieVehicule:id,nom'])
             ->when($terme !== '', fn ($q) => $q->recherche($terme))
@@ -308,6 +310,7 @@ class LavagePassageController extends Controller
                 return [
                     'id' => $v->id,
                     'plaque' => $v->plaque,
+                    'plaque_formatee' => $v->plaque_formatee,
                     'description' => $v->description,
                     'marque' => $v->marque,
                     'modele' => $v->modele,

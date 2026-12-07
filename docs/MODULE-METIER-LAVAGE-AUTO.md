@@ -308,6 +308,35 @@ Règles des actions de ligne :
   description, client et carnet utilisable — c'est lui qui alimente le
   formulaire.
 
+### 5.5.1. Immatriculations ivoiriennes (masque et affichage)
+
+La plaque est saisie avec un **masque** et affichée sous une forme lisible,
+tandis que le stockage reste normalisé (majuscules, sans séparateur) pour
+l'unicité et la recherche.
+
+| Type | Saisie / affichage | Stockage |
+|---|---|---|
+| Civile, nouveau format (2023) | `AB-123-CD` (+ `-01`) | `AB123CD` |
+| Civile, ancien format | `4550-EG-01` | `4550EG01` |
+| Gouvernementale | `D-10-700` | `D10700` |
+| Diplomatique / consulaire | `135-CMD-01`, `413-CD-519`, `128-CC-29` | `135CMD01`… |
+| Coopération / étudiants | `128-TT-29`, `128-TTA-29`, `128-TTE-29` | `128TT29`… |
+| Institution internationale | `BAD-0000` | `BAD0000` |
+| Provisoire / vente | `W-1234`, `WW-1234` | `W1234`… |
+| Temporaire IT | `123-IT-01` | `123IT01` |
+
+- **Masque** : `resources/js/plaque.js` (majuscules, caractères autorisés,
+  tirets automatiques, curseur conservé). Attaché aux champs portant
+  `data-plaque` (nouveau lavage, nouveau carnet). Aucune validation
+  bloquante : une plaque non reconnue reste acceptée telle quelle.
+- **Formatage serveur** : `App\Support\PlaqueCiv::normaliser()` /
+  `formater()`, utilisés par le modèle (`saving`), le service, la recherche
+  et l'affichage (`plaque_formatee`).
+- **Recherche** : la saisie formatée (`AB-123`) est normalisée avant la
+  requête, donc elle retrouve `AB123CD`.
+- **Affichage** : listes, fiche, file d'attente, carnets, ticket PDF, page de
+  suivi publique et fiche client utilisent `plaque_formatee`.
+
 ### 5.6. Catégories de véhicule et tarification
 
 Le prix d'une formule **dépend du véhicule** : un lavage extérieur ne coûte
@@ -827,9 +856,10 @@ timeline), widget tableau de bord, badge sidebar, `ROUTES_PUBLIQUES`.
 | `tests/Feature/Lavage/LavagePassageTest.php` | création (client, véhicule, numéro), prix relus en base, encaissement initial/partiel, solde, transitions, refus de saut, refus d'annulation si terminé, annulation + avoir, vente de carnet, consommation sans vente, carnet épuisé, ticket/suivi signés, écrans, catégorie créée, rôles, fiche client, recherche de véhicule/carnet, formulaire |
 | `tests/Feature/Lavage/LavageModuleTest.php` | menu absent sans module, 404 des routes, menu et écrans avec module, entrée de création absente du menu, barre mobile (accueil + 4 entrées), barre générique sans module, multi-établissements, rattachement par le super admin |
 | `tests/Feature/Lavage/LavageSearchTest.php` | recherche par plaque, insensible à la casse, aucun résultat sans module |
+| `tests/Feature/Lavage/PlaqueTest.php` | formats ivoiriens (16 cas), normalisation au stockage, affichage formaté, déduplication des saisies équivalentes, recherche avec plaque formatée, présence du masque |
 | `tests/Feature/Lavage/LavageTarifCategorieTest.php` | prix appliqué selon la catégorie, repli sur le prix de base, catégorie de la fiche prioritaire, prix forcé réservé aux admin / gérant, CRUD des catégories (renommage, activation, garde-fou de suppression), création des catégories standard, reprise des anciens libellés, grille exposée sur l'écran Formules |
 
-Total livré : **47 tests, 317 assertions** (suite complète : 1053 tests).
+Total livré : **67 tests, 311 assertions** (suite complète : 1073 tests).
 
 Points explicitement couverts :
 

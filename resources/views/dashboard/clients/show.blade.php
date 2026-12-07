@@ -132,7 +132,7 @@ $currentTab = request('onglet', 'achats');
                         <a href="{{ route('dashboard.lavage.passages.show', $passage) }}"
                            class="flex items-center justify-between gap-2 p-2 -mx-2 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-800/50 transition">
                             <span class="min-w-0">
-                                <span class="block text-sm font-medium text-gray-800 dark:text-slate-200">{{ $passage->vehicule?->plaque ?? '#'.$passage->numero }}</span>
+                                <span class="block text-sm font-medium text-gray-800 dark:text-slate-200">{{ $passage->vehicule?->plaque_formatee ?? '#'.$passage->numero }}</span>
                                 <span class="block text-[11px] text-gray-400 dark:text-slate-500">{{ $passage->date_passage?->format('d/m/Y') }}</span>
                             </span>
                             <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 dark:bg-slate-700 dark:text-slate-300">

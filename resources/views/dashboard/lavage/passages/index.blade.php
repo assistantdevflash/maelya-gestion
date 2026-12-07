@@ -79,7 +79,7 @@
                             <div class="min-w-0">
                                 <p class="font-semibold text-sm text-gray-900 dark:text-white">#{{ $passage->numero }}</p>
                                 <p class="text-xs text-gray-500 dark:text-slate-400 truncate">
-                                    {{ $passage->vehicule?->plaque ?? 'Véhicule non renseigné' }}
+                                    {{ $passage->vehicule?->plaque_formatee ?? 'Véhicule non renseigné' }}
                                     · {{ $passage->client?->nom_affichage ?? 'Client de passage' }}
                                 </p>
                             </div>
@@ -118,7 +118,7 @@
                                 <p class="text-[11px] text-gray-400 dark:text-slate-500">{{ $passage->date_passage?->format('d/m/Y H:i') }}</p>
                             </td>
                             <td class="px-4 py-3">
-                                <p class="font-medium text-gray-800 dark:text-slate-200">{{ $passage->vehicule?->plaque ?? '—' }}</p>
+                                <p class="font-medium text-gray-800 dark:text-slate-200">{{ $passage->vehicule?->plaque_formatee ?? '—' }}</p>
                                 <p class="text-[11px] text-gray-400 dark:text-slate-500">{{ $passage->vehicule?->description }}</p>
                             </td>
                             <td class="px-4 py-3 text-gray-600 dark:text-slate-300">{{ $passage->client?->nom_affichage ?? 'Client de passage' }}</td>

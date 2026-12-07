@@ -6,7 +6,7 @@
             </a>
             <div class="flex-1">
                 <h1 class="text-2xl font-display font-bold text-gray-900 dark:text-white tracking-tight">{{ $abonnement->libelle }}</h1>
-                <p class="text-sm text-gray-500 dark:text-slate-400 mt-0.5">{{ $abonnement->vehicule?->plaque }} · acheté le {{ $abonnement->achete_le?->format('d/m/Y') }}</p>
+                <p class="text-sm text-gray-500 dark:text-slate-400 mt-0.5">{{ $abonnement->vehicule?->plaque_formatee }} · acheté le {{ $abonnement->achete_le?->format('d/m/Y') }}</p>
             </div>
             @if($abonnement->statut !== 'annule')
             <form method="POST" action="{{ route('dashboard.lavage.abonnements.annuler', $abonnement) }}"

@@ -54,7 +54,7 @@
     <p class="ticket-num">Ticket de lavage #{{ $passage->numero }}</p>
     <p class="meta">{{ $passage->date_passage?->format('d/m/Y à H:i') }}</p>
     @if($passage->vehicule)
-        <p class="meta">Véhicule : <strong>{{ $passage->vehicule->plaque }}</strong></p>
+        <p class="meta">Véhicule : <strong>{{ $passage->vehicule->plaque_formatee }}</strong></p>
         @if($passage->vehicule->description)
             <p class="meta">{{ $passage->vehicule->description }}</p>
         @endif

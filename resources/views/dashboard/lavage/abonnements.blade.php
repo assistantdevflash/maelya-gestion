@@ -76,8 +76,9 @@
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
                         <label class="form-label">Plaque du véhicule *</label>
-                        <input type="text" name="vehicule_plaque" required maxlength="20" value="{{ old('vehicule_plaque') }}"
-                               placeholder="Ex : AB 123 CD" class="form-input uppercase dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                        <input type="text" name="vehicule_plaque" required maxlength="20" value="{{ \App\Support\PlaqueCiv::formater(old('vehicule_plaque')) }}" data-plaque
+                               placeholder="Ex : AB-123-CD" autocomplete="off" spellcheck="false"
+                               class="form-input uppercase dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
                     </div>
                     <div>
                         <label class="form-label">Marque</label>
@@ -207,7 +208,7 @@
                                     {{ $abonnement->libelle }}
                                 </a>
                                 <p class="text-xs text-gray-500 dark:text-slate-400 truncate">
-                                    {{ $abonnement->vehicule?->plaque ?? '—' }} · {{ $abonnement->client?->nom_affichage ?? 'Sans client' }}
+                                    {{ $abonnement->vehicule?->plaque_formatee ?? '—' }} · {{ $abonnement->client?->nom_affichage ?? 'Sans client' }}
                                 </p>
                             </div>
                             <span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold {{ $badge }}">{{ $abonnement->statut_label }}</span>
@@ -259,7 +260,7 @@
                                 <p class="text-[11px] text-gray-400 dark:text-slate-500">{{ $abonnement->achete_le?->format('d/m/Y') }}</p>
                             </td>
                             <td class="px-4 py-3">
-                                <p class="font-medium text-gray-800 dark:text-slate-200">{{ $abonnement->vehicule?->plaque ?? '—' }}</p>
+                                <p class="font-medium text-gray-800 dark:text-slate-200">{{ $abonnement->vehicule?->plaque_formatee ?? '—' }}</p>
                                 <p class="text-[11px] text-gray-400 dark:text-slate-500">{{ $abonnement->vehicule?->description }}</p>
                             </td>
                             <td class="px-4 py-3 text-gray-600 dark:text-slate-300">{{ $abonnement->client?->nom_affichage ?? 'Sans client' }}</td>

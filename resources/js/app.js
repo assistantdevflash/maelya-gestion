@@ -2,6 +2,7 @@
 // `resources/js/quill-editor.js` (voir produits/form.blade.php).
 import caisseApp, { selecteurClient } from './caisse';
 import { toasts, ficheProspect, ligneRelance } from './commercial';
+import { formaterPlaque, masquerPlaque, initialiserMasquePlaques } from './plaque';
 
 // Expose les composants Alpine de la caisse
 window.caisseApp = caisseApp;
@@ -11,6 +12,14 @@ window.selecteurClient = selecteurClient;
 window.toasts = toasts;
 window.ficheProspect = ficheProspect;
 window.ligneRelance = ligneRelance;
+
+// Masque des plaques d'immatriculation (module lavage auto).
+window.formaterPlaque = formaterPlaque;
+window.masquerPlaque = masquerPlaque;
+
+// Les formulaires injectés après le chargement (modales, Alpine) sont pris en
+// charge via `window.masquerPlaque`.
+document.addEventListener('DOMContentLoaded', () => initialiserMasquePlaques());
 
 // ═══════════════════════════════════════════════════════════════
 //  GLOBAL FORM LOADING — disable bouton + spinner au submit

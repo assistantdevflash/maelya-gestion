@@ -73,7 +73,7 @@
             </div>
             <div>
                 <p class="text-xs text-slate-400">Véhicule</p>
-                <p class="font-medium">{{ $passage->vehicule?->plaque ?? '—' }}</p>
+                <p class="font-medium">{{ $passage->vehicule?->plaque_formatee ?? '—' }}</p>
             </div>
             <div>
                 <p class="text-xs text-slate-400">Fin</p>

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\PlaqueCiv;
 use App\Traits\Auditable;
 use App\Traits\BelongsToInstitut;
 use App\Traits\EnregistreActivite;
@@ -42,8 +43,8 @@ class LavageVehicule extends Model
     {
         static::saving(function (self $vehicule) {
             // La plaque est la clé métier : on la normalise pour éviter les
-            // doublons « ab 123 cd » / « AB123CD ».
-            $vehicule->plaque = strtoupper(preg_replace('/\s+/', '', (string) $vehicule->plaque));
+            // doublons « ab 123 cd » / « AB-123-CD » / « AB123CD ».
+            $vehicule->plaque = PlaqueCiv::normaliser($vehicule->plaque);
         });
 
         static::creating(function (self $vehicule) {
@@ -85,8 +86,21 @@ class LavageVehicule extends Model
         return $query->where('actif', true);
     }
 
+    /** Plaque telle qu'on l'affiche : AB-123-CD. */
+    public function getPlaqueFormateeAttribute(): string
+    {
+        return PlaqueCiv::formater($this->plaque);
+    }
+
     public function scopeRecherche($query, string $terme)
     {
+        // La saisie peut contenir des tirets (masque) : on compare normalisé.
+        $terme = PlaqueCiv::normaliser($terme);
+
+        if ($terme === '') {
+            return $query;
+        }
+
         return $query->where(function ($sql) use ($terme) {
             $sql->where('plaque', 'like', '%'.$terme.'%')
                 ->orWhere('marque', 'like', '%'.$terme.'%')

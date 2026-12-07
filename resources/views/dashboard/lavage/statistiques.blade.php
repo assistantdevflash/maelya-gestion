@@ -110,7 +110,7 @@
                     <div class="space-y-2">
                         @foreach($topVehicules as $ligne)
                             <div class="flex items-center justify-between text-sm">
-                                <span class="text-gray-600 dark:text-slate-300">{{ $ligne->vehicule?->plaque ?? '—' }}</span>
+                                <span class="text-gray-600 dark:text-slate-300">{{ $ligne->vehicule?->plaque_formatee ?? '—' }}</span>
                                 <span class="font-semibold text-gray-900 dark:text-white">{{ $ligne->total }} passage(s)</span>
                             </div>
                         @endforeach

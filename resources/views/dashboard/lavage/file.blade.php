@@ -23,7 +23,7 @@
                             <div class="min-w-0">
                                 <a href="{{ route('dashboard.lavage.passages.show', $passage) }}" class="font-semibold text-sm text-gray-900 dark:text-white">#{{ $passage->numero }}</a>
                                 <p class="text-xs text-gray-500 dark:text-slate-400 truncate">
-                                    {{ $passage->vehicule?->plaque ?? '—' }} · {{ $passage->client?->nom_affichage ?? 'Client de passage' }}
+                                    {{ $passage->vehicule?->plaque_formatee ?? '—' }} · {{ $passage->client?->nom_affichage ?? 'Client de passage' }}
                                 </p>
                                 <p class="text-[11px] text-gray-400 dark:text-slate-500">
                                     Laveur : {{ $passage->employe?->nom_complet ?? 'non affecté' }} · {{ $passage->date_passage?->format('H:i') }}
@@ -49,7 +49,7 @@
                             <div class="min-w-0">
                                 <a href="{{ route('dashboard.lavage.passages.show', $passage) }}" class="font-semibold text-sm text-gray-900 dark:text-white">#{{ $passage->numero }}</a>
                                 <p class="text-xs text-gray-500 dark:text-slate-400 truncate">
-                                    {{ $passage->vehicule?->plaque ?? '—' }} · {{ $passage->client?->nom_affichage ?? 'Client de passage' }}
+                                    {{ $passage->vehicule?->plaque_formatee ?? '—' }} · {{ $passage->client?->nom_affichage ?? 'Client de passage' }}
                                 </p>
                                 <p class="text-[11px] text-gray-400 dark:text-slate-500">Arrivée {{ $passage->date_passage?->format('H:i') }}</p>
                             </div>

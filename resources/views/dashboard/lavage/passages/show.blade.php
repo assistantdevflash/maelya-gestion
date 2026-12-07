@@ -126,7 +126,7 @@
                 <div class="card p-5 space-y-3">
                     <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Véhicule</h2>
                     <div>
-                        <p class="text-lg font-bold text-gray-900 dark:text-white">{{ $passage->vehicule?->plaque ?? '—' }}</p>
+                        <p class="text-lg font-bold text-gray-900 dark:text-white">{{ $passage->vehicule?->plaque_formatee ?? '—' }}</p>
                         <p class="text-xs text-gray-500 dark:text-slate-400">{{ $passage->vehicule?->description }}</p>
                         @if($passage->vehicule?->couleur)
                             <p class="text-xs text-gray-400 dark:text-slate-500">{{ $passage->vehicule->couleur }}</p>

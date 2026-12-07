@@ -494,7 +494,7 @@ class LavageService
             }
         }
 
-        $plaque = strtoupper(preg_replace('/\s+/', '', (string) ($data['vehicule_plaque'] ?? '')));
+        $plaque = \App\Support\PlaqueCiv::normaliser($data['vehicule_plaque'] ?? '');
 
         if ($plaque === '') {
             return null;

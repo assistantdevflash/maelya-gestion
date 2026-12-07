@@ -103,7 +103,7 @@ class SearchController extends Controller
         // ── Lavages (module métier actif) ──
         $lavages = collect();
         if (auth()->user()->aModule('lavage_auto')) {
-            $plaque = strtoupper(str_replace(' ', '', $q));
+            $plaque = \App\Support\PlaqueCiv::normaliser($q);
 
             $lavages = LavagePassage::where('institut_id', $institutId)
                 ->where(function ($sql) use ($q, $plaque) {
@@ -123,7 +123,7 @@ class SearchController extends Controller
                 ->get(['id', 'numero', 'code_suivi', 'statut', 'statut_paiement', 'montant_total', 'montant_paye', 'client_id', 'vehicule_id', 'date_passage'])
                 ->map(fn ($l) => [
                     'id'         => $l->id,
-                    'label'      => 'Lavage #' . $l->numero . ($l->vehicule?->plaque ? ' — ' . $l->vehicule->plaque : ''),
+                    'label'      => 'Lavage #' . $l->numero . ($l->vehicule?->plaque ? ' — ' . $l->vehicule->plaque_formatee : ''),
                     'sous_label' => ($l->client?->nom_complet ?? 'Client de passage')
                         . ' · ' . $l->statut_label
                         . ' · ' . $l->date_passage?->format('d/m/Y H:i'),

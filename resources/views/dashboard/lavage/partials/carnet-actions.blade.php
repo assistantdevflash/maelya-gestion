@@ -14,7 +14,7 @@
                 utilises: {{ (int) $abonnement->lavages_utilises }},
                 expire_le: @js($abonnement->expire_le?->toDateString()),
                 prestation_id: @js($abonnement->prestation_id),
-                plaque: @js($abonnement->vehicule?->plaque ?? ''),
+                plaque: @js($abonnement->vehicule?->plaque_formatee ?? ''),
             })"
             class="btn-ghost text-xs" title="Modifier">
         Modifier
