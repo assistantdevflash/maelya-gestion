@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CategoriePrestation;
 use App\Models\Client;
 use App\Models\LavageAbonnement;
+use App\Models\LavageCategorieVehicule;
 use App\Models\LavagePassage;
 use App\Models\LavageVehicule;
 use App\Models\Prestation;
@@ -65,8 +66,10 @@ class LavagePassageController extends Controller
     {
         $prestations = $this->prestations();
         $employes = $this->employes();
+        $categoriesVehicule = $this->categoriesVehicule();
+        $prixLibre = in_array(Auth::user()->role, ['admin', 'gerant'], true);
 
-        return view('dashboard.lavage.passages.create', compact('prestations', 'employes'));
+        return view('dashboard.lavage.passages.create', compact('prestations', 'employes', 'categoriesVehicule', 'prixLibre'));
     }
 
     public function store(Request $request)
@@ -81,12 +84,14 @@ class LavagePassageController extends Controller
             'vehicule_modele' => ['nullable', 'string', 'max:50'],
             'vehicule_couleur' => ['nullable', 'string', 'max:30'],
             'vehicule_type' => ['nullable', 'string', 'max:20'],
+            'categorie_vehicule_id' => ['nullable', 'uuid'],
             'employe_id' => ['nullable', 'uuid'],
             'abonnement_id' => ['nullable', 'uuid'],
             'notes' => ['nullable', 'string', 'max:1000'],
             'lignes' => ['required', 'array', 'min:1'],
             'lignes.*.prestation_id' => ['required', 'uuid'],
             'lignes.*.quantite' => ['required', 'integer', 'min:1', 'max:99'],
+            'lignes.*.prix_unitaire' => ['nullable', 'integer', 'min:0'],
             'lignes.*.observations' => ['nullable', 'string', 'max:500'],
             'montant_paye' => ['nullable', 'integer', 'min:0'],
             'mode_paiement' => ['nullable', 'in:cash,mobile_money,carte'],
@@ -111,6 +116,7 @@ class LavagePassageController extends Controller
         $prestationIds = collect($data['lignes'])->pluck('prestation_id')->unique();
 
         $valides = Prestation::withoutGlobalScopes()
+            ->with('lavagePrix')
             ->where('institut_id', $institutId)
             ->whereIn('id', $prestationIds)
             ->get(['id', 'prix']);
@@ -121,10 +127,42 @@ class LavagePassageController extends Controller
             ]);
         }
 
-        $total = collect($data['lignes'])->sum(function ($ligne) use ($valides) {
-            $prix = (int) $valides->firstWhere('id', $ligne['prestation_id'])?->prix;
+        // La catégorie du véhicule détermine le prix : celle de la fiche
+        // existante prime sur la saisie du formulaire.
+        $categorieId = $data['categorie_vehicule_id'] ?? null;
 
-            return (int) $ligne['quantite'] * $prix;
+        if (! empty($data['vehicule_id'])) {
+            $vehiculeExistant = LavageVehicule::withoutGlobalScopes()
+                ->where('institut_id', $institutId)
+                ->find($data['vehicule_id']);
+
+            $categorieId = $vehiculeExistant?->categorie_vehicule_id ?? $categorieId;
+        }
+
+        if ($categorieId !== null) {
+            $categorieValide = LavageCategorieVehicule::withoutGlobalScopes()
+                ->where('institut_id', $institutId)
+                ->where('id', $categorieId)
+                ->exists();
+
+            if (! $categorieValide) {
+                throw ValidationException::withMessages([
+                    'categorie_vehicule_id' => 'La catégorie de véhicule est introuvable.',
+                ]);
+            }
+        }
+
+        $prixLibre = in_array(Auth::user()->role, ['admin', 'gerant'], true);
+
+        $total = collect($data['lignes'])->sum(function ($ligne) use ($valides, $categorieId, $prixLibre) {
+            $prestation = $valides->firstWhere('id', $ligne['prestation_id']);
+
+            return (int) $ligne['quantite'] * $this->service->prixUnitaire(
+                $prestation,
+                $categorieId,
+                $ligne['prix_unitaire'] ?? null,
+                $prixLibre
+            );
         });
 
         if (empty($data['abonnement_id']) && (int) ($data['montant_paye'] ?? 0) > $total) {
@@ -255,7 +293,7 @@ class LavagePassageController extends Controller
         $terme = trim((string) $request->input('q', ''));
 
         $vehicules = LavageVehicule::query()
-            ->with(['client:id,prenom,nom,type_client,raison_sociale'])
+            ->with(['client:id,prenom,nom,type_client,raison_sociale', 'categorieVehicule:id,nom'])
             ->when($terme !== '', fn ($q) => $q->recherche($terme))
             ->orderBy('plaque')
             ->limit(10)
@@ -274,6 +312,8 @@ class LavagePassageController extends Controller
                     'marque' => $v->marque,
                     'modele' => $v->modele,
                     'type_vehicule' => $v->type_vehicule,
+                    'categorie_vehicule_id' => $v->categorie_vehicule_id,
+                    'categorie' => $v->categorie_label,
                     'couleur' => $v->couleur,
                     'client' => $v->client?->nom_complet,
                     'abonnement' => $abonnement ? [
@@ -295,11 +335,22 @@ class LavagePassageController extends Controller
             ->first();
 
         return Prestation::query()
-            ->with('categorie')
+            ->with(['categorie', 'lavagePrix'])
             ->where('actif', true)
             ->when($categorie, fn ($q) => $q->where('categorie_id', $categorie->id))
             ->orderBy('nom')
             ->get();
+    }
+
+    /**
+     * Catégories de véhicule de l'établissement (prix des formules).
+     */
+    private function categoriesVehicule()
+    {
+        return LavageCategorieVehicule::query()
+            ->actif()
+            ->ordonne()
+            ->get(['id', 'nom']);
     }
 
     /**

@@ -11,6 +11,7 @@
                 prix: {{ (int) $prestation->prix }},
                 duree: @js($prestation->duree),
                 description: @js($prestation->description),
+                prix_categories: @js($prestation->lavagePrix->mapWithKeys(fn ($ligne) => [$ligne->categorie_vehicule_id => (int) $ligne->prix])),
             })"
             class="btn-ghost text-xs" title="Modifier">
         Modifier

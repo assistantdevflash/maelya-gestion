@@ -308,7 +308,47 @@ Règles des actions de ligne :
   description, client et carnet utilisable — c'est lui qui alimente le
   formulaire.
 
-### 5.6. Formules (tarifs)
+### 5.6. Catégories de véhicule et tarification
+
+Le prix d'une formule **dépend du véhicule** : un lavage extérieur ne coûte
+pas le même prix pour un petit véhicule et pour un 4x4.
+
+**Catégories de véhicule** (`lavage_categories_vehicules`) : liste
+**configurable par établissement** (Petit véhicule, Berline, 4x4 / SUV,
+Utilitaire, Moto / Tricycle par défaut ; Taxi, Bus, Tricycle, Obaka… à
+ajouter). Gérées depuis l'écran **Formules**, bloc « Catégories de véhicule » :
+
+- ajout d'une catégorie, renommage inline, activation / désactivation,
+  suppression (refusée si un véhicule ou un prix l'utilise) ;
+- au moins une catégorie doit rester active ;
+- bouton « Créer les catégories standard » quand la liste est vide.
+
+**Grille de prix** (`lavage_formule_prix`) : une ligne par couple
+`(formule, catégorie)`. La formule conserve un **prix de base** qui sert de
+repli pour toute catégorie sans tarif explicite.
+
+```
+prix appliqué = grille[formule][catégorie du véhicule]
+                ?? prix de base de la formule
+```
+
+Déroulé au comptoir :
+
+1. le caissier sélectionne le véhicule (recherche par plaque) ou saisit la
+   plaque ; la **catégorie du véhicule** est reprise de la fiche (elle prime
+   sur toute saisie du formulaire) ;
+2. à défaut de fiche, la catégorie se choisit dans le formulaire ;
+3. dès que la formule et la catégorie sont connues, le prix de la ligne est
+   calculé et affiché ;
+4. le **serveur recalcule** ce prix : la valeur envoyée par le navigateur est
+   ignorée, sauf pour un **admin / gérant** qui peut l'ajuster au comptoir
+   (geste commercial, véhicule très sale…). Un employé ne peut pas modifier
+   le prix.
+
+Sans catégorie (aucune créée), le module se comporte comme avant : prix de
+base pour tous les véhicules.
+
+### 5.7. Formules (tarifs)
 
 Les formules sont des `prestations` rangées dans la catégorie définie par
 `config('modules-metier.lavage_auto.categorie_prestation')` (« Lavage auto »).
@@ -319,8 +359,10 @@ que la page des carnets :
 - en-tête avec le bouton **Nouvelle formule** ; le formulaire de création
   n'est **pas** affiché d'emblée (panneau replié, réouvert en cas d'erreur de
   validation) ;
-- liste desktop (désignation, prix, durée, description, statut, actions) et
-  cartes équivalentes sur mobile ;
+- **grille de prix par catégorie de véhicule** dans le formulaire de création
+  et dans la modale d'édition (champ vide = prix de base, voir § 5.6) ;
+- liste desktop (désignation, prix de base, nombre de tarifs véhicule, durée,
+  description, statut, actions) et cartes équivalentes sur mobile ;
 - **actions par ligne** : *Modifier* (modale : désignation, prix, durée,
   description), *Désactiver* / *Activer*, *Supprimer* ;
 - état vide avec un bouton « Créer la première formule ».
@@ -333,7 +375,7 @@ d'établissement. Modifier un prix n'affecte pas les lavages déjà enregistrés
 > Les prix sont toujours relus en base au moment de l'enregistrement d'un
 > lavage : le formulaire ne peut pas envoyer un prix falsifié.
 
-### 5.7. File d'attente
+### 5.8. File d'attente
 
 `/dashboard/lavage/file` liste les passages **non terminés du jour**, en deux
 colonnes :
@@ -344,7 +386,7 @@ colonnes :
 C'est l'équivalent des « Retraits du jour » du pressing : l'écran que le
 personnel garde ouvert au comptoir.
 
-### 5.8. Ticket et suivi public
+### 5.9. Ticket et suivi public
 
 - `GET /lavage/ticket/{passage}` — lien **signé** : ticket PDF rouleau 80 mm
   (institut, véhicule, client, laveur, formules, totaux, code de suivi).
@@ -359,7 +401,7 @@ personnel garde ouvert au comptoir.
   desktop (iframe), feuille de partage native du PDF sur mobile — les
   navigateurs mobiles n'impriment pas le contenu d'une iframe.
 
-### 5.9. Statistiques et production par employé
+### 5.10. Statistiques et production par employé
 
 `/dashboard/lavage/statistiques` (admin / gérant) :
 
@@ -374,7 +416,7 @@ personnel garde ouvert au comptoir.
 - clients les plus actifs ;
 - évolution de la recette sur 6 mois (calcul portable MySQL/SQLite).
 
-### 5.10. Recherche globale
+### 5.11. Recherche globale
 
 `SearchController` ajoute un groupe `lavages` (icône 🚿 dédiée, placeholder
 mis à jour) alimenté uniquement si `aModule('lavage_auto')` :
@@ -383,12 +425,12 @@ mis à jour) alimenté uniquement si `aModule('lavage_auto')` :
 - **plaque** (insensible à la casse et aux espaces) ;
 - nom / raison sociale / téléphone du client.
 
-### 5.11. Fiche client
+### 5.12. Fiche client
 
 Section « Lavages auto » (5 derniers passages) et entrée de timeline, derrière
 `aModule('lavage_auto')` + `Schema::hasTable('lavage_passages')`.
 
-### 5.12. Notifications
+### 5.13. Notifications
 
 Aucune notification automatique dans cette version (contrairement au pressing
 qui prévient le client quand un dépôt est prêt). Le module fournit le lien de
@@ -415,6 +457,7 @@ d'une association manuelle : `whereNull('module_metier')`).
 | `id` | uuid | clé |
 | `institut_id` | uuid | établissement (cascade) |
 | `client_id` | uuid nullable | propriétaire connu |
+| `categorie_vehicule_id` | uuid nullable | catégorie de véhicule (prix) |
 | `plaque` | string(20) | immatriculation normalisée |
 | `marque`, `modele` | string(50) nullable | description |
 | `couleur` | string(30) nullable | |
@@ -425,7 +468,33 @@ d'une association manuelle : `whereNull('module_metier')`).
 
 Index : `(institut_id, plaque)` **unique**, `client_id`.
 
-### 6.3. `lavage_passages`
+### 6.3. `lavage_categories_vehicules`
+
+| Colonne | Type | Rôle |
+|---|---|---|
+| `id` | uuid | clé |
+| `institut_id` | uuid | établissement (cascade) |
+| `nom` | string(50) | « Petit véhicule », « 4x4 », « Tricycle »… unique par établissement |
+| `position` | int | ordre d'affichage |
+| `actif` | bool | catégorie proposée au comptoir |
+| timestamps / softDeletes | | |
+
+Index : `(institut_id, nom)` unique, `(institut_id, actif)`.
+
+### 6.4. `lavage_formule_prix`
+
+| Colonne | Type | Rôle |
+|---|---|---|
+| `id` | uuid | clé |
+| `prestation_id` | uuid | formule (cascade) |
+| `categorie_vehicule_id` | uuid | catégorie de véhicule (cascade) |
+| `prix` | int | FCFA |
+| timestamps | | |
+
+Contrainte : `(prestation_id, categorie_vehicule_id)` **unique**. Aucune ligne
+= la formule utilise son prix de base.
+
+### 6.5. `lavage_passages`
 
 | Colonne | Type | Rôle |
 |---|---|---|
@@ -450,7 +519,7 @@ Index : `(institut_id, plaque)` **unique**, `client_id`.
 Index : `(institut_id, statut)`, `(institut_id, date_passage)`,
 `(institut_id, employe_id)`, `client_id`, `vehicule_id`.
 
-### 6.4. `lavage_passage_lignes`
+### 6.6. `lavage_passage_lignes`
 
 `id`, `passage_id` (cascade), `prestation_id` nullable, `designation`,
 `quantite`, `prix_unitaire`, `sous_total`, `observations`, timestamps.
@@ -459,12 +528,12 @@ Index : `(institut_id, statut)`, `(institut_id, date_passage)`,
 (`quantite × prix_unitaire`) : aucune valeur fournie par le client n'est
 stockée telle quelle.
 
-### 6.5. `lavage_passage_statuts`
+### 6.7. `lavage_passage_statuts`
 
 `id`, `passage_id` (cascade), `statut`, `user_id` nullable, `commentaire`,
 timestamps. Index `(passage_id, created_at)`.
 
-### 6.6. `lavage_abonnements`
+### 6.8. `lavage_abonnements`
 
 | Colonne | Type | Rôle |
 |---|---|---|
@@ -482,12 +551,12 @@ timestamps. Index `(passage_id, created_at)`.
 | `expire_le` | date nullable | |
 | timestamps / softDeletes | | |
 
-### 6.7. `lavage_abonnement_utilisations`
+### 6.9. `lavage_abonnement_utilisations`
 
 `id`, `abonnement_id` (cascade), `passage_id` (cascade), `user_id`,
 timestamps. Index `(abonnement_id, created_at)`.
 
-### 6.8. `ventes.lavage_passage_id` / `ventes.lavage_abonnement_id`
+### 6.10. `ventes.lavage_passage_id` / `ventes.lavage_abonnement_id`
 
 Colonnes nullables + index + FK `nullOnDelete`, ajoutées par une migration
 **idempotente** (`if (Schema::hasColumn(...)) return;`).
@@ -503,8 +572,10 @@ Colonnes nullables + index + FK `nullOnDelete`, ajoutées par une migration
 2. Résolution du **véhicule** : `vehicule_id` sinon `updateOrCreate` par
    `(institut_id, plaque)`.
 3. Création du passage : `en_attente`, `impaye`, numéro + code de suivi.
-4. Création des lignes : la prestation est relue en base, la désignation et le
-   prix viennent d'elle (jamais du formulaire).
+4. Création des lignes : la prestation est relue en base ; la désignation vient
+   d'elle et le prix est **calculé par la grille** selon la catégorie du
+   véhicule (repli sur le prix de base). Un admin / gérant peut forcer le
+   montant ; pour les autres, la valeur envoyée est ignorée.
 5. `recalculerTotal()`.
 6. Paiement : carnet valide → `consommerAbonnement()` ; sinon
    `montant_paye > 0` → `encaisser()`.
@@ -639,9 +710,11 @@ réelle) et le carnet n'est pas touché.
 
 ### Étape 2 — Modèle de données
 
-`create_lavage_tables` :
+`create_lavage_tables` et `add_lavage_categories_vehicules_et_tarifs` :
 
 - `lavage_vehicules`, `lavage_abonnements` ;
+- `lavage_categories_vehicules`, `lavage_formule_prix` (+ colonne
+  `lavage_vehicules.categorie_vehicule_id`) ;
 - `lavage_passages`, `lavage_passage_lignes`, `lavage_passage_statuts` ;
 - `lavage_abonnement_utilisations`.
 
@@ -689,6 +762,11 @@ Groupe `dashboard.lavage.*` protégé par `module:lavage_auto` :
 | DELETE | `carnets/{abonnement}` | `abonnements.destroy` |
 | POST | `carnets/{abonnement}/annuler` | `abonnements.annuler` |
 | GET/POST/PUT/PATCH/DELETE | `formules…` | `formules*` (`role:admin,gerant`) |
+| POST | `categories-vehicules` | `categories-vehicules.store` (`role:admin,gerant`) |
+| POST | `categories-vehicules/defaut` | `categories-vehicules.defaut` |
+| PUT | `categories-vehicules/{categorieVehicule}` | `categories-vehicules.update` |
+| PATCH | `categories-vehicules/{categorieVehicule}/toggle` | `categories-vehicules.toggle` |
+| DELETE | `categories-vehicules/{categorieVehicule}` | `categories-vehicules.destroy` |
 | GET | `statistiques` | `statistiques` (`role:admin,gerant`) |
 
 Routes publiques signées, hors dashboard :
@@ -732,8 +810,9 @@ timeline), widget tableau de bord, badge sidebar, `ROUTES_PUBLIQUES`.
 | `tests/Feature/Lavage/LavagePassageTest.php` | création (client, véhicule, numéro), prix relus en base, encaissement initial/partiel, solde, transitions, refus de saut, refus d'annulation si terminé, annulation + avoir, vente de carnet, consommation sans vente, carnet épuisé, ticket/suivi signés, écrans, catégorie créée, rôles, fiche client, recherche de véhicule/carnet, formulaire |
 | `tests/Feature/Lavage/LavageModuleTest.php` | menu absent sans module, 404 des routes, menu et écrans avec module, entrée de création absente du menu, barre mobile (accueil + 4 entrées), barre générique sans module, multi-établissements, rattachement par le super admin |
 | `tests/Feature/Lavage/LavageSearchTest.php` | recherche par plaque, insensible à la casse, aucun résultat sans module |
+| `tests/Feature/Lavage/LavageTarifCategorieTest.php` | prix appliqué selon la catégorie, repli sur le prix de base, catégorie de la fiche prioritaire, prix forcé réservé aux admin / gérant, CRUD des catégories (renommage, activation, garde-fou de suppression), création des catégories standard, grille exposée sur l'écran Formules |
 
-Total livré : **36 tests, 195 assertions** (suite complète : 1037 tests).
+Total livré : **46 tests, 248 assertions** (suite complète : 1052 tests).
 
 Points explicitement couverts :
 
@@ -829,7 +908,7 @@ Détail des étapes :
 | Commande | Pourquoi |
 |---|---|
 | `git pull origin main` | récupère le code ET le build `public/build` déjà compilé |
-| `php artisan migrate --force` | crée `lavage_vehicules`, `lavage_passages`, `lavage_passage_lignes`, `lavage_passage_statuts`, `lavage_abonnements`, `lavage_abonnement_utilisations`, ajoute `ventes.lavage_passage_id` et `ventes.lavage_abonnement_id`, et rattache le type `lavage_auto` au module |
+| `php artisan migrate --force` | crée `lavage_vehicules`, `lavage_passages`, `lavage_passage_lignes`, `lavage_passage_statuts`, `lavage_abonnements`, `lavage_abonnement_utilisations`, `lavage_categories_vehicules`, `lavage_formule_prix`, ajoute `ventes.lavage_passage_id`, `ventes.lavage_abonnement_id` et `lavage_vehicules.categorie_vehicule_id`, crée les catégories de véhicule standard des établissements existants et rattache le type `lavage_auto` au module |
 | `php artisan view:clear` | supprime les vues Blade compilées (nouveaux écrans) |
 | `php artisan config:cache` | recharge `config/modules-metier.php` (nouvelle entrée `lavage_auto`) |
 | `php artisan route:cache` | enregistre les routes `dashboard.lavage.*` et `lavage.*` |
@@ -843,6 +922,8 @@ Détail des étapes :
    lavage et que `https://…/dashboard/lavage/lavages` renvoie bien 404.
 3. Créer un lavage de test, encaisser un acompte, démarrer puis terminer,
    vérifier le ticket PDF et la page de suivi.
+4. Vérifier la grille : sur l'écran Formules, les catégories de véhicule sont
+   présentes et le prix d'un lavage change selon la catégorie du véhicule.
 4. Vendre un carnet de test et le consommer : solde décrémenté, aucune vente
    supplémentaire.
 

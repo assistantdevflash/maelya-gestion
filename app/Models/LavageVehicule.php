@@ -25,8 +25,8 @@ class LavageVehicule extends Model
     protected $table = 'lavage_vehicules';
 
     protected $fillable = [
-        'institut_id', 'client_id', 'plaque', 'marque', 'modele',
-        'couleur', 'type_vehicule', 'notes', 'actif',
+        'institut_id', 'client_id', 'categorie_vehicule_id', 'plaque', 'marque',
+        'modele', 'couleur', 'type_vehicule', 'notes', 'actif',
     ];
 
     protected $casts = [
@@ -58,6 +58,18 @@ class LavageVehicule extends Model
         return $this->belongsTo(Client::class, 'client_id');
     }
 
+    public function categorieVehicule()
+    {
+        return $this->belongsTo(LavageCategorieVehicule::class, 'categorie_vehicule_id');
+    }
+
+    /** Libellé de la catégorie, avec repli sur l'ancienne énumération. */
+    public function getCategorieLabelAttribute(): string
+    {
+        return $this->categorieVehicule?->nom
+            ?? (self::TYPES[$this->type_vehicule] ?? 'Véhicule');
+    }
+
     public function passages()
     {
         return $this->hasMany(LavagePassage::class, 'vehicule_id');
@@ -86,7 +98,7 @@ class LavageVehicule extends Model
     {
         $description = trim(implode(' ', array_filter([$this->marque, $this->modele])));
 
-        return $description !== '' ? $description : (self::TYPES[$this->type_vehicule] ?? 'Véhicule');
+        return $description !== '' ? $description : $this->categorie_label;
     }
 
     public function getSousTitreAttribute(): string

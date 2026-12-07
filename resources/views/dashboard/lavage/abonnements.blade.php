@@ -89,6 +89,19 @@
                         <input type="text" name="vehicule_modele" maxlength="50" value="{{ old('vehicule_modele') }}"
                                class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
                     </div>
+                    @if($categoriesVehicule->isNotEmpty())
+                    <div>
+                        <label class="form-label">Catégorie de véhicule</label>
+                        <select name="categorie_vehicule_id" class="form-select dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                            <option value="">— Non précisée —</option>
+                            @foreach($categoriesVehicule as $categorie)
+                                <option value="{{ $categorie->id }}" @selected(old('categorie_vehicule_id') === $categorie->id)>
+                                    {{ $categorie->nom }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+                    @endif
                     <div>
                         <label class="form-label">Client (nom)</label>
                         <input type="text" name="client_nom" maxlength="100" value="{{ old('client_nom') }}"

@@ -6,6 +6,7 @@ use App\Http\Controllers\Dashboard\DashboardController;
 use App\Models\Client;
 use App\Models\LavageAbonnement;
 use App\Models\LavageAbonnementUtilisation;
+use App\Models\LavageCategorieVehicule;
 use App\Models\LavagePassage;
 use App\Models\LavagePassageStatut;
 use App\Models\LavageVehicule;
@@ -45,21 +46,32 @@ class LavageService
                 'notes' => $data['notes'] ?? null,
             ]);
 
+            // Un admin / gérant peut ajuster le prix proposé par la grille.
+            $prixLibre = in_array($user->role, ['admin', 'gerant'], true);
+
             foreach ($data['lignes'] as $ligne) {
                 $prestation = null;
 
                 if (! empty($ligne['prestation_id'])) {
                     $prestation = Prestation::withoutGlobalScopes()
+                        ->with('lavagePrix')
                         ->where('institut_id', $institutId)
                         ->where('id', $ligne['prestation_id'])
                         ->first();
                 }
 
+                $prix = $this->prixUnitaire(
+                    $prestation,
+                    $vehicule?->categorie_vehicule_id,
+                    $ligne['prix_unitaire'] ?? null,
+                    $prixLibre
+                );
+
                 $passage->lignes()->create([
                     'prestation_id' => $prestation?->id,
                     'designation' => $prestation?->nom ?? ($ligne['designation'] ?? 'Lavage'),
                     'quantite' => max(1, (int) ($ligne['quantite'] ?? 1)),
-                    'prix_unitaire' => $prestation ? (int) $prestation->prix : max(0, (int) ($ligne['prix_unitaire'] ?? 0)),
+                    'prix_unitaire' => $prix,
                     'observations' => $ligne['observations'] ?? null,
                 ]);
             }
@@ -496,6 +508,18 @@ class LavageService
         if ($vehicule) {
             $modifie = false;
 
+            if (! empty($data['categorie_vehicule_id'])) {
+                $categorie = LavageCategorieVehicule::withoutGlobalScopes()
+                    ->where('institut_id', $institutId)
+                    ->where('id', $data['categorie_vehicule_id'])
+                    ->first();
+
+                if ($categorie && $vehicule->categorie_vehicule_id !== $categorie->id) {
+                    $vehicule->categorie_vehicule_id = $categorie->id;
+                    $modifie = true;
+                }
+            }
+
             foreach (['marque', 'modele', 'couleur', 'type_vehicule'] as $champ) {
                 if (! empty($data['vehicule_'.$champ]) && $vehicule->{$champ} !== $data['vehicule_'.$champ]) {
                     $vehicule->{$champ} = $data['vehicule_'.$champ];
@@ -518,6 +542,7 @@ class LavageService
         return LavageVehicule::create([
             'institut_id' => $institutId,
             'client_id' => $client?->id,
+            'categorie_vehicule_id' => $data['categorie_vehicule_id'] ?? null,
             'plaque' => $plaque,
             'marque' => $data['vehicule_marque'] ?? null,
             'modele' => $data['vehicule_modele'] ?? null,
@@ -555,6 +580,25 @@ class LavageService
         }
 
         return $code;
+    }
+
+    /**
+     * Prix d'une ligne : celui de la grille pour la catégorie du véhicule, avec
+     * possibilité pour un admin / gérant de forcer un montant.
+     */
+    public function prixUnitaire(?Prestation $prestation, ?string $categorieId, mixed $prixForce, bool $prixLibre): int
+    {
+        if (! $prestation) {
+            return max(0, (int) $prixForce);
+        }
+
+        $prix = $prestation->prixPourCategorie($categorieId);
+
+        if ($prixLibre && $prixForce !== null && $prixForce !== '' && (int) $prixForce !== $prix) {
+            $prix = max(0, (int) $prixForce);
+        }
+
+        return $prix;
     }
 
     private function purgerCaches(string $institutId): void

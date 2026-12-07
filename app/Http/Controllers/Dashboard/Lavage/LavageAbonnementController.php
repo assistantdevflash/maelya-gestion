@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Dashboard\Lavage;
 
 use App\Http\Controllers\Controller;
 use App\Models\LavageAbonnement;
+use App\Models\LavageCategorieVehicule;
 use App\Models\LavageVehicule;
 use App\Models\Prestation;
 use App\Services\LavageService;
@@ -54,7 +55,12 @@ class LavageAbonnementController extends Controller
             ->orderBy('nom')
             ->get(['id', 'nom', 'prix']);
 
-        return view('dashboard.lavage.abonnements', compact('abonnements', 'stats', 'search', 'statut', 'prestations'));
+        $categoriesVehicule = LavageCategorieVehicule::query()
+            ->actif()
+            ->ordonne()
+            ->get(['id', 'nom']);
+
+        return view('dashboard.lavage.abonnements', compact('abonnements', 'stats', 'search', 'statut', 'prestations', 'categoriesVehicule'));
     }
 
     public function store(Request $request)
@@ -68,6 +74,7 @@ class LavageAbonnementController extends Controller
             'vehicule_marque' => ['nullable', 'string', 'max:50'],
             'vehicule_modele' => ['nullable', 'string', 'max:50'],
             'vehicule_type' => ['nullable', 'string', 'max:20'],
+            'categorie_vehicule_id' => ['nullable', 'uuid'],
             'prestation_id' => ['nullable', 'uuid'],
             'libelle' => ['required', 'string', 'max:150'],
             'nb_lavages' => ['required', 'integer', 'min:1', 'max:200'],

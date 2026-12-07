@@ -1,14 +1,24 @@
 <x-dashboard-layout>
     @php
         $prestationsData = $prestations->map(fn ($p) => [
-            'id'    => $p->id,
-            'nom'   => $p->nom,
-            'prix'  => (int) $p->prix,
+            'id'     => $p->id,
+            'nom'    => $p->nom,
+            'prix'   => (int) $p->prix,
+            'tarifs' => $p->lavagePrix->mapWithKeys(fn ($l) => [$l->categorie_vehicule_id => (int) $l->prix]),
         ])->values();
     @endphp
 
     <div class="max-w-5xl mx-auto space-y-5"
-         x-data="lavagePassageForm(@js($prestationsData), @js(old('vehicule_plaque')), @js(old('vehicule_marque')), @js(old('vehicule_modele')), @js(old('vehicule_couleur')), @js(old('vehicule_type', 'citadine')))">
+         x-data="lavagePassageForm(
+             @js($prestationsData),
+             @js(old('vehicule_plaque')),
+             @js(old('vehicule_marque')),
+             @js(old('vehicule_modele')),
+             @js(old('vehicule_couleur')),
+             @js(old('vehicule_type', 'citadine')),
+             @js(old('categorie_vehicule_id')),
+             @js($prixLibre)
+         )">
         <div class="flex items-center gap-3">
             <a href="{{ route('dashboard.lavage.passages.index') }}" class="btn-icon text-gray-400 hover:text-gray-600" title="Retour">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
@@ -64,6 +74,21 @@
                         </div>
                     </div>
 
+                    @if($categoriesVehicule->isNotEmpty())
+                    <div>
+                        <label class="form-label">Catégorie de véhicule</label>
+                        <select name="categorie_vehicule_id" x-model="categorieId" @change="recalculerPrix()"
+                                class="form-select dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                            <option value="">— Non précisée —</option>
+                            @foreach($categoriesVehicule as $categorie)
+                                <option value="{{ $categorie->id }}">{{ $categorie->nom }}</option>
+                            @endforeach
+                        </select>
+                        <p class="text-[11px] text-gray-400 dark:text-slate-500 mt-1">
+                            Le prix des formules s'adapte à la catégorie.
+                        </p>
+                    </div>
+                    @else
                     <div>
                         <label class="form-label">Type de véhicule</label>
                         <select name="vehicule_type" x-model="type" class="form-select dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
@@ -72,6 +97,7 @@
                             @endforeach
                         </select>
                     </div>
+                    @endif
                     <div>
                         <label class="form-label">Marque</label>
                         <input type="text" name="vehicule_marque" x-model="marque" maxlength="50"
@@ -179,7 +205,8 @@
                             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                 <div class="sm:col-span-2">
                                     <label class="form-label">Formule *</label>
-                                    <select :name="'lignes[' + index + '][prestation_id]'" x-model="ligne.prestation_id" required
+                                    <select :name="'lignes[' + index + '][prestation_id]'" x-model="ligne.prestation_id"
+                                            @change="ligne.prix_unitaire = prixPour(ligne.prestation_id)" required
                                             class="form-select dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
                                         <option value="">Choisir une formule…</option>
                                         <template x-for="prestation in prestationsDisponibles(index)" :key="prestation.id">
@@ -195,8 +222,16 @@
                                 </div>
                             </div>
 
-                            <p class="text-right text-sm font-semibold text-gray-700 dark:text-slate-200"
-                               x-text="formatPrix(sousTotal(ligne)) + ' F'"></p>
+                            <div class="flex items-end justify-between gap-3">
+                                <div x-show="prixLibre" x-cloak class="w-40">
+                                    <label class="form-label text-xs">Prix appliqué (FCFA)</label>
+                                    <input type="number" min="0" :name="'lignes[' + index + '][prix_unitaire]'"
+                                           x-model.number="ligne.prix_unitaire"
+                                           class="form-input text-sm dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                                </div>
+                                <p class="text-sm font-semibold text-gray-700 dark:text-slate-200 ml-auto"
+                                   x-text="'Total ligne : ' + formatPrix(sousTotal(ligne)) + ' F'"></p>
+                            </div>
                         </div>
                     </template>
                 </div>
@@ -289,10 +324,12 @@
             };
         }
 
-        function lavagePassageForm(prestations, plaque, marque, modele, couleur, type) {
+        function lavagePassageForm(prestations, plaque, marque, modele, couleur, type, categorieId, prixLibre) {
             return {
                 prestations,
-                lignes: [{ prestation_id: '', quantite: 1 }],
+                prixLibre: !!prixLibre,
+                categorieId: categorieId || '',
+                lignes: [{ prestation_id: '', quantite: 1, prix_unitaire: null }],
                 plaque: plaque || '',
                 marque: marque || '',
                 modele: modele || '',
@@ -339,13 +376,19 @@
                     this.type = vehicule.type_vehicule || 'citadine';
                     this.carnet = vehicule.abonnement || null;
                     this.utiliserCarnet = !!vehicule.abonnement;
+
+                    if (vehicule.categorie_vehicule_id) {
+                        this.categorieId = vehicule.categorie_vehicule_id;
+                    }
+
+                    this.recalculerPrix();
                     this.resultats = [];
                 },
                 get carnetActif() {
                     return this.utiliserCarnet ? this.carnet : null;
                 },
                 ajouterLigne() {
-                    this.lignes.push({ prestation_id: '', quantite: 1 });
+                    this.lignes.push({ prestation_id: '', quantite: 1, prix_unitaire: null });
                 },
                 supprimerLigne(index) {
                     this.lignes.splice(index, 1);
@@ -357,10 +400,32 @@
 
                     return this.prestations.filter(p => !choisies.includes(p.id));
                 },
-                sousTotal(ligne) {
-                    const prestation = this.prestations.find(p => p.id === ligne.prestation_id);
+                prixPour(prestationId) {
+                    const prestation = this.prestations.find(p => p.id === prestationId);
+                    if (!prestation) return 0;
 
-                    return prestation ? prestation.prix * (parseInt(ligne.quantite) || 0) : 0;
+                    const tarif = this.categorieId && prestation.tarifs
+                        ? prestation.tarifs[this.categorieId]
+                        : undefined;
+
+                    return tarif !== undefined && tarif !== null ? Number(tarif) : prestation.prix;
+                },
+                prixUnitaire(ligne) {
+                    if (ligne.prix_unitaire === null || ligne.prix_unitaire === undefined || ligne.prix_unitaire === '') {
+                        return this.prixPour(ligne.prestation_id);
+                    }
+
+                    return Number(ligne.prix_unitaire) || 0;
+                },
+                recalculerPrix() {
+                    this.lignes.forEach(ligne => {
+                        if (ligne.prestation_id) {
+                            ligne.prix_unitaire = this.prixPour(ligne.prestation_id);
+                        }
+                    });
+                },
+                sousTotal(ligne) {
+                    return this.prixUnitaire(ligne) * (parseInt(ligne.quantite) || 0);
                 },
                 total() {
                     return this.lignes.reduce((somme, ligne) => somme + this.sousTotal(ligne), 0);

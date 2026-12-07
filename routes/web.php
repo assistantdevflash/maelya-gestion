@@ -242,6 +242,12 @@ Route::middleware(['auth', 'abonnement.actif', 'email.verifie'])->prefix('dashbo
         Route::post('carnets/{abonnement}/annuler', [\App\Http\Controllers\Dashboard\Lavage\LavageAbonnementController::class, 'annuler'])->name('abonnements.annuler');
 
         Route::middleware('role:admin,gerant')->group(function () {
+            Route::post('categories-vehicules/defaut', [\App\Http\Controllers\Dashboard\Lavage\LavageCategorieVehiculeController::class, 'creerParDefaut'])->name('categories-vehicules.defaut');
+            Route::post('categories-vehicules', [\App\Http\Controllers\Dashboard\Lavage\LavageCategorieVehiculeController::class, 'store'])->name('categories-vehicules.store');
+            Route::put('categories-vehicules/{categorieVehicule}', [\App\Http\Controllers\Dashboard\Lavage\LavageCategorieVehiculeController::class, 'update'])->name('categories-vehicules.update');
+            Route::patch('categories-vehicules/{categorieVehicule}/toggle', [\App\Http\Controllers\Dashboard\Lavage\LavageCategorieVehiculeController::class, 'toggle'])->name('categories-vehicules.toggle');
+            Route::delete('categories-vehicules/{categorieVehicule}', [\App\Http\Controllers\Dashboard\Lavage\LavageCategorieVehiculeController::class, 'destroy'])->name('categories-vehicules.destroy');
+
             Route::get('formules', [\App\Http\Controllers\Dashboard\Lavage\LavageFormuleController::class, 'index'])->name('formules');
             Route::post('formules', [\App\Http\Controllers\Dashboard\Lavage\LavageFormuleController::class, 'store'])->name('formules.store');
             Route::put('formules/{prestation}', [\App\Http\Controllers\Dashboard\Lavage\LavageFormuleController::class, 'update'])->name('formules.update');
