@@ -1001,7 +1001,7 @@ Le serveur ne reçoit que le résultat déjà compilé.
 À exécuter en SSH après le push :
 
 ```bash
-cd ~/maelya && git pull origin main && php artisan migrate --force && php artisan view:clear && php artisan config:cache && php artisan route:cache && php artisan queue:restart
+cd ~/maelya && git pull origin main && php artisan migrate --force && php artisan optimize:clear && php artisan config:cache && php artisan route:cache && php artisan queue:restart
 ```
 
 Détail des étapes :
@@ -1010,7 +1010,7 @@ Détail des étapes :
 |---|---|
 | `git pull origin main` | récupère le code ET le build `public/build` déjà compilé |
 | `php artisan migrate --force` | crée `lavage_vehicules`, `lavage_passages`, `lavage_passage_lignes`, `lavage_passage_statuts`, `lavage_abonnements`, `lavage_abonnement_utilisations`, `lavage_categories_vehicules`, `lavage_formule_prix`, ajoute `ventes.lavage_passage_id`, `ventes.lavage_abonnement_id` et `lavage_vehicules.categorie_vehicule_id`, crée les catégories de véhicule standard des établissements existants, renomme les anciens libellés vers la liste de référence et rattache le type `lavage_auto` au module |
-| `php artisan view:clear` | supprime les vues Blade compilées (nouveaux écrans) |
+| `php artisan optimize:clear` | vide **tous** les caches (config, routes, vues, events) — vider avant de re-cacher évite qu'un cache de routes périmé masque les nouvelles routes |
 | `php artisan config:cache` | recharge `config/modules-metier.php` (nouvelle entrée `lavage_auto`) |
 | `php artisan route:cache` | enregistre les routes `dashboard.lavage.*` et `lavage.*` |
 | `php artisan queue:restart` | redémarre les workers (nouveaux jobs éventuels) |

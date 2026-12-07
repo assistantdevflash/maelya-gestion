@@ -302,6 +302,42 @@ php artisan cache:clear
 
 ---
 
+### 6 bis. `Route [xxx] not defined` après un déploiement
+
+**Symptômes :**
+- Une page récemment déployée renvoie une 500 avec
+  `Route [dashboard.xxx.yyy] not defined` dans `storage/logs/laravel.log`
+- Les migrations sont bien passées, les vues sont à jour (le nouveau code
+  s'exécute), mais les routes ajoutées par le même commit sont introuvables
+
+**Cause :** le cache de routes du serveur (`bootstrap/cache/routes-v7.php`)
+n'a pas été remplacé. `php artisan route:cache` l'écrit silencieusement : si le
+répertoire `bootstrap/cache` n'est pas inscriptible (droits ou propriétaire
+différent après un `git pull`), l'ancien fichier reste en place et Laravel
+continue de servir l'ancienne table de routes.
+
+**Diagnostic :**
+```bash
+cd ~/maelya && git log --oneline -1 && ls -la bootstrap/cache && php artisan route:list --name=xxx
+```
+Si la ligne du fichier `routes-v7.php` porte une date antérieure au déploiement
+ou si `route:list` n'affiche pas la nouvelle route → cache obsolète confirmé.
+
+**Solution :**
+```bash
+cd ~/maelya && rm -f bootstrap/cache/routes-v7.php bootstrap/cache/config.php && php artisan optimize:clear && php artisan config:cache && php artisan route:cache && php artisan route:list --name=xxx && php artisan queue:restart
+```
+
+Si `rm` échoue (droits) : faire supprimer `bootstrap/cache/*.php` depuis le
+gestionnaire de fichiers cPanel, ou rétablir les droits (`755` sur le dossier,
+même propriétaire que le reste du projet).
+
+**Prévention :** toujours **vider avant de re-cacher**. `optimize:clear` en
+début de commande garantit qu'en cas d'échec du re-cache, l'application
+retombe sur les fichiers de routes réels au lieu d'un cache périmé.
+
+---
+
 ### 7. PWA : ancien logo affiché
 
 **Symptômes :**

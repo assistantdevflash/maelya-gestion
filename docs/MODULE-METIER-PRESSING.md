@@ -709,7 +709,7 @@ Le serveur ne reçoit que le résultat déjà compilé.
 À exécuter en SSH après le push :
 
 ```bash
-cd ~/maelya && git pull origin main && php artisan migrate --force && php artisan view:clear && php artisan config:cache && php artisan route:cache && php artisan queue:restart
+cd ~/maelya && git pull origin main && php artisan migrate --force && php artisan optimize:clear && php artisan config:cache && php artisan route:cache && php artisan queue:restart
 ```
 
 Détail des étapes :
@@ -718,7 +718,7 @@ Détail des étapes :
 |---|---|
 | `git pull origin main` | récupère le code ET le build `public/build` déjà compilé |
 | `php artisan migrate --force` | crée les tables pressing, `pressing_depot_retraits`, et ajoute `module_metier`, `ventes.pressing_depot_id` et `quantite_retiree` |
-| `php artisan view:clear` | supprime les vues Blade compilées (nouveaux écrans pressing) |
+| `php artisan optimize:clear` | vide **tous** les caches (config, routes, vues, events) — indispensable : vider avant de re-cacher évite qu'un cache de routes périmé masque les nouvelles routes |
 | `php artisan config:cache` | recharge `config/modules-metier.php` |
 | `php artisan route:cache` | enregistre les nouvelles routes `dashboard.pressing.*` et `pressing.*` |
 | `php artisan queue:restart` | redémarre les workers pour prendre en compte le nouveau Mail `PressingDepotPret` |

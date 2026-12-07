@@ -10,7 +10,7 @@
 **TOUJOURS utiliser cette commande exacte :**
 
 ```bash
-cd ~/maelya && git pull origin main && php artisan route:clear && php artisan view:clear && php artisan config:cache && php artisan route:cache
+cd ~/maelya && git pull origin main && php artisan optimize:clear && php artisan config:cache && php artisan route:cache && php artisan queue:restart
 ```
 
 **Si nouvelle migration :**
