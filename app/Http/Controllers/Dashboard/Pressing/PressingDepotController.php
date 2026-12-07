@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Dashboard\Pressing;
 use App\Http\Controllers\Controller;
 use App\Models\CategoriePrestation;
 use App\Models\Client;
+use App\Models\PressingCategorieTarif;
 use App\Models\PressingDepot;
 use App\Models\Prestation;
 use App\Services\PressingService;
@@ -60,13 +61,18 @@ class PressingDepotController extends Controller
             ->first();
 
         $prestations = Prestation::query()
-            ->with('categorie')
+            ->with(['categorie', 'pressingPrix'])
             ->where('actif', true)
             ->when($categoriePressing, fn ($q) => $q->where('categorie_id', $categoriePressing->id))
             ->orderBy('nom')
             ->get();
 
-        return view('dashboard.pressing.depots.create', compact('prestations'));
+        $categoriesTarif = PressingCategorieTarif::query()
+            ->actif()
+            ->ordonne()
+            ->get(['id', 'nom', 'code']);
+
+        return view('dashboard.pressing.depots.create', compact('prestations', 'categoriesTarif'));
     }
 
     public function store(Request $request)

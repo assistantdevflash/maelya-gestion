@@ -206,6 +206,12 @@ Route::middleware(['auth', 'abonnement.actif', 'email.verifie'])->prefix('dashbo
         Route::get('retraits', [PressingRetraitController::class, 'index'])->name('retraits');
 
         Route::middleware('role:admin,gerant')->group(function () {
+            Route::post('categories-tarif/defaut', [\App\Http\Controllers\Dashboard\Pressing\PressingCategorieTarifController::class, 'creerParDefaut'])->name('categories-tarif.defaut');
+            Route::post('categories-tarif', [\App\Http\Controllers\Dashboard\Pressing\PressingCategorieTarifController::class, 'store'])->name('categories-tarif.store');
+            Route::put('categories-tarif/{categorieTarif}', [\App\Http\Controllers\Dashboard\Pressing\PressingCategorieTarifController::class, 'update'])->name('categories-tarif.update');
+            Route::patch('categories-tarif/{categorieTarif}/toggle', [\App\Http\Controllers\Dashboard\Pressing\PressingCategorieTarifController::class, 'toggle'])->name('categories-tarif.toggle');
+            Route::delete('categories-tarif/{categorieTarif}', [\App\Http\Controllers\Dashboard\Pressing\PressingCategorieTarifController::class, 'destroy'])->name('categories-tarif.destroy');
+
             Route::get('tarifs', [PressingTarifController::class, 'index'])->name('tarifs');
             Route::post('tarifs', [PressingTarifController::class, 'store'])->name('tarifs.store');
             Route::put('tarifs/{prestation}', [PressingTarifController::class, 'update'])->name('tarifs.update');

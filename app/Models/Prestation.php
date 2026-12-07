@@ -31,6 +31,12 @@ class Prestation extends Model
         return $this->belongsTo(CategoriePrestation::class, 'categorie_id');
     }
 
+    /** Grille de prix par catégorie de prestation (module pressing). */
+    public function pressingPrix()
+    {
+        return $this->hasMany(PressingTarifPrix::class, 'prestation_id');
+    }
+
     /** Grille de prix par catégorie de véhicule (module lavage auto). */
     public function lavagePrix()
     {

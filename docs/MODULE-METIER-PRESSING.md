@@ -282,6 +282,48 @@ Les tarifs utilisent le catalogue existant `categories_prestations` /
 - invalidation du cache caisse (`caisse_catalog_{institut_id}`) après chaque
   modification, pour que les nouveaux tarifs apparaissent immédiatement.
 
+#### 5.6.1. Catégories de prestation et grille de prix
+
+Le même principe que les formules du module Lavage auto : un tarif pressing ne
+vaut pas le même prix selon le **type de travail** demandé (lavage seul,
+repassage, détachage…). Deux tables portent cette variation :
+
+| Table | Rôle |
+|---|---|
+| `pressing_categories_tarif` | catégories de prestation de l'établissement (nom, code, position, actif) |
+| `pressing_tarif_prix` | prix d'une prestation pour une catégorie (une ligne par couple) |
+
+Règles de fonctionnement :
+
+1. **Catégories paramétrables** — chaque établissement possède ses catégories.
+   Quatre catégories historiques (`lavage`, `sechage`, `repassage`,
+   `detachage`) sont créées automatiquement par la migration et par le bouton
+   « Catégories standard » de la page Tarifs. On peut en créer d'autres
+   (repassage express, détachage spécial…), les renommer, les désactiver ou les
+   supprimer.
+2. **Code stable** — le `code` (slug du nom à la création, `_` comme
+   séparateur) n'est jamais modifié par un renommage : il sert de clé aux cases
+   à cocher des dépôts déjà enregistrés (`pressing_depot_lignes.options`).
+3. **Prix de base conservé** — `prestations.prix` reste le prix par défaut. Un
+   tarif sans ligne dans la grille se comporte exactement comme avant.
+4. **Calcul à la ligne de dépôt** — le prix d'une ligne est la **somme** des
+   prix des catégories cochées ; si aucune catégorie cochée n'a de prix dans la
+   grille, le prix de base s'applique. Le champ « Prix unitaire » reste
+   modifiable pour les cas particuliers (remise, tache…).
+5. **Garde-fous** — une catégorie utilisée par au moins un prix ne peut pas être
+   supprimée ; il reste toujours au moins une catégorie active ; une catégorie
+   désactivée n'apparaît plus dans le formulaire de dépôt mais reste lisible sur
+   les dépôts existants.
+6. **Libellés** — l'affichage des options d'une ligne (`options_libelle`) lit
+   d'abord les catégories de l'établissement, puis la liste historique, pour que
+   les catégories personnalisées s'affichent correctement sur les tickets.
+
+La page Tarifs reprend l'ergonomie de la page Formules du module Lavage :
+bouton **« Nouveau tarif »** (formulaire replié au chargement), bloc
+**« Catégories de prestation »** pour la gestion des catégories, liste des
+tarifs avec Modifier / Désactiver-Activer / Supprimer, et modale de
+confirmation maison pour les suppressions.
+
 ### 5.7. Statistiques
 
 - dépôts en cours, prêts, retraits du jour, impayés ;
@@ -353,6 +395,34 @@ Index : `(institut_id, statut)`, `(institut_id, date_retrait_prevue)`,
 | `options` | json nullable | lavage, séchage, repassage, détachage |
 | `observations` | text nullable | remarques |
 | `timestamps` | | |
+
+### 6.3.1. `pressing_categories_tarif`
+
+| Colonne | Type | Description |
+|---|---|---|
+| `id` | uuid | clé primaire |
+| `institut_id` | uuid | établissement |
+| `nom` | string(50) | libellé affiché (« Lavage », « Repassage »…) |
+| `code` | string(30) | clé technique stable (`lavage`, `repassage`…) |
+| `position` | integer | ordre d'affichage |
+| `actif` | boolean | présent dans le formulaire de dépôt |
+| `timestamps`, `softDeletes` | | |
+
+Contraintes : unique `(institut_id, code)` et `(institut_id, nom)`, index
+`(institut_id, actif)`.
+
+### 6.3.2. `pressing_tarif_prix`
+
+| Colonne | Type | Description |
+|---|---|---|
+| `id` | uuid | clé primaire |
+| `prestation_id` | uuid | tarif pressing |
+| `categorie_tarif_id` | uuid | catégorie de prestation |
+| `prix` | integer | prix pour cette catégorie |
+| `timestamps` | | |
+
+Contraintes : unique `(prestation_id, categorie_tarif_id)`, suppression en
+cascade avec la prestation ou la catégorie.
 
 ### 6.4. `pressing_depot_retraits`
 
@@ -487,8 +557,10 @@ méthode : il est réservé à `retirerPartiellement()`.
 2. Migration `ventes.pressing_depot_id`.
 3. Migration `add_retrait_partiel_to_pressing_tables`
    (`quantite_retiree`, `pressing_depot_retraits`).
-4. Modèles `PressingDepot`, `PressingDepotLigne`, `PressingDepotStatut`,
-   `PressingDepotRetrait`.
+4. Migration `add_pressing_categories_tarif` (`pressing_categories_tarif`,
+   `pressing_tarif_prix`, reprise des quatre catégories historiques).
+5. Modèles `PressingDepot`, `PressingDepotLigne`, `PressingDepotStatut`,
+   `PressingDepotRetrait`, `PressingCategorieTarif`, `PressingTarifPrix`.
 5. Relations `Vente::pressingDepot()`, `Client::pressingDepots()`,
    `PressingDepot::retraits()`.
 
@@ -503,6 +575,8 @@ méthode : il est réservé à `retirerPartiellement()`.
 
 1. `PressingDepotController` (index, create, store, show, statut, retrait,
    paiement, annulation, ticket).
+   `PressingCategorieTarifController` (defaut, store, update, toggle, destroy)
+   expose les catégories de prestation sous `dashboard.pressing.categories-tarif.*`.
 2. `PressingRetraitController` (retraits du jour).
 3. `PressingTarifController` (tarifs).
 4. `PressingStatistiqueController`.
@@ -556,9 +630,22 @@ méthode : il est réservé à `retirerPartiellement()`.
 - **Recherche**
   - Dépôt retrouvé par code de retrait, insensible à la casse.
   - Aucun résultat pressing pour un établissement sans module.
+- **Tarifs par catégorie** (`tests/Feature/Pressing/PressingTarifCategorieTest.php`)
+  - Les quatre catégories standard sont créées en un clic (idempotent).
+  - La grille de prix est enregistrée avec le tarif ; un champ vidé supprime la
+    ligne et le tarif retombe sur son prix de base.
+  - La page Tarifs affiche le bouton « Nouveau tarif », le panneau replié, le
+    bloc catégories, la grille et les actions Modifier / Désactiver / Supprimer.
+  - Renommage d'une catégorie sans changer son code, désactivation, suppression.
+  - Une catégorie utilisée par un prix ne peut pas être supprimée.
+  - Le formulaire de dépôt lit les catégories de l'établissement (aucune liste
+    figée) et embarque la grille de prix.
+  - Un dépôt conserve les catégories cochées et affiche leurs libellés, y
+    compris pour une catégorie personnalisée.
 - **Non-régression**
   - Un institut `salon_coiffure` continue d'accéder à ses routes existantes.
   - Le dashboard ne contient pas de bloc pressing.
+  - Un établissement sans catégorie en base retombe sur la liste historique.
 
 ---
 

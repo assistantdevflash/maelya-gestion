@@ -5,10 +5,29 @@
             'nom'       => $p->nom,
             'prix'      => (int) $p->prix,
             'categorie' => $p->categorie?->nom,
+            'tarifs'    => $p->pressingPrix->mapWithKeys(fn ($l) => [$l->categorie_tarif_id => (int) $l->prix]),
         ])->values();
+
+        // Catégories de prestation de l'établissement (prix par type de travail).
+        $optionsData = $categoriesTarif->map(fn ($c) => [
+            'id' => $c->id,
+            'code' => $c->code,
+            'label' => $c->nom,
+            'prix' => [],
+        ])->values();
+
+        if ($optionsData->isEmpty()) {
+            $optionsData = collect([
+                ['code' => 'lavage', 'label' => 'Lavage'],
+                ['code' => 'sechage', 'label' => 'Séchage'],
+                ['code' => 'repassage', 'label' => 'Repassage'],
+                ['code' => 'detachage', 'label' => 'Détachage'],
+            ]);
+        }
     @endphp
 
-    <div class="max-w-5xl mx-auto space-y-5" x-data="pressingDepotForm(@js($prestationsData))">
+    <div class="max-w-5xl mx-auto space-y-5"
+         x-data="pressingDepotForm(@js($prestationsData), @js($optionsData))">
         <div class="flex items-center gap-3">
             <a href="{{ route('dashboard.pressing.depots.index') }}" class="btn-icon text-gray-400 hover:text-gray-600" title="Retour">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
@@ -168,6 +187,7 @@
                                 <template x-for="option in options" :key="option.code">
                                     <label class="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-slate-300">
                                         <input type="checkbox" :name="`lignes[${index}][options][${option.code}]`" value="1" x-model="ligne.options[option.code]"
+                                               @change="recalculerPrix(index)"
                                                class="rounded text-primary-600">
                                         <span x-text="option.label"></span>
                                     </label>
@@ -244,25 +264,30 @@
     @push('scripts')
     <script>
         document.addEventListener('alpine:init', () => {
-            Alpine.data('pressingDepotForm', (prestations) => ({
+            Alpine.data('pressingDepotForm', (prestations, optionsData) => ({
                 prestations: prestations || [],
-                options: [
-                    { code: 'lavage', label: 'Lavage' },
-                    { code: 'sechage', label: 'Séchage' },
-                    { code: 'repassage', label: 'Repassage' },
-                    { code: 'detachage', label: 'Détachage' },
-                ],
+                options: optionsData || [],
                 lignes: [{
                     prestation_id: '',
                     designation: '',
                     type_piece: '',
                     quantite: 1,
                     prix_unitaire: 0,
-                    options: { lavage: true, sechage: false, repassage: false, detachage: false },
+                    options: {},
                     observations: '',
                 }],
                 montantPaye: 0,
                 modePaiement: 'cash',
+
+                init() {
+                    // Les catégories de prestation viennent de la base : la
+                    // première est cochée par défaut sur chaque ligne.
+                    this.lignes.forEach((ligne) => {
+                        ligne.options = this.optionsParDefaut();
+                    });
+
+                    this.lignes.forEach((ligne, index) => this.recalculerPrix(index));
+                },
 
                 get total() {
                     return this.lignes.reduce((total, ligne) => {
@@ -277,7 +302,7 @@
                         type_piece: '',
                         quantite: 1,
                         prix_unitaire: 0,
-                        options: { lavage: true, sechage: false, repassage: false, detachage: false },
+                        options: this.optionsParDefaut(),
                         observations: '',
                     });
                 },
@@ -288,12 +313,54 @@
                     }
                 },
 
+                optionsParDefaut() {
+                    const options = {};
+
+                    this.options.forEach((option, index) => {
+                        options[option.code] = index === 0;
+                    });
+
+                    return options;
+                },
+
                 choisirPrestation(index, id) {
                     const prestation = this.prestations.find((p) => p.id === id);
                     if (!prestation) return;
 
                     this.lignes[index].designation = prestation.nom;
-                    this.lignes[index].prix_unitaire = prestation.prix;
+                    this.recalculerPrix(index);
+                },
+
+                /**
+                 * Prix de la ligne : somme des prix de la grille pour les
+                 * catégories cochées (lavage + repassage…), sinon prix de base.
+                 */
+                prixLigne(ligne) {
+                    const prestation = this.prestations.find((p) => p.id === ligne.prestation_id);
+
+                    if (!prestation) return parseInt(ligne.prix_unitaire) || 0;
+
+                    const tarifs = prestation.tarifs || {};
+                    let total = 0;
+                    let trouve = false;
+
+                    this.options.forEach((option) => {
+                        if (!ligne.options[option.code]) return;
+
+                        if (option.id && tarifs[option.id] !== undefined) {
+                            total += Number(tarifs[option.id]) || 0;
+                            trouve = true;
+                        }
+                    });
+
+                    return trouve ? total : prestation.prix;
+                },
+
+                recalculerPrix(index) {
+                    const ligne = this.lignes[index];
+                    if (!ligne || !ligne.prestation_id) return;
+
+                    ligne.prix_unitaire = this.prixLigne(ligne);
                 },
 
                 /**

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 class PressingDepotLigne extends Model
 {
@@ -52,10 +53,22 @@ class PressingDepotLigne extends Model
             'detachage' => 'Détachage',
         ];
 
+        // Les catégories de prestation sont paramétrables par établissement :
+        // leurs libellés priment sur la liste historique.
+        $institutId = $this->depot?->institut_id;
+        if ($institutId && class_exists(PressingCategorieTarif::class)) {
+            $personnalises = PressingCategorieTarif::query()
+                ->where('institut_id', $institutId)
+                ->pluck('nom', 'code')
+                ->all();
+
+            $libelles = array_merge($libelles, $personnalises);
+        }
+
         $actives = collect($this->options ?? [])
             ->filter(fn ($value) => (bool) $value)
             ->keys()
-            ->map(fn ($code) => $libelles[$code] ?? ucfirst($code))
+            ->map(fn ($code) => $libelles[$code] ?? Str::headline($code))
             ->all();
 
         return $actives ? implode(' · ', $actives) : '—';
