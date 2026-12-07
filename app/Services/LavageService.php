@@ -32,6 +32,15 @@ class LavageService
             $client = $this->resoudreClient($data, $institutId);
             $vehicule = $this->resoudreVehicule($data, $client, $institutId);
 
+            $abonnement = null;
+
+            if (! empty($data['abonnement_id'])) {
+                $abonnement = LavageAbonnement::withoutGlobalScopes()
+                    ->where('institut_id', $institutId)
+                    ->where('id', $data['abonnement_id'])
+                    ->first();
+            }
+
             $passage = LavagePassage::create([
                 'institut_id' => $institutId,
                 'client_id' => $client?->id,
@@ -49,7 +58,30 @@ class LavageService
             // Un admin / gérant peut ajuster le prix proposé par la grille.
             $prixLibre = in_array($user->role, ['admin', 'gerant'], true);
 
-            foreach ($data['lignes'] as $ligne) {
+            $lignes = $data['lignes'] ?? [];
+
+            if ($lignes === [] && $abonnement) {
+                // Lavage réglé par un carnet : la prestation vient du carnet.
+                $prestationCarnet = $abonnement->prestation_id
+                    ? Prestation::withoutGlobalScopes()
+                        ->with('lavagePrix')
+                        ->where('institut_id', $institutId)
+                        ->find($abonnement->prestation_id)
+                    : null;
+
+                $prixCarnet = $prestationCarnet
+                    ? $prestationCarnet->prixPourCategorie($vehicule?->categorie_vehicule_id)
+                    : intdiv((int) $abonnement->prix_total, max(1, (int) $abonnement->nb_lavages));
+
+                $lignes = [[
+                    'prestation_id' => $prestationCarnet?->id,
+                    'designation' => $prestationCarnet?->nom ?? $abonnement->libelle,
+                    'quantite' => 1,
+                    'prix_unitaire' => $prixCarnet,
+                ]];
+            }
+
+            foreach ($lignes as $ligne) {
                 $prestation = null;
 
                 if (! empty($ligne['prestation_id'])) {
@@ -77,15 +109,6 @@ class LavageService
             }
 
             $passage->recalculerTotal();
-
-            $abonnement = null;
-
-            if (! empty($data['abonnement_id'])) {
-                $abonnement = LavageAbonnement::withoutGlobalScopes()
-                    ->where('institut_id', $institutId)
-                    ->where('id', $data['abonnement_id'])
-                    ->first();
-            }
 
             if ($abonnement) {
                 // Lavage déjà payé : il consomme le carnet au lieu d'encaisser.

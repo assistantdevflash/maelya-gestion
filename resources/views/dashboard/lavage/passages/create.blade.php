@@ -46,7 +46,7 @@
             <div class="card p-5 space-y-4">
                 <div class="flex items-center justify-between gap-2">
                     <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Véhicule</h2>
-                    <span class="text-xs text-gray-400 dark:text-slate-500">La plaque crée la fiche automatiquement</span>
+                    <span class="text-xs text-gray-400 dark:text-slate-500" x-text="selection ? 'Véhicule reconnu' : 'La plaque crée la fiche automatiquement'"></span>
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -74,45 +74,74 @@
                         </div>
                     </div>
 
-                    @if($categoriesVehicule->isNotEmpty())
-                    <div>
-                        <label class="form-label">Catégorie de véhicule</label>
-                        <select name="categorie_vehicule_id" x-model="categorieId" @change="recalculerPrix()"
-                                class="form-select dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                            <option value="">— Non précisée —</option>
-                            @foreach($categoriesVehicule as $categorie)
-                                <option value="{{ $categorie->id }}">{{ $categorie->nom }}</option>
-                            @endforeach
-                        </select>
-                        <p class="text-[11px] text-gray-400 dark:text-slate-500 mt-1">
-                            Le prix des formules s'adapte à la catégorie.
-                        </p>
-                    </div>
-                    @else
-                    <div>
-                        <label class="form-label">Type de véhicule</label>
-                        <select name="vehicule_type" x-model="type" class="form-select dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                            @foreach(\App\Models\LavageVehicule::TYPES as $code => $label)
-                                <option value="{{ $code }}">{{ $label }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    @endif
-                    <div>
-                        <label class="form-label">Marque</label>
-                        <input type="text" name="vehicule_marque" x-model="marque" maxlength="50"
-                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                    </div>
-                    <div>
-                        <label class="form-label">Modèle</label>
-                        <input type="text" name="vehicule_modele" x-model="modele" maxlength="50"
-                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                    </div>
-                    <div>
-                        <label class="form-label">Couleur</label>
-                        <input type="text" name="vehicule_couleur" x-model="couleur" maxlength="30"
-                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                    </div>
+                    {{-- Catégorie : même valeur dans les deux modes, transmise par un champ caché --}}
+                    <input type="hidden" name="categorie_vehicule_id" :value="categorieId">
+
+                    {{-- Véhicule existant : ses informations remplacent la fiche --}}
+                    <template x-if="selection">
+                        <div class="sm:col-span-2 rounded-xl border border-primary-200 bg-primary-50/70 dark:border-primary-500/30 dark:bg-primary-500/10 p-4 space-y-2">
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="min-w-0">
+                                    <p class="text-lg font-bold tracking-wide text-gray-900 dark:text-white"
+                                       x-text="selection.plaque_formatee || selection.plaque"></p>
+                                    <p class="text-xs text-gray-500 dark:text-slate-400"
+                                       x-text="[selection.description, selection.couleur].filter(Boolean).join(' · ') || 'Véhicule enregistré'"></p>
+                                </div>
+                                <button type="button" @click="effacerVehicule()" class="btn-ghost text-xs flex-shrink-0">
+                                    Changer
+                                </button>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2 text-xs text-gray-600 dark:text-slate-300">
+                                <p>Catégorie : <strong class="text-gray-900 dark:text-white" x-text="selection.categorie || 'Non précisée'"></strong></p>
+                                <p>Client : <strong class="text-gray-900 dark:text-white" x-text="selection.client || '—'"></strong></p>
+                            </div>
+                        </div>
+                    </template>
+
+                    {{-- Nouveau véhicule : fiche à compléter --}}
+                    <template x-if="!selection">
+                        <div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            @if($categoriesVehicule->isNotEmpty())
+                            <div>
+                                <label class="form-label">Catégorie de véhicule</label>
+                                <select x-model="categorieId" @change="recalculerPrix()"
+                                        class="form-select dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                                    <option value="">— Non précisée —</option>
+                                    @foreach($categoriesVehicule as $categorie)
+                                        <option value="{{ $categorie->id }}">{{ $categorie->nom }}</option>
+                                    @endforeach
+                                </select>
+                                <p class="text-[11px] text-gray-400 dark:text-slate-500 mt-1">
+                                    Le prix des formules s'adapte à la catégorie.
+                                </p>
+                            </div>
+                            @else
+                            <div>
+                                <label class="form-label">Type de véhicule</label>
+                                <select name="vehicule_type" x-model="type" class="form-select dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                                    @foreach(\App\Models\LavageVehicule::TYPES as $code => $label)
+                                        <option value="{{ $code }}">{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            @endif
+                            <div>
+                                <label class="form-label">Marque</label>
+                                <input type="text" name="vehicule_marque" x-model="marque" maxlength="50"
+                                       class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                            </div>
+                            <div>
+                                <label class="form-label">Modèle</label>
+                                <input type="text" name="vehicule_modele" x-model="modele" maxlength="50"
+                                       class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                            </div>
+                            <div>
+                                <label class="form-label">Couleur</label>
+                                <input type="text" name="vehicule_couleur" x-model="couleur" maxlength="30"
+                                       class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                            </div>
+                        </div>
+                    </template>
                 </div>
 
                 {{-- Carnet utilisable --}}
@@ -184,7 +213,8 @@
                 </div>
             </div>
 
-            {{-- Formules --}}
+            {{-- Formules : inutiles quand le lavage est réglé par un carnet --}}
+            <template x-if="!carnetActif">
             <div class="card p-5 space-y-4">
                 <div class="flex items-center justify-between gap-2">
                     <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Formules</h2>
@@ -240,6 +270,7 @@
                     <button type="button" @click="ajouterLigne()" class="btn-secondary text-sm">+ Ajouter une ligne</button>
                 </div>
             </div>
+            </template>
 
             {{-- Laveur et encaissement --}}
             <div class="card p-5 space-y-4">
@@ -262,26 +293,33 @@
                                class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100"
                                placeholder="Consignes, rayures…">
                     </div>
-                    <div>
-                        <label class="form-label">Montant encaissé (FCFA)</label>
-                        <input type="number" name="montant_paye" min="0" value="{{ old('montant_paye', 0) }}"
-                               :disabled="!!carnetActif"
-                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                    </div>
-                    <div>
-                        <label class="form-label">Mode de paiement</label>
-                        <select name="mode_paiement" :disabled="!!carnetActif"
-                                class="form-select dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                            <option value="cash">Espèces</option>
-                            <option value="mobile_money">Mobile Money</option>
-                            <option value="carte">Carte</option>
-                        </select>
-                    </div>
+                    <template x-if="!carnetActif">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="form-label">Montant encaissé (FCFA)</label>
+                                <input type="number" name="montant_paye" min="0" value="{{ old('montant_paye', 0) }}"
+                                       class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                            </div>
+                            <div>
+                                <label class="form-label">Mode de paiement</label>
+                                <select name="mode_paiement"
+                                        class="form-select dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                                    <option value="cash">Espèces</option>
+                                    <option value="mobile_money">Mobile Money</option>
+                                    <option value="carte">Carte</option>
+                                </select>
+                            </div>
+                        </div>
+                    </template>
                 </div>
 
                 <div class="flex items-center justify-between gap-3 pt-2 border-t border-gray-100 dark:border-slate-700">
-                    <p class="text-sm text-gray-500 dark:text-slate-400">
+                    <p class="text-sm text-gray-500 dark:text-slate-400" x-show="!carnetActif">
                         Total : <span class="font-bold text-gray-900 dark:text-white" x-text="formatPrix(total()) + ' FCFA'"></span>
+                    </p>
+                    <p class="text-sm text-emerald-700 dark:text-emerald-300 font-medium" x-show="carnetActif" x-cloak>
+                        Réglé par le carnet
+                        (<span x-text="carnetActif ? carnetActif.solde : 0"></span> lavage(s) restant(s))
                     </p>
                     <button type="submit" class="btn-primary">Enregistrer le lavage</button>
                 </div>
@@ -387,6 +425,16 @@
                 },
                 get carnetActif() {
                     return this.utiliserCarnet ? this.carnet : null;
+                },
+                effacerVehicule() {
+                    this.selection = null;
+                    this.carnet = null;
+                    this.utiliserCarnet = false;
+                    this.plaque = '';
+                    this.marque = '';
+                    this.modele = '';
+                    this.couleur = '';
+                    this.resultats = [];
                 },
                 ajouterLigne() {
                     this.lignes.push({ prestation_id: '', quantite: 1, prix_unitaire: null });

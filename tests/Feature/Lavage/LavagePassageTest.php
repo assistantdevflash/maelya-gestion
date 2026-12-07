@@ -316,6 +316,49 @@ class LavagePassageTest extends TestCase
         $this->assertSame(1, LavagePassage::count());
     }
 
+    public function test_un_lavage_regle_par_carnet_ne_demande_aucune_formule(): void
+    {
+        $user = $this->adminLavage();
+        $formule = $this->formule($user, 'Lavage complet', 2500);
+
+        $this->actingAs($user)->post(route('dashboard.lavage.abonnements.store'), [
+            'vehicule_plaque' => 'CV 400 AB',
+            'prestation_id' => $formule->id,
+            'libelle' => 'Carnet 5 lavages',
+            'nb_lavages' => 5,
+            'prix_total' => 10000,
+            'mode_paiement' => 'cash',
+        ])->assertSessionHas('success');
+
+        $abonnement = LavageAbonnement::firstOrFail();
+
+        // Aucune ligne envoyée : elle est déduite du carnet (formule + prix).
+        $this->actingAs($user)->post(route('dashboard.lavage.passages.store'), [
+            'vehicule_plaque' => 'CV 400 AB',
+            'abonnement_id' => $abonnement->id,
+        ])->assertRedirect();
+
+        $passage = LavagePassage::latest('created_at')->firstOrFail();
+
+        $this->assertSame('paye', $passage->statut_paiement);
+        $this->assertSame(2500, $passage->montant_total);
+        $this->assertCount(1, $passage->lignes);
+        $this->assertSame($formule->id, $passage->lignes->first()->prestation_id);
+        $this->assertSame(1, $abonnement->fresh()->lavages_utilises);
+        $this->assertSame(1, Vente::count()); // uniquement la vente du carnet
+    }
+
+    public function test_un_lavage_sans_formule_ni_carnet_est_refuse(): void
+    {
+        $user = $this->adminLavage();
+
+        $this->actingAs($user)->post(route('dashboard.lavage.passages.store'), [
+            'vehicule_plaque' => 'CV 500 CD',
+        ])->assertSessionHasErrors('lignes');
+
+        $this->assertSame(0, LavagePassage::count());
+    }
+
     public function test_la_page_carnets_affiche_le_bouton_nouveau_carnet_et_les_actions(): void
     {
         $user = $this->adminLavage();
@@ -473,6 +516,27 @@ class LavagePassageTest extends TestCase
         $this->actingAs($user)->get(route('dashboard.lavage.abonnements.show', $abonnement))->assertOk()->assertSee('Carnet 5 lavages');
         $this->actingAs($user)->get(route('dashboard.lavage.formules'))->assertOk()->assertSee('Formules de lavage');
         $this->actingAs($user)->get(route('dashboard.lavage.statistiques'))->assertOk()->assertSee('Statistiques lavage');
+    }
+
+    public function test_le_formulaire_adapte_l_affichage_au_vehicule_reconnu_et_au_carnet(): void
+    {
+        $user = $this->adminLavage();
+        $this->formule($user);
+
+        $html = $this->actingAs($user)
+            ->get(route('dashboard.lavage.passages.create'))
+            ->assertOk()
+            ->getContent();
+
+        // Véhicule reconnu : la fiche de saisie laisse place au récapitulatif.
+        $this->assertStringContainsString('x-if="selection"', $html);
+        $this->assertStringContainsString('x-if="!selection"', $html);
+        $this->assertStringContainsString('effacerVehicule()', $html);
+        $this->assertStringContainsString('Véhicule reconnu', $html);
+
+        // Carnet utilisé : ni carte Formules, ni champs d'encaissement.
+        $this->assertSame(2, substr_count($html, 'x-if="!carnetActif"'), 'La carte Formules et les champs d\'encaissement doivent être conditionnés au carnet.');
+        $this->assertStringContainsString('Réglé par le carnet', $html);
     }
 
     public function test_le_formulaire_propose_la_recherche_de_vehicule_et_du_carnet(): void

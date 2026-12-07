@@ -673,18 +673,27 @@ Déroulé concret, à la création d'un lavage :
    carnet utilisable** (solde > 0, statut `actif`, non expiré). Si la plaque
    saisie correspond exactement à une fiche existante, elle est sélectionnée
    **automatiquement** : aucune manipulation supplémentaire.
-3. Le bloc vert « Utiliser le carnet *Carnet 10 lavages* (N restants) »
-   apparaît, coché par défaut ; le champ d'encaissement est désactivé.
-4. À l'enregistrement, `LavageService::creerPassage()` appelle
-   `consommerAbonnement()` **dans la même transaction** :
+3. Véhicule reconnu : les champs de la fiche (catégorie, marque, modèle,
+   couleur) **disparaissent** et laissent place à une carte récapitulative
+   (plaque formatée, description, catégorie, client) avec un bouton
+   *Changer* qui remet le formulaire en saisie libre.
+4. Le bloc vert « Utiliser le carnet *Carnet 10 lavages* (N restants) »
+   apparaît, coché par défaut. Tant qu'il est coché, la carte **Formules**
+   est **masquée** (la prestation vient du carnet) ainsi que les champs
+   *Montant encaissé* et *Mode de paiement* : le pied de page affiche
+   « Réglé par le carnet (N restants) ».
+5. À l'enregistrement sans ligne, le service crée la ligne depuis le carnet
+   (formule du carnet, prix de la grille pour la catégorie ; à défaut
+   `prix_total / nb_lavages`), puis `consommerAbonnement()` **dans la même
+   transaction** :
    - `lavages_utilises + 1` (et `epuise` si le solde tombe à 0) ;
    - ligne `lavage_abonnement_utilisations` (carnet + passage + caissier) ;
    - le passage devient `paye` avec `abonnement_id` renseigné ;
    - **aucune vente** n'est créée (le carnet a déjà été payé).
-5. Le décompte est donc visible immédiatement : solde décrémenté dans la
+6. Le décompte est donc visible immédiatement : solde décrémenté dans la
    liste des carnets, mention « Carnet » sur la fiche du lavage et dans le
    ticket, ligne dans l'historique du carnet.
-6. Si le lavage est annulé, le carnet est **recrédité** et la ligne
+7. Si le lavage est annulé, le carnet est **recrédité** et la ligne
    d'utilisation supprimée.
 
 Si le caissier décoche la case, le lavage est facturé normalement (vente
@@ -859,7 +868,7 @@ timeline), widget tableau de bord, badge sidebar, `ROUTES_PUBLIQUES`.
 | `tests/Feature/Lavage/PlaqueTest.php` | formats ivoiriens (16 cas), normalisation au stockage, affichage formaté, déduplication des saisies équivalentes, recherche avec plaque formatée, présence du masque |
 | `tests/Feature/Lavage/LavageTarifCategorieTest.php` | prix appliqué selon la catégorie, repli sur le prix de base, catégorie de la fiche prioritaire, prix forcé réservé aux admin / gérant, CRUD des catégories (renommage, activation, garde-fou de suppression), création des catégories standard, reprise des anciens libellés, grille exposée sur l'écran Formules |
 
-Total livré : **67 tests, 311 assertions** (suite complète : 1073 tests).
+Total livré : **70 tests, 327 assertions** (suite complète : 1076 tests).
 
 Points explicitement couverts :
 

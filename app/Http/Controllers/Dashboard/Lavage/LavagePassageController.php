@@ -88,7 +88,9 @@ class LavagePassageController extends Controller
             'employe_id' => ['nullable', 'uuid'],
             'abonnement_id' => ['nullable', 'uuid'],
             'notes' => ['nullable', 'string', 'max:1000'],
-            'lignes' => ['required', 'array', 'min:1'],
+            // Un lavage réglé par un carnet n'a pas besoin de formule : elle est
+            // déduite du carnet côté service.
+            'lignes' => ['nullable', 'array'],
             'lignes.*.prestation_id' => ['required', 'uuid'],
             'lignes.*.quantite' => ['required', 'integer', 'min:1', 'max:99'],
             'lignes.*.prix_unitaire' => ['nullable', 'integer', 'min:0'],
@@ -113,7 +115,15 @@ class LavagePassageController extends Controller
             }
         }
 
-        $prestationIds = collect($data['lignes'])->pluck('prestation_id')->unique();
+        $lignes = $data['lignes'] ?? [];
+
+        if ($lignes === [] && empty($data['abonnement_id'])) {
+            throw ValidationException::withMessages([
+                'lignes' => 'Sélectionnez au moins une formule.',
+            ]);
+        }
+
+        $prestationIds = collect($lignes)->pluck('prestation_id')->unique();
 
         $valides = Prestation::withoutGlobalScopes()
             ->with('lavagePrix')
@@ -154,7 +164,7 @@ class LavagePassageController extends Controller
 
         $prixLibre = in_array(Auth::user()->role, ['admin', 'gerant'], true);
 
-        $total = collect($data['lignes'])->sum(function ($ligne) use ($valides, $categorieId, $prixLibre) {
+        $total = collect($lignes)->sum(function ($ligne) use ($valides, $categorieId, $prixLibre) {
             $prestation = $valides->firstWhere('id', $ligne['prestation_id']);
 
             return (int) $ligne['quantite'] * $this->service->prixUnitaire(
