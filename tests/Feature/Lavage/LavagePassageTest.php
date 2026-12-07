@@ -507,6 +507,63 @@ class LavagePassageTest extends TestCase
         $this->assertSame(1, $categorie->prestations()->count());
     }
 
+    public function test_la_page_formules_affiche_le_bouton_nouvelle_formule_et_les_actions(): void
+    {
+        $user = $this->adminLavage();
+        $formule = $this->formule($user);
+
+        $html = $this->actingAs($user)
+            ->get(route('dashboard.lavage.formules'))
+            ->assertOk()
+            ->getContent();
+
+        // Le formulaire est replié derrière le bouton, pas affiché d'emblée.
+        $this->assertStringContainsString('x-data="formulesPage(', $html);
+        $this->assertStringContainsString('ouvrirCreation()', $html);
+        $this->assertStringContainsString('x-show="creation"', $html);
+
+        $this->assertStringContainsString('ouvrirEdition(', $html);
+        $this->assertStringContainsString(route('dashboard.lavage.formules.toggle', $formule), $html);
+        $this->assertStringContainsString(route('dashboard.lavage.formules.destroy', $formule), $html);
+    }
+
+    public function test_une_formule_peut_etre_modifiee_desactivee_puis_supprimee(): void
+    {
+        $user = $this->adminLavage();
+        $formule = $this->formule($user, 'Lavage simple', 1000);
+
+        $this->actingAs($user)
+            ->put(route('dashboard.lavage.formules.update', $formule), [
+                'nom' => 'Lavage simple + séchage',
+                'prix' => 1500,
+                'duree' => 30,
+            ])
+            ->assertSessionHas('success');
+
+        $formule->refresh();
+        $this->assertSame('Lavage simple + séchage', $formule->nom);
+        $this->assertSame(1500, $formule->prix);
+        $this->assertSame(30, $formule->duree);
+
+        $this->actingAs($user)
+            ->patch(route('dashboard.lavage.formules.toggle', $formule))
+            ->assertSessionHas('success');
+
+        $this->assertFalse($formule->fresh()->actif);
+
+        $this->actingAs($user)
+            ->patch(route('dashboard.lavage.formules.toggle', $formule))
+            ->assertSessionHas('success');
+
+        $this->assertTrue($formule->fresh()->actif);
+
+        $this->actingAs($user)
+            ->delete(route('dashboard.lavage.formules.destroy', $formule))
+            ->assertSessionHas('success');
+
+        $this->assertSoftDeleted('prestations', ['id' => $formule->id]);
+    }
+
     public function test_un_employe_ne_peut_pas_gerer_les_formules(): void
     {
         $admin = $this->adminLavage();

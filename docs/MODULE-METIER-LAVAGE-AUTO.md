@@ -313,10 +313,22 @@ Règles des actions de ligne :
 Les formules sont des `prestations` rangées dans la catégorie définie par
 `config('modules-metier.lavage_auto.categorie_prestation')` (« Lavage auto »).
 
-L'écran `/dashboard/lavage/formules` (admin / gérant) permet de créer,
-modifier, activer/désactiver et supprimer une formule. La catégorie est créée
-automatiquement à la première formule, **pour l'établissement courant** : elle
-n'apparaît pas dans la caisse d'un autre type d'établissement.
+L'écran `/dashboard/lavage/formules` (admin / gérant) suit la même ergonomie
+que la page des carnets :
+
+- en-tête avec le bouton **Nouvelle formule** ; le formulaire de création
+  n'est **pas** affiché d'emblée (panneau replié, réouvert en cas d'erreur de
+  validation) ;
+- liste desktop (désignation, prix, durée, description, statut, actions) et
+  cartes équivalentes sur mobile ;
+- **actions par ligne** : *Modifier* (modale : désignation, prix, durée,
+  description), *Désactiver* / *Activer*, *Supprimer* ;
+- état vide avec un bouton « Créer la première formule ».
+
+La catégorie est créée automatiquement à la première formule, **pour
+l'établissement courant** : elle n'apparaît pas dans la caisse d'un autre type
+d'établissement. Modifier un prix n'affecte pas les lavages déjà enregistrés
+(le prix est recopié sur la ligne du passage).
 
 > Les prix sont toujours relus en base au moment de l'enregistrement d'un
 > lavage : le formulaire ne peut pas envoyer un prix falsifié.
@@ -721,7 +733,7 @@ timeline), widget tableau de bord, badge sidebar, `ROUTES_PUBLIQUES`.
 | `tests/Feature/Lavage/LavageModuleTest.php` | menu absent sans module, 404 des routes, menu et écrans avec module, entrée de création absente du menu, barre mobile (accueil + 4 entrées), barre générique sans module, multi-établissements, rattachement par le super admin |
 | `tests/Feature/Lavage/LavageSearchTest.php` | recherche par plaque, insensible à la casse, aucun résultat sans module |
 
-Total livré : **34 tests, 178 assertions** (suite complète : 1035 tests).
+Total livré : **36 tests, 195 assertions** (suite complète : 1037 tests).
 
 Points explicitement couverts :
 
