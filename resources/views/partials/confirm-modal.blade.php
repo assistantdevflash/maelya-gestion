@@ -120,18 +120,25 @@
         });
 
         // Confirmations déclaratives : attribut data-confirm sur le formulaire.
+        //
+        // Écoute en phase de CAPTURE : resources/js/app.js branche lui aussi un
+        // listener `submit` sur document (barre de progression + bouton
+        // désactivé + spinner). Sans `stopPropagation`, une annulation
+        // laisserait la page en chargement indéfini, bouton bloqué.
         document.addEventListener('submit', function (e) {
             var form = e.target;
 
             if (!form.matches || !form.matches('form[data-confirm]')) return;
 
-            // Deuxième passage : l'utilisateur a confirmé.
+            // Deuxième passage : l'utilisateur a confirmé. On laisse l'événement
+            // aller jusqu'à app.js pour l'état de chargement habituel.
             if (form.dataset.confirme === '1') {
                 delete form.dataset.confirme;
                 return;
             }
 
             e.preventDefault();
+            e.stopPropagation();
 
             var submitter = e.submitter || null;
 
@@ -150,6 +157,6 @@
                     form.submit();
                 }
             });
-        });
+        }, true);
     })();
 </script>

@@ -42,6 +42,12 @@ class ConfirmModalTest extends TestCase
         $this->assertStringContainsString('window.maelyaConfirm', $partial);
         $this->assertStringContainsString('form[data-confirm]', $partial);
         $this->assertStringContainsString('requestSubmit', $partial);
+
+        // L'écoute doit se faire en capture avec stopPropagation : sinon
+        // app.js (barre de progression + bouton désactivé) démarre son
+        // chargement alors qu'une annulation n'entraîne aucune navigation.
+        $this->assertStringContainsString('e.stopPropagation()', $partial);
+        $this->assertStringContainsString('}, true);', $partial);
     }
 
     public function test_aucune_vue_n_utilise_le_confirm_natif(): void
