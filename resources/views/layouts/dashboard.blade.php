@@ -1609,6 +1609,7 @@
     })();
 </script>
 @include('partials.push-init')
+@include('partials.confirm-modal')
 @stack('scripts')
 
 {{-- Alpine autonome : doit venir APRÈS @stack('scripts') pour que les

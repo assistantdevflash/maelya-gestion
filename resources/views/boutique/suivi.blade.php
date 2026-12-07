@@ -161,7 +161,7 @@
             <div class="border-t dark:border-gray-700 pt-6 mt-6">
                 <form method="POST"
                       action="{{ \Illuminate\Support\Facades\URL::signedRoute('shop.annuler', ['slug' => $institut->slug, 'numero' => $commande->numero]) }}"
-                      onsubmit="return confirm('Annuler définitivement cette commande ?')">
+                      data-confirm="Annuler définitivement cette commande ?">
                     @csrf
                     <button type="submit" class="text-sm font-semibold text-red-600 hover:text-red-700 underline">
                         Annuler ma commande

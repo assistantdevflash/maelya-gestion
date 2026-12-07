@@ -515,7 +515,21 @@ $user->hasBoutiqueAccess() // true pour plan essai + plans avec option boutique
 {{-- Inputs --}}
 <input type="text" class="form-input">
 <select class="form-select">...</select>
+
+{{-- Confirmation avant action sensible --}}
+<form method="POST" action="..." data-confirm="Supprimer cet élément ?">
+    @csrf @method('DELETE')
+    <button class="btn-danger">Supprimer</button>
+</form>
 ```
+
+**Ne jamais utiliser `window.confirm()` / `onsubmit="return confirm(...)"`** : le
+partial `partials/confirm-modal.blade.php` (inclus dans les layouts dashboard,
+admin, commercial et boutique) affiche une modale maison. Il suffit de poser
+`data-confirm="message"` sur le `<form>` ; options : `data-confirm-titre`,
+`data-confirm-bouton`, `data-confirm-danger="false"` (confirmation neutre). En
+JS : `await window.maelyaConfirm('message', { titre, confirmer, danger })`
+renvoie un booléen.
 
 ### Dark Mode
 Supporté via classes Tailwind `dark:` — basé sur la préférence système.

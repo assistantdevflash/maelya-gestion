@@ -158,7 +158,7 @@
                 <h2 class="font-bold text-gray-900 dark:text-white">Actions</h2>
                 <p class="text-xs text-gray-500 dark:text-slate-400">Rembourser la totalité de cette transaction ({{ number_format($paymentTransaction->amount, 0, ',', ' ') }} FCFA).</p>
                 <form method="POST" action="{{ route('admin.payment-transactions.refund', $paymentTransaction) }}"
-                      onsubmit="return confirm('Confirmer le remboursement de {{ number_format($paymentTransaction->amount, 0, ',', ' ') }} FCFA ? Le service associé sera désactivé.')">
+                      data-confirm="Confirmer le remboursement de {{ number_format($paymentTransaction->amount, 0, ',', ' ') }} FCFA ? Le service associé sera désactivé.">
                     @csrf
                     <input type="text" name="reason" placeholder="Motif du remboursement (optionnel)" class="form-input text-sm mb-3">
                     <button type="submit" class="w-full inline-flex items-center justify-center gap-2 bg-red-600 hover:bg-red-700 text-white font-semibold py-2.5 px-4 rounded-lg text-sm transition">

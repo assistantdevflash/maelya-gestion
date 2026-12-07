@@ -24,7 +24,7 @@
             @endif
             @if($spam > 0)
             <form method="POST" action="{{ route('admin.messages.vider-spam') }}"
-                  onsubmit="return confirm('Supprimer définitivement les {{ \App\Helpers\TexteHelper::pluriel($spam, 'message indésirable', 'messages indésirables') }} ?')">
+                  data-confirm="Supprimer définitivement les {{ \App\Helpers\TexteHelper::pluriel($spam, 'message indésirable', 'messages indésirables') }} ?">
                 @csrf @method('DELETE')
                 <button class="btn-secondary text-sm text-red-600 dark:text-red-400">Vider les indésirables</button>
             </form>

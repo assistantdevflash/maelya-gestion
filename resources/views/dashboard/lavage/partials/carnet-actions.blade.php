@@ -32,7 +32,7 @@
 
     @if($supprimable)
         <form method="POST" action="{{ route('dashboard.lavage.abonnements.destroy', $abonnement) }}"
-              onsubmit="return confirm('Supprimer définitivement ce carnet ?')">
+              data-confirm="Supprimer définitivement ce carnet ?">
             @csrf
             @method('DELETE')
             <button type="submit" class="btn-ghost text-xs text-red-600 dark:text-red-400">Supprimer</button>

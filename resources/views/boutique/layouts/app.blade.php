@@ -90,5 +90,6 @@
     @yield('content')
 
     @stack('scripts')
+@include('partials.confirm-modal')
 </body>
 </html>

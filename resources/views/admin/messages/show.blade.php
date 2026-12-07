@@ -82,7 +82,7 @@
             @endif
 
             <form method="POST" action="{{ route('admin.messages.destroy', $message) }}" class="ml-auto"
-                  onsubmit="return confirm('Supprimer définitivement ce message ?')">
+                  data-confirm="Supprimer définitivement ce message ?">
                 @csrf @method('DELETE')
                 <button class="text-sm text-red-600 dark:text-red-400 hover:underline px-2">Supprimer</button>
             </form>

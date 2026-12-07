@@ -219,7 +219,7 @@
 
                         @if(in_array($rdv->statut, ['en_attente', 'confirme']))
                         <form method="POST" action="{{ route('dashboard.rdv.terminer', $rdv) }}"
-                              onsubmit="return confirm('Marquer ce rendez-vous comme terminé ?')">
+                              data-confirm="Marquer ce rendez-vous comme terminé ?">
                             @csrf
                             <button type="submit" class="{{ $btnAction }} text-gray-400 hover:text-primary-600 hover:bg-primary-50 dark:hover:bg-primary-900/30" title="Marquer terminé">
                                 <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -229,7 +229,7 @@
                             </button>
                         </form>
                         <form method="POST" action="{{ route('dashboard.rdv.annuler', $rdv) }}"
-                              onsubmit="return confirm('Annuler ce rendez-vous ? Le client sera prévenu par e-mail.')">
+                              data-confirm="Annuler ce rendez-vous ? Le client sera prévenu par e-mail.">
                             @csrf
                             <button type="submit" class="{{ $btnAction }} text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30" title="Annuler le RDV">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

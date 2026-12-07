@@ -304,5 +304,6 @@
     {{-- PWA Service Worker + détection de mise à jour --}}
     @include('partials.pwa-update')
     @include('partials.push-init')
+@include('partials.confirm-modal')
 </body>
 </html>

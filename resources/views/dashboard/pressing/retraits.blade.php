@@ -95,7 +95,7 @@
                                             </a>
                                         @elseif($ligneRestante)
                                             <form method="POST" action="{{ route('dashboard.pressing.depots.retrait', $depot) }}"
-                                                  onsubmit="return confirm('Confirmer le retrait ?{{ $depot->est_impaye ? ' Il reste ' . number_format($depot->montant_restant, 0, ',', ' ') . ' F à payer.' : '' }}')">
+                                                  data-confirm="Confirmer le retrait ?{{ $depot->est_impaye ? ' Il reste ' . number_format($depot->montant_restant, 0, ',', ' ') . ' F à payer.' : '' }}">
                                                 @csrf
                                                 <input type="hidden" name="selection[{{ $ligneRestante->id }}]" value="1">
                                                 <input type="hidden" name="quantites[{{ $ligneRestante->id }}]" value="1">

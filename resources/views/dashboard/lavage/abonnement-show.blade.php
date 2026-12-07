@@ -10,7 +10,7 @@
             </div>
             @if($abonnement->statut !== 'annule')
             <form method="POST" action="{{ route('dashboard.lavage.abonnements.annuler', $abonnement) }}"
-                  onsubmit="return confirm('Annuler ce carnet ?')">
+                  data-confirm="Annuler ce carnet ?">
                 @csrf
                 <button type="submit" class="btn-ghost text-xs text-red-600 dark:text-red-400">Annuler le carnet</button>
             </form>

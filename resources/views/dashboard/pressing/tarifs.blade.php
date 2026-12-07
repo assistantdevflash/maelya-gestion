@@ -109,7 +109,7 @@
                                 </button>
                             </form>
                             <form method="POST" action="{{ route('dashboard.pressing.tarifs.destroy', $prestation) }}"
-                                  onsubmit="return confirm('Supprimer ce tarif ?')">
+                                  data-confirm="Supprimer ce tarif ?">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit" class="btn-ghost text-xs text-red-600 dark:text-red-400">Supprimer</button>

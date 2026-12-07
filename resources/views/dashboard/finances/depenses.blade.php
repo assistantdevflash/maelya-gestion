@@ -83,7 +83,7 @@
                                     </svg>
                                 </button>
                                 <form method="POST" action="{{ route('dashboard.depenses.destroy', $depense) }}"
-                                      onsubmit="return confirm('Supprimer cette depense ?')" class="inline">
+                                      data-confirm="Supprimer cette depense ?" class="inline">
                                     @csrf @method('DELETE')
                                     <button type="submit" class="btn-icon text-red-500" title="Supprimer">
                                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

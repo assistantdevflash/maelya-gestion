@@ -76,7 +76,7 @@
                         </a>
                         @endif
                         <a href="{{ route('admin.etablissement-types.edit', $type) }}" class="text-primary-600 text-xs hover:underline">Modifier</a>
-                        <form action="{{ route('admin.etablissement-types.destroy', $type) }}" method="POST" class="inline" onsubmit="return confirm('Supprimer ce type ?')">
+                        <form action="{{ route('admin.etablissement-types.destroy', $type) }}" method="POST" class="inline" data-confirm="Supprimer ce type ?">
                             @csrf @method('DELETE')
                             <button type="submit" class="text-red-600 text-xs hover:underline">Suppr.</button>
                         </form>
@@ -141,7 +141,7 @@
                                 <a href="{{ route('admin.etablissement-types.edit', $type) }}" class="text-primary-600 hover:text-primary-900 dark:text-primary-400 dark:hover:text-primary-300">
                                     Modifier
                                 </a>
-                                <form action="{{ route('admin.etablissement-types.destroy', $type) }}" method="POST" class="inline" onsubmit="return confirm('Êtes-vous sûr de vouloir supprimer ce type ?')">
+                                <form action="{{ route('admin.etablissement-types.destroy', $type) }}" method="POST" class="inline" data-confirm="Êtes-vous sûr de vouloir supprimer ce type ?">
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit" class="text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300">

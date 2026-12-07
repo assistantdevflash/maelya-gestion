@@ -300,7 +300,7 @@
                             </button>
                         </form>
                         <form method="POST" action="{{ route('admin.emails.delete-banniere', $banniere) }}"
-                              onsubmit="return confirm('Supprimer cette bannière ?')">
+                              data-confirm="Supprimer cette bannière ?">
                             @csrf @method('DELETE')
                             <button type="submit" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-red-300 text-red-600 hover:bg-red-50 transition-colors">
                                 🗑 Supprimer
@@ -413,7 +413,7 @@
                                         </button>
                                     </form>
                                     <form method="POST" action="{{ route('admin.emails.delete-banniere', $banniere) }}"
-                                          onsubmit="return confirm('Supprimer définitivement cette bannière ?')">
+                                          data-confirm="Supprimer définitivement cette bannière ?">
                                         @csrf @method('DELETE')
                                         <button type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold border border-red-300 dark:border-red-700 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors">
                                             🗑 Supprimer

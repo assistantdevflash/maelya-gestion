@@ -186,7 +186,7 @@
 
                     @if($passage->statut !== 'annule')
                     <form method="POST" action="{{ route('dashboard.lavage.passages.annuler', $passage) }}"
-                          onsubmit="return confirm('Annuler ce lavage ?')">
+                          data-confirm="Annuler ce lavage ?">
                         @csrf
                         <button type="submit" class="btn-ghost text-xs text-red-600 dark:text-red-400 w-full">Annuler le lavage</button>
                     </form>

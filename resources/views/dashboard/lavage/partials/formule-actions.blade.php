@@ -25,7 +25,7 @@
     </form>
 
     <form method="POST" action="{{ route('dashboard.lavage.formules.destroy', $prestation) }}"
-          onsubmit="return confirm('Supprimer cette formule ?')">
+          data-confirm="Supprimer cette formule ?">
         @csrf
         @method('DELETE')
         <button type="submit" class="btn-ghost text-xs text-red-600 dark:text-red-400">Supprimer</button>

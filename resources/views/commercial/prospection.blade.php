@@ -398,7 +398,7 @@
 
                         {{-- Suppression --}}
                         <form method="POST" action="{{ route('commercial.prospection.destroy', $prospect) }}"
-                              onsubmit="return confirm('Supprimer définitivement ce prospect ?');">
+                              data-confirm="Supprimer définitivement ce prospect ?">
                             @csrf @method('DELETE')
                             <button type="submit" class="text-[11px] text-red-500 hover:text-red-700 font-medium">
                                 Supprimer ce prospect

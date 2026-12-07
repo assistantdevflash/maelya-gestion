@@ -35,7 +35,7 @@
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
                 Rafraîchir
             </a>
-            <form method="POST" action="{{ route('admin.logs.clear') }}" onsubmit="return confirm('Vider le fichier de log ?')">
+            <form method="POST" action="{{ route('admin.logs.clear') }}" data-confirm="Vider le fichier de log ?">
                 @csrf
                 <button type="submit" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition-all">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
@@ -63,7 +63,7 @@
         <button onclick="filtrer('WARNING')" class="filtre-btn px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-300 hover:bg-amber-100">
             Warnings
         </button>
-        <button onclick="filtrer('AdminEmail')" class="filtre-btn px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors border-purple-200 dark:border-purple-800 bg-purple-50 dark:bg-purple-900/20 text-purple-700 dark:text-purple-300 hover:bg-purple-100">
+        <button onclick="filtrer('AdminEmail" class="filtre-btn px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors border-purple-200 dark:border-purple-800 bg-purple-50 dark:bg-purple-900/20 text-purple-700 dark:text-purple-300 hover:bg-purple-100">
             Emails admin
         </button>
     </div>

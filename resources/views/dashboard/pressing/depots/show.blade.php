@@ -367,7 +367,7 @@
                     <details class="pt-2 border-t border-gray-100 dark:border-slate-700">
                         <summary class="text-xs font-medium text-red-600 dark:text-red-400 cursor-pointer">Annuler le dépôt</summary>
                         <form method="POST" action="{{ route('dashboard.pressing.depots.annuler', $depot) }}" class="mt-2 space-y-2"
-                              onsubmit="return confirm('Annuler ce dépôt ? Les encaissements seront transformés en avoir.')">
+                              data-confirm="Annuler ce dépôt ? Les encaissements seront transformés en avoir.">
                             @csrf
                             <input type="text" name="motif_annulation" maxlength="255" placeholder="Motif (facultatif)"
                                    class="form-input text-sm dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
@@ -389,7 +389,7 @@
                     <div class="flex gap-2">
                         <input id="lien-suivi" type="text" readonly value="{{ $suiviUrl }}"
                                class="form-input text-xs flex-1 dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                        <button type="button" onclick="copierLien('lien-suivi')" class="btn-secondary text-xs px-3">Copier</button>
+                        <button type="button" onclick="copierLien('lien-suivi" class="btn-secondary text-xs px-3">Copier</button>
                     </div>
                     <a href="https://wa.me/?text={{ urlencode('Suivi de votre dépôt pressing #' . $depot->numero . ' : ' . $suiviUrl) }}"
                        target="_blank" rel="noopener" class="btn-secondary w-full text-sm text-center">
