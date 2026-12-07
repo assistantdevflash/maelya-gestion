@@ -341,12 +341,21 @@
                         return;
                     }
 
+                    const requete = (this.requeteClient = (this.requeteClient || 0) + 1);
+
                     const reponse = await fetch('{{ route('dashboard.lavage.clients.recherche') }}?q=' + encodeURIComponent(this.query), {
                         credentials: 'same-origin',
                         headers: { 'Accept': 'application/json' },
                     });
 
-                    this.results = reponse.ok ? await reponse.json() : [];
+                    const resultats = reponse.ok ? await reponse.json() : [];
+
+                    // Réponse obsolète ou client déjà choisi : ne pas rouvrir.
+                    if (requete !== this.requeteClient || this.selected) {
+                        return;
+                    }
+
+                    this.results = resultats;
                     this.open = true;
                 },
                 choisir(client) {
@@ -379,6 +388,15 @@
                 resultats: [],
                 async rechercherVehicule() {
                     const terme = (this.plaque || '').trim();
+                    const saisie = terme.toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+                    // Véhicule déjà sélectionné et plaque inchangée : on garde le
+                    // récapitulatif et on referme la liste (le `change` du champ
+                    // relançait sinon une recherche après le clic).
+                    if (this.selection && this.selection.plaque === saisie) {
+                        this.resultats = [];
+                        return;
+                    }
 
                     // Toute modification de la plaque invalide la sélection
                     this.selection = null;
@@ -390,17 +408,26 @@
                         return;
                     }
 
+                    // Numéro de requête : ignore les réponses obsolètes (frappe
+                    // rapide, ou sélection effectuée pendant le chargement).
+                    const requete = (this.requeteVehicule = (this.requeteVehicule || 0) + 1);
+
                     const reponse = await fetch('{{ route('dashboard.lavage.vehicules.recherche') }}?q=' + encodeURIComponent(terme), {
                         credentials: 'same-origin',
                         headers: { 'Accept': 'application/json' },
                     });
 
-                    this.resultats = reponse.ok ? await reponse.json() : [];
+                    const resultats = reponse.ok ? await reponse.json() : [];
+
+                    if (requete !== this.requeteVehicule || this.selection) {
+                        return;
+                    }
+
+                    this.resultats = resultats;
 
                     // Plaque reconnue à l'identique : on sélectionne la fiche
                     // pour que le carnet du véhicule soit proposé sans clic.
-                    const saisie = terme.toUpperCase().replace(/[^A-Z0-9]/g, '');
-                    const exact = this.resultats.find(v => v.plaque === saisie);
+                    const exact = resultats.find(v => v.plaque === saisie);
 
                     if (exact) {
                         this.choisirVehicule(exact);

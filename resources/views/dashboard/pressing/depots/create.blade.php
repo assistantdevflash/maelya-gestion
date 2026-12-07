@@ -328,14 +328,22 @@
 
                     this.loading = true;
 
+                    // Numéro de requête : ignore les réponses obsolètes et ne
+                    // rouvre pas la liste après une sélection.
+                    const requete = (this.requeteClient = (this.requeteClient || 0) + 1);
+
                     try {
                         const response = await fetch(
                             `{{ route('dashboard.pressing.clients.recherche') }}?q=${encodeURIComponent(this.query)}`,
                             { headers: { 'Accept': 'application/json' } }
                         );
 
-                        this.results = response.ok ? await response.json() : [];
-                        this.open = true;
+                        const resultats = response.ok ? await response.json() : [];
+
+                        if (requete === this.requeteClient && !this.selected) {
+                            this.results = resultats;
+                            this.open = true;
+                        }
                     } catch (error) {
                         this.results = [];
                     } finally {

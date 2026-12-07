@@ -616,6 +616,24 @@ class LavagePassageTest extends TestCase
         $this->assertSame(2, substr_count($html, 'max-h-64 overflow-y-auto'), 'Les listes de suggestions doivent être bornées.');
     }
 
+    public function test_la_recherche_de_vehicule_ne_rouvre_pas_la_liste_apres_selection(): void
+    {
+        $user = $this->adminLavage();
+        $this->formule($user);
+
+        $html = $this->actingAs($user)
+            ->get(route('dashboard.lavage.passages.create'))
+            ->assertOk()
+            ->getContent();
+
+        // Le `change` du champ relance une recherche après le clic : elle doit
+        // être ignorée si le véhicule est déjà sélectionné (sinon la liste
+        // reste affichée et il faut cliquer deux fois).
+        $this->assertStringContainsString('this.selection && this.selection.plaque === saisie', $html);
+        $this->assertStringContainsString('requeteVehicule', $html);
+        $this->assertStringContainsString('requeteClient', $html);
+    }
+
     public function test_le_formulaire_adapte_l_affichage_au_vehicule_reconnu_et_au_carnet(): void
     {
         $user = $this->adminLavage();
