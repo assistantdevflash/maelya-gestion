@@ -308,6 +308,27 @@ Règles des actions de ligne :
   description, client et carnet utilisable — c'est lui qui alimente le
   formulaire.
 
+### 5.5.2. Écran « Véhicules » (corriger / archiver / supprimer)
+
+La fiche naît de la plaque saisie au comptoir. L'écran
+`/dashboard/lavage/vehicules` (menu du module) permet ensuite de la gérer :
+
+- **liste** avec recherche (plaque, marque, modèle), filtre actif / archivé,
+  compteurs (véhicules suivis, actifs, avec carnet actif, sans client) et
+  colonnes : véhicule, catégorie, client, nombre de lavages, dernier passage,
+  carnets, statut ;
+- **Modifier** (modale) : plaque, catégorie, client, marque, modèle, couleur,
+  notes. La plaque est revalidée (masque + unicité par établissement) ; la
+  corriger ne détache **pas** les lavages déjà enregistrés (même identifiant) ;
+- **Archiver / Réactiver** : `actif = false`. Le véhicule n'est plus proposé
+  au comptoir, son historique et ses carnets restent consultables ;
+- **Supprimer** : suppression logique, uniquement si **aucun** lavage ni
+  carnet n'y est rattaché (réservé à `admin`/`gerant`). Sinon la réponse invite
+  à archiver.
+
+Accès : tous les rôles peuvent consulter et corriger (utile au comptoir),
+seule la suppression est réservée à l'admin / gérant.
+
 ### 5.5.1. Immatriculations ivoiriennes (masque et affichage)
 
 La plaque est saisie avec un **masque** et affichée sous une forme lisible,
@@ -821,6 +842,10 @@ Groupe `dashboard.lavage.*` protégé par `module:lavage_auto` :
 | POST | `lavages/{passage}/annuler` | `passages.annuler` |
 | GET | `lavages/{passage}/ticket` | `passages.ticket` |
 | GET | `clients/recherche` | `clients.recherche` |
+| GET | `vehicules` | `vehicules.index` |
+| PUT | `vehicules/{vehicule}` | `vehicules.update` |
+| PATCH | `vehicules/{vehicule}/toggle` | `vehicules.toggle` |
+| DELETE | `vehicules/{vehicule}` | `vehicules.destroy` (`role:admin,gerant`) |
 | GET | `vehicules/recherche` | `vehicules.recherche` |
 | GET | `file` | `file` |
 | GET/POST | `carnets` | `abonnements.index` / `.store` |
@@ -878,10 +903,11 @@ timeline), widget tableau de bord, badge sidebar, `ROUTES_PUBLIQUES`.
 | `tests/Feature/Lavage/LavagePassageTest.php` | création (client, véhicule, numéro), prix relus en base, encaissement initial/partiel, solde, transitions, refus de saut, refus d'annulation si terminé, annulation + avoir, vente de carnet, consommation sans vente, carnet épuisé, ticket/suivi signés, écrans, catégorie créée, rôles, fiche client, recherche de véhicule/carnet, formulaire |
 | `tests/Feature/Lavage/LavageModuleTest.php` | menu absent sans module, 404 des routes, menu et écrans avec module, entrée de création absente du menu, barre mobile (accueil + 4 entrées), barre générique sans module, multi-établissements, rattachement par le super admin |
 | `tests/Feature/Lavage/LavageSearchTest.php` | recherche par plaque, insensible à la casse, aucun résultat sans module |
+| `tests/Feature/Lavage/LavageVehiculeTest.php` | écran et entrée de menu, correction de fiche (plaque normalisée, catégorie, client), refus d'une plaque déjà prise, archivage / réactivation, suppression d'une fiche vierge, refus de suppression si un lavage existe, droits employé (correction oui, suppression non) |
 | `tests/Feature/Lavage/PlaqueTest.php` | formats ivoiriens (16 cas), normalisation au stockage, affichage formaté, déduplication des saisies équivalentes, recherche avec plaque formatée, présence du masque |
 | `tests/Feature/Lavage/LavageTarifCategorieTest.php` | prix appliqué selon la catégorie, repli sur le prix de base, catégorie de la fiche prioritaire, prix forcé réservé aux admin / gérant, CRUD des catégories (renommage, activation, garde-fou de suppression), création des catégories standard, reprise des anciens libellés, grille exposée sur l'écran Formules |
 
-Total livré : **73 tests, 349 assertions** (suite complète : 1079 tests).
+Total livré : **81 tests, 383 assertions** (suite complète : 1087 tests).
 
 Points explicitement couverts :
 

@@ -228,6 +228,13 @@ Route::middleware(['auth', 'abonnement.actif', 'email.verifie'])->prefix('dashbo
         Route::post('lavages/{passage}/annuler', [\App\Http\Controllers\Dashboard\Lavage\LavagePassageController::class, 'annuler'])->name('passages.annuler');
         Route::get('lavages/{passage}/ticket', [\App\Http\Controllers\Dashboard\Lavage\LavagePassageController::class, 'ticket'])->name('passages.ticket');
 
+        Route::get('vehicules', [\App\Http\Controllers\Dashboard\Lavage\LavageVehiculeController::class, 'index'])->name('vehicules.index');
+        Route::put('vehicules/{vehicule}', [\App\Http\Controllers\Dashboard\Lavage\LavageVehiculeController::class, 'update'])->name('vehicules.update');
+        Route::patch('vehicules/{vehicule}/toggle', [\App\Http\Controllers\Dashboard\Lavage\LavageVehiculeController::class, 'toggle'])->name('vehicules.toggle');
+        Route::delete('vehicules/{vehicule}', [\App\Http\Controllers\Dashboard\Lavage\LavageVehiculeController::class, 'destroy'])
+            ->middleware('role:admin,gerant')
+            ->name('vehicules.destroy');
+
         Route::get('clients/recherche', [\App\Http\Controllers\Dashboard\Lavage\LavagePassageController::class, 'rechercheClients'])->name('clients.recherche');
         Route::get('vehicules/recherche', [\App\Http\Controllers\Dashboard\Lavage\LavagePassageController::class, 'rechercheVehicules'])->name('vehicules.recherche');
 
