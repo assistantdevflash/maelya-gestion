@@ -84,6 +84,8 @@ class PressingDepotController extends Controller
             'client_telephone' => ['nullable', 'string', 'max:30', 'required_with:client_nom'],
             'date_retrait_prevue' => ['nullable', 'date'],
             'notes' => ['nullable', 'string', 'max:1000'],
+            // Code de réduction ou avoir appliqué au dépôt (facultatif).
+            'code_reduction' => ['nullable', 'string', 'max:50'],
             'lignes' => ['required', 'array', 'min:1'],
             'lignes.*.prestation_id' => ['nullable', 'uuid'],
             'lignes.*.designation' => ['required', 'string', 'max:150'],
@@ -148,6 +150,21 @@ class PressingDepotController extends Controller
         $total = collect($data['lignes'])->sum(
             fn ($ligne) => (int) $ligne['quantite'] * (int) $ligne['prix_unitaire']
         );
+
+        if (! empty($data['code_reduction'])) {
+            try {
+                $code = $this->service->resoudreCodeReduction(
+                    $data['code_reduction'],
+                    (int) $total,
+                    $data['client_id'] ?? null,
+                    $institutId
+                );
+            } catch (\InvalidArgumentException $e) {
+                throw ValidationException::withMessages(['code_reduction' => $e->getMessage()]);
+            }
+
+            $total = max(0, $total - $code->calculerRemise((int) $total));
+        }
 
         if ((int) ($data['montant_paye'] ?? 0) > $total) {
             throw ValidationException::withMessages([
@@ -301,5 +318,45 @@ class PressingDepotController extends Controller
                 'telephone' => $client->telephone ?? '',
             ])->values()
         );
+    }
+
+    /**
+     * Vérifie un code de réduction (ou un avoir) pour un total donné.
+     *
+     * Même logique que la caisse, mais adossée au module pressing : elle ne
+     * dépend pas de la feature de plan `caisse_code_promo`.
+     */
+    public function validerCodeReduction(Request $request)
+    {
+        $data = $request->validate([
+            'code' => ['required', 'string', 'max:50'],
+            'total' => ['required', 'integer', 'min:0'],
+            'client_id' => ['nullable', 'uuid'],
+        ]);
+
+        try {
+            $code = $this->service->resoudreCodeReduction(
+                $data['code'],
+                (int) $data['total'],
+                $data['client_id'] ?? null,
+                Auth::user()->currentInstitutId()
+            );
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['error' => $e->getMessage()], 422);
+        }
+
+        $remise = $code->calculerRemise((int) $data['total']);
+
+        return response()->json([
+            'id' => $code->id,
+            'code' => $code->code,
+            'libelle' => $code->libelleRemise(),
+            'type' => $code->type,
+            'valeur' => (int) $code->valeur,
+            'plafond' => $code->plafond_remise,
+            'remise' => $remise,
+            'total' => max(0, (int) $data['total'] - $remise),
+            'description' => $code->description,
+        ]);
     }
 }

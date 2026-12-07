@@ -331,6 +331,32 @@ bouton **« Nouveau tarif »** (formulaire replié au chargement), bloc
 tarifs avec Modifier / Désactiver-Activer / Supprimer, et modale de
 confirmation maison pour les suppressions.
 
+### 5.6.2. Codes de réduction et avoirs
+
+Un dépôt peut être soldé en tout ou partie par un **code de réduction** ou un
+**avoir client** (module « Remises & Avoirs »), comme en caisse :
+
+- champ « Code de réduction ou avoir » dans la carte *Encaissement* du
+  formulaire de dépôt, avec bouton **Appliquer** (vérification immédiate) et
+  **Retirer** ;
+- la remise est **toujours recalculée côté serveur** : un montant fixe, un
+  pourcentage ou son plafond, un minimum d'achat, une date de validité, un
+  quota d'utilisation et une éventuelle réservation client sont contrôlés avec
+  les mêmes règles qu'en caisse (`CodeReduction::validerPourTotal`) ;
+- `pressing_depots.remise` conserve la remise et `code_reduction_id` le code.
+  `montant_total` devient le **net à payer** (somme des lignes − remise) ;
+  `montant_brut` reste accessible pour l'affichage et le ticket ;
+- une **utilisation** est tracée dans `code_reduction_utilisations`
+  (`pressing_depot_id`, puis `vente_id` dès le premier encaissement),
+  `nb_utilisations` est incrémenté et l'avoir lié passe de `emis` à `utilise` ;
+- **annulation du dépôt** : l'utilisation est supprimée, le compteur
+  redescend et l'avoir redevient `emis` — le code est réutilisable.
+
+L'écran de vérification `POST dashboard/pressing/depots/verifier-code`
+(`dashboard.pressing.depots.code-reduction`) est propre au module : il ne
+dépend pas de la feature de plan `caisse_code_promo`, un pressing peut donc
+utiliser un avoir même si la caisse n'est pas activée.
+
 ### 5.7. Statistiques
 
 - dépôts en cours, prêts, retraits du jour, impayés ;
@@ -377,6 +403,8 @@ d'activité, uniquement si le module est actif.
 | `retire_le` | timestamp nullable | date réelle de retrait |
 | `montant_total` | integer | total calculé |
 | `montant_paye` | integer | total encaissé |
+| `remise` | integer | montant déduit par un code de réduction / avoir |
+| `code_reduction_id` | uuid nullable | code appliqué (`codes_reduction`) |
 | `notes` | text nullable | notes |
 | `annule_le` | timestamp nullable | date d'annulation |
 | `annule_par` | uuid nullable | auteur de l'annulation |
@@ -569,7 +597,9 @@ méthode : il est réservé à `retirerPartiellement()`.
    (`quantite_retiree`, `pressing_depot_retraits`).
 4. Migrations `add_pressing_categories_tarif` (`pressing_categories_tarif`,
    `pressing_tarif_prix`, reprise des quatre catégories historiques) puis
-   `add_prix_to_pressing_categories_tarif` (prix par défaut du service).
+   `add_prix_to_pressing_categories_tarif` (prix par défaut du service),
+   puis `add_remise_to_pressing_depots` (remise, code appliqué et lien
+   `code_reduction_utilisations.pressing_depot_id`).
 5. Modèles `PressingDepot`, `PressingDepotLigne`, `PressingDepotStatut`,
    `PressingDepotRetrait`, `PressingCategorieTarif`, `PressingTarifPrix`.
 5. Relations `Vente::pressingDepot()`, `Client::pressingDepots()`,
@@ -659,6 +689,17 @@ méthode : il est réservé à `retirerPartiellement()`.
   - Sans service valorisé, le prix de base de l'article s'applique (× quantité).
   - Un prix saisi à la main prime sur le calcul.
   - Le formulaire prévient quand aucun service n'a de prix.
+- **Remise / avoir** (`tests/Feature/Pressing/PressingRemiseTest.php`)
+  - Un avoir en montant fixe réduit le total ; un code en pourcentage aussi.
+  - Code inconnu → erreur de champ, aucun dépôt créé.
+  - Code réservé à un client refusé sur un dépôt anonyme, accepté sinon.
+  - Avoir lié : passage `emis` → `utilise`.
+  - Encaissement supérieur au total remisé refusé.
+  - Utilisation rattachée à la vente du premier encaissement.
+  - Annulation : compteur décrémenté, historique retiré, avoir rendu.
+  - Dépôt sans code : remise 0 (non-régression).
+  - Endpoint de vérification (remise, plafond, code invalide en 422).
+  - Champ présent dans le formulaire, remise affichée sur la fiche.
 - **Non-régression**
   - Un institut `salon_coiffure` continue d'accéder à ses routes existantes.
   - Le dashboard ne contient pas de bloc pressing.

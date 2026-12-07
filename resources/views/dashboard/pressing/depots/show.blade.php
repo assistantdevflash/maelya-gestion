@@ -294,6 +294,18 @@
                     <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Paiement</h2>
 
                     <div class="space-y-1.5 text-sm">
+                        @if($depot->remise > 0)
+                            <div class="flex justify-between">
+                                <span class="text-gray-500 dark:text-slate-400">Sous-total pièces</span>
+                                <span class="font-semibold text-gray-900 dark:text-white">{{ number_format($depot->montant_brut, 0, ',', ' ') }} F</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-gray-500 dark:text-slate-400">
+                                    Remise{{ $depot->codeReduction ? ' ('.$depot->codeReduction->code.')' : '' }}
+                                </span>
+                                <span class="font-semibold text-emerald-600 dark:text-emerald-400">− {{ number_format($depot->remise, 0, ',', ' ') }} F</span>
+                            </div>
+                        @endif
                         <div class="flex justify-between">
                             <span class="text-gray-500 dark:text-slate-400">Total</span>
                             <span class="font-semibold text-gray-900 dark:text-white">{{ number_format($depot->montant_total, 0, ',', ' ') }} F</span>

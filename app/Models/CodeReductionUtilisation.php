@@ -14,12 +14,12 @@ use Illuminate\Database\Eloquent\Model;
  */
 class CodeReductionUtilisation extends Model
 {
-    use HasUuids, BelongsToInstitut;
+    use BelongsToInstitut, HasUuids;
 
     protected $table = 'code_reduction_utilisations';
 
     protected $fillable = [
-        'code_reduction_id', 'institut_id', 'vente_id', 'client_id',
+        'code_reduction_id', 'institut_id', 'vente_id', 'pressing_depot_id', 'client_id',
         'code', 'montant_remise',
     ];
 

@@ -4,7 +4,10 @@ namespace App\Services;
 
 use App\Http\Controllers\Dashboard\DashboardController;
 use App\Mail\PressingDepotPret;
+use App\Models\Avoir;
 use App\Models\Client;
+use App\Models\CodeReduction;
+use App\Models\CodeReductionUtilisation;
 use App\Models\PressingDepot;
 use App\Models\PressingDepotRetrait;
 use App\Models\PressingDepotStatut;
@@ -64,7 +67,35 @@ class PressingService
                 ]);
             }
 
+            // Remise : un code de réduction ou un avoir peut solder tout ou
+            // partie du dépôt. Le prix net devient le montant total.
+            $remise = 0;
+            $code = null;
+
+            if (! empty($data['code_reduction'])) {
+                $brut = (int) $depot->lignes()->sum('sous_total');
+                $code = $this->resoudreCodeReduction(
+                    (string) $data['code_reduction'],
+                    $brut,
+                    $client?->id,
+                    $institutId
+                );
+
+                $remise = $code->calculerRemise($brut);
+                $depot->remise = $remise;
+                $depot->code_reduction_id = $code->id;
+                $depot->save();
+            }
+
             $depot->recalculerTotal();
+
+            if ($code) {
+                $this->enregistrerUtilisationCode($depot, $code, $client?->id);
+            }
+
+            if ((int) ($data['montant_paye'] ?? 0) > $depot->montant_total) {
+                throw new \InvalidArgumentException('Le montant encaissé dépasse le total après remise.');
+            }
 
             $montantPaye = max(0, (int) ($data['montant_paye'] ?? 0));
 
@@ -147,6 +178,15 @@ class PressingService
                 'quantite' => 1,
                 'sous_total' => $montant,
             ]);
+
+            // Le code de réduction du dépôt est rattaché à la première vente
+            // encaissée, pour que l'historique des remises reste lisible.
+            if ($depot->code_reduction_id) {
+                CodeReductionUtilisation::query()
+                    ->where('pressing_depot_id', $depot->id)
+                    ->whereNull('vente_id')
+                    ->update(['vente_id' => $vente->id]);
+            }
 
             $depot->montant_paye = (int) $depot->montant_paye + $montant;
             $depot->recalculerPaiement();
@@ -328,6 +368,8 @@ class PressingService
                 ]);
             }
 
+            $this->libererCodeReduction($depot);
+
             $depot->statut = 'annule';
             $depot->annule_le = now();
             $depot->annule_par = $user->id;
@@ -344,6 +386,102 @@ class PressingService
             app(PressingTicketPdfService::class)->oublier($depot);
             $this->purgerCaches($depot->institut_id);
         });
+    }
+
+    /**
+     * Vérifie un code de réduction ou un avoir pour un montant brut.
+     *
+     * @throws \InvalidArgumentException si le code est inconnu ou inutilisable
+     */
+    public function resoudreCodeReduction(string $code, int $brut, ?string $clientId, string $institutId): CodeReduction
+    {
+        $code = strtoupper(trim($code));
+
+        if ($code === '') {
+            throw new \InvalidArgumentException('Saisissez un code de réduction.');
+        }
+
+        $reduction = CodeReduction::query()
+            ->where('institut_id', $institutId)
+            ->where('code', $code)
+            ->first();
+
+        if (! $reduction) {
+            throw new \InvalidArgumentException('Code de réduction inconnu.');
+        }
+
+        $erreur = $reduction->validerPourTotal($brut, $clientId);
+
+        if ($erreur) {
+            throw new \InvalidArgumentException($erreur);
+        }
+
+        return $reduction;
+    }
+
+    /**
+     * Trace l'usage du code sur le dépôt : compteur, historique et avoir lié.
+     */
+    private function enregistrerUtilisationCode(PressingDepot $depot, CodeReduction $code, ?string $clientId): void
+    {
+        CodeReductionUtilisation::create([
+            'code_reduction_id' => $code->id,
+            'institut_id' => $depot->institut_id,
+            'pressing_depot_id' => $depot->id,
+            'client_id' => $clientId,
+            'code' => $code->code,
+            'montant_remise' => (int) $depot->remise,
+        ]);
+
+        $code->increment('nb_utilisations');
+
+        // Un avoir passe de « émis » à « utilisé » dès qu'il sert de remise.
+        Avoir::query()
+            ->where('code_reduction_id', $code->id)
+            ->where('statut', 'emis')
+            ->update(['statut' => 'utilise']);
+    }
+
+    /**
+     * Rend le code disponible lorsque le dépôt est annulé : le compteur
+     * redescend, l'historique est retiré et l'avoir redevient utilisable.
+     */
+    private function libererCodeReduction(PressingDepot $depot): void
+    {
+        if (! $depot->code_reduction_id) {
+            return;
+        }
+
+        $utilisations = CodeReductionUtilisation::query()
+            ->where('pressing_depot_id', $depot->id)
+            ->get();
+
+        if ($utilisations->isEmpty()) {
+            return;
+        }
+
+        foreach ($utilisations as $utilisation) {
+            $utilisation->delete();
+        }
+
+        $code = CodeReduction::query()->find($depot->code_reduction_id);
+
+        if (! $code) {
+            return;
+        }
+
+        $code->update(['nb_utilisations' => max(0, (int) $code->nb_utilisations - $utilisations->count())]);
+
+        $encoreUtilise = CodeReductionUtilisation::query()
+            ->where('code_reduction_id', $code->id)
+            ->exists();
+
+        if (! $encoreUtilise) {
+            Avoir::query()
+                ->where('code_reduction_id', $code->id)
+                ->where('statut', 'utilise')
+                ->update(['statut' => 'emis']);
+        }
     }
 
     /**

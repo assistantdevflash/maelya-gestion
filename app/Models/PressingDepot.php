@@ -46,7 +46,7 @@ class PressingDepot extends Model
     protected $fillable = [
         'institut_id', 'client_id', 'user_id', 'numero', 'code_retrait',
         'statut', 'statut_paiement', 'date_depot', 'date_retrait_prevue',
-        'retire_le', 'montant_total', 'montant_paye', 'notes',
+        'retire_le', 'montant_total', 'montant_paye', 'remise', 'code_reduction_id', 'notes',
         'annule_le', 'annule_par', 'motif_annulation',
     ];
 
@@ -57,6 +57,7 @@ class PressingDepot extends Model
         'annule_le' => 'datetime',
         'montant_total' => 'integer',
         'montant_paye' => 'integer',
+        'remise' => 'integer',
     ];
 
     public function auditLabel(): string
@@ -118,6 +119,11 @@ class PressingDepot extends Model
         return $this->hasMany(Vente::class, 'pressing_depot_id');
     }
 
+    public function codeReduction()
+    {
+        return $this->belongsTo(CodeReduction::class, 'code_reduction_id');
+    }
+
     public function getStatutLabelAttribute(): string
     {
         return self::STATUTS[$this->statut] ?? ucfirst((string) $this->statut);
@@ -126,6 +132,16 @@ class PressingDepot extends Model
     public function getStatutPaiementLabelAttribute(): string
     {
         return self::STATUTS_PAIEMENT[$this->statut_paiement] ?? ucfirst((string) $this->statut_paiement);
+    }
+
+    /** Somme des lignes, avant remise. */
+    public function getMontantBrutAttribute(): int
+    {
+        if ($this->relationLoaded('lignes')) {
+            return (int) $this->lignes->sum('sous_total');
+        }
+
+        return (int) $this->lignes()->sum('sous_total');
     }
 
     public function getMontantRestantAttribute(): int
@@ -172,10 +188,14 @@ class PressingDepot extends Model
         return $this->lignes()->where('quantite_retiree', '>', 0)->exists();
     }
 
-    /** Recalcule le total à partir des lignes et le statut de paiement. */
+    /**
+     * Recalcule le total à partir des lignes et le statut de paiement.
+     * `montant_total` est le net à payer : somme des lignes − remise.
+     */
     public function recalculerTotal(): void
     {
-        $this->montant_total = (int) $this->lignes()->sum('sous_total');
+        $brut = (int) $this->lignes()->sum('sous_total');
+        $this->montant_total = max(0, $brut - (int) $this->remise);
         $this->recalculerPaiement();
     }
 

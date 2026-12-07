@@ -91,6 +91,18 @@
     @endforeach
     </tbody>
     <tfoot>
+    @if($depot->remise > 0)
+    <tr>
+        <td colspan="2" style="text-align:right">Sous-total</td>
+        <td>{{ number_format($depot->montant_brut, 0, ',', ' ') }} FCFA</td>
+    </tr>
+    <tr>
+        <td colspan="2" style="text-align:right">
+            Remise{{ $depot->codeReduction ? ' '.$depot->codeReduction->code : '' }}
+        </td>
+        <td>− {{ number_format($depot->remise, 0, ',', ' ') }} FCFA</td>
+    </tr>
+    @endif
     <tr class="total-row">
         <td colspan="2">TOTAL</td>
         <td>{{ number_format($depot->montant_total, 0, ',', ' ') }} FCFA</td>

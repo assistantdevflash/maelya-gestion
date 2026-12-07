@@ -202,6 +202,7 @@ Route::middleware(['auth', 'abonnement.actif', 'email.verifie'])->prefix('dashbo
         Route::get('depots/{depot}/ticket', [PressingDepotController::class, 'ticket'])->name('depots.ticket');
 
         Route::get('clients/recherche', [PressingDepotController::class, 'rechercheClients'])->name('clients.recherche');
+        Route::post('depots/verifier-code', [PressingDepotController::class, 'validerCodeReduction'])->name('depots.code-reduction');
 
         Route::get('retraits', [PressingRetraitController::class, 'index'])->name('retraits');
 
