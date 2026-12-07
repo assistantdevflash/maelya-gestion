@@ -10,7 +10,15 @@
                 <h1 class="text-2xl font-display font-bold text-gray-900 dark:text-white tracking-tight">Véhicules</h1>
                 <p class="text-sm text-gray-500 dark:text-slate-400 mt-1">Fiches créées au comptoir : corrigez, archivez ou supprimez.</p>
             </div>
-            <a href="{{ route('dashboard.lavage.passages.create') }}" class="btn-primary">Nouveau lavage</a>
+            <div class="flex items-center gap-2">
+                <a href="{{ route('dashboard.lavage.passages.create') }}" class="btn-secondary text-sm">Nouveau lavage</a>
+                <button type="button" @click="ouvrirCreation()" class="btn-primary group">
+                    <svg class="w-4 h-4 transition-transform group-hover:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
+                    </svg>
+                    Nouveau véhicule
+                </button>
+            </div>
         </div>
 
         @if($errors->any())
@@ -22,6 +30,79 @@
                 </ul>
             </div>
         @endif
+
+        {{-- Formulaire de création (masqué par défaut) --}}
+        <div x-show="creation" x-cloak x-transition.origin.top
+             class="card p-5 space-y-4 ring-2 ring-primary-200 dark:ring-primary-500/30">
+            <div class="flex items-start justify-between gap-3">
+                <div>
+                    <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Nouveau véhicule</h2>
+                    <p class="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
+                        La fiche sera proposée automatiquement au comptoir dès que la plaque sera saisie.
+                    </p>
+                </div>
+                <button type="button" @click="fermerCreation()" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300" title="Fermer">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <form method="POST" action="{{ route('dashboard.lavage.vehicules.store') }}" class="space-y-3">
+                @csrf
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                        <label class="form-label">Plaque *</label>
+                        <input type="text" name="plaque" required maxlength="20" value="{{ \App\Support\PlaqueCiv::formater(old('plaque')) }}" data-plaque
+                               autocomplete="off" spellcheck="false" placeholder="Ex : AB-123-CD"
+                               class="form-input uppercase dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                    </div>
+                    <div>
+                        <label class="form-label">Catégorie de véhicule</label>
+                        <select name="categorie_vehicule_id" class="form-select dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                            <option value="">— Non précisée —</option>
+                            @foreach($categories as $categorie)
+                                <option value="{{ $categorie->id }}" @selected(old('categorie_vehicule_id') === $categorie->id)>
+                                    {{ $categorie->nom }}{{ $categorie->actif ? '' : ' (inactive)' }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label">Client</label>
+                        <select name="client_id" class="form-select dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                            <option value="">— Sans client —</option>
+                            @foreach($clients as $client)
+                                <option value="{{ $client['id'] }}" @selected(old('client_id') === $client['id'])>{{ $client['nom'] }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label">Marque</label>
+                        <input type="text" name="marque" maxlength="50" value="{{ old('marque') }}"
+                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                    </div>
+                    <div>
+                        <label class="form-label">Modèle</label>
+                        <input type="text" name="modele" maxlength="50" value="{{ old('modele') }}"
+                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                    </div>
+                    <div>
+                        <label class="form-label">Couleur</label>
+                        <input type="text" name="couleur" maxlength="30" value="{{ old('couleur') }}"
+                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                    </div>
+                    <div class="sm:col-span-3">
+                        <label class="form-label">Notes</label>
+                        <input type="text" name="notes" maxlength="1000" value="{{ old('notes') }}"
+                               placeholder="Rayures, consignes…"
+                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                    </div>
+                </div>
+                <div class="flex items-center justify-end gap-2 pt-1">
+                    <button type="button" @click="fermerCreation()" class="btn-ghost text-sm">Annuler</button>
+                    <button type="submit" class="btn-primary">Enregistrer le véhicule</button>
+                </div>
+            </form>
+        </div>
 
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
             @php
@@ -83,7 +164,10 @@
                         @include('dashboard.lavage.partials.vehicule-actions', ['vehicule' => $vehicule])
                     </div>
                 @empty
-                    <div class="p-10 text-center text-sm text-gray-400 dark:text-slate-500">Aucun véhicule enregistré.</div>
+                    <div class="p-10 text-center">
+                        <p class="text-sm text-gray-400 dark:text-slate-500">Aucun véhicule enregistré.</p>
+                        <button type="button" @click="ouvrirCreation()" class="btn-secondary text-sm mt-3">Créer la première fiche</button>
+                    </div>
                 @endforelse
             </div>
 
@@ -230,6 +314,17 @@
                 baseUrl,
                 categories,
                 edition: null,
+                creation: {{ $errors->any() ? 'true' : 'false' }},
+                ouvrirCreation() {
+                    this.creation = true;
+                    this.$nextTick(() => {
+                        this.$el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        document.querySelectorAll('[data-plaque]').forEach(el => window.masquerPlaque && window.masquerPlaque(el));
+                    });
+                },
+                fermerCreation() {
+                    this.creation = false;
+                },
                 ouvrirEdition(vehicule) {
                     this.edition = { ...vehicule };
                     this.$nextTick(() => {

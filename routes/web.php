@@ -229,6 +229,7 @@ Route::middleware(['auth', 'abonnement.actif', 'email.verifie'])->prefix('dashbo
         Route::get('lavages/{passage}/ticket', [\App\Http\Controllers\Dashboard\Lavage\LavagePassageController::class, 'ticket'])->name('passages.ticket');
 
         Route::get('vehicules', [\App\Http\Controllers\Dashboard\Lavage\LavageVehiculeController::class, 'index'])->name('vehicules.index');
+        Route::post('vehicules', [\App\Http\Controllers\Dashboard\Lavage\LavageVehiculeController::class, 'store'])->name('vehicules.store');
         Route::put('vehicules/{vehicule}', [\App\Http\Controllers\Dashboard\Lavage\LavageVehiculeController::class, 'update'])->name('vehicules.update');
         Route::patch('vehicules/{vehicule}/toggle', [\App\Http\Controllers\Dashboard\Lavage\LavageVehiculeController::class, 'toggle'])->name('vehicules.toggle');
         Route::delete('vehicules/{vehicule}', [\App\Http\Controllers\Dashboard\Lavage\LavageVehiculeController::class, 'destroy'])

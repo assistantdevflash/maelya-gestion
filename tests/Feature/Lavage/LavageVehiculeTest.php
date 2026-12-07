@@ -87,6 +87,93 @@ class LavageVehiculeTest extends TestCase
         $this->assertContains('dashboard.lavage.vehicules.index', $routes);
     }
 
+    public function test_une_fiche_peut_etre_creee_depuis_l_ecran(): void
+    {
+        $user = $this->adminLavage();
+
+        $categorie = LavageCategorieVehicule::create([
+            'institut_id' => $user->institut_id,
+            'nom' => 'Berline',
+            'position' => 1,
+            'actif' => true,
+        ]);
+
+        $client = Client::create([
+            'institut_id' => $user->institut_id,
+            'type_client' => 'personne_physique',
+            'prenom' => 'Koffi',
+            'nom' => 'Yao',
+            'telephone' => '0700000111',
+            'actif' => true,
+            'points_fidelite' => 0,
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('dashboard.lavage.vehicules.store'), [
+                'plaque' => 'ab 321 cd',
+                'categorie_vehicule_id' => $categorie->id,
+                'client_id' => $client->id,
+                'marque' => 'Toyota',
+                'modele' => 'Camry',
+                'couleur' => 'Blanc',
+                'notes' => 'Client fidèle',
+            ])
+            ->assertSessionHas('success');
+
+        $vehicule = LavageVehicule::firstOrFail();
+
+        $this->assertSame('AB321CD', $vehicule->plaque);
+        $this->assertSame('AB-321-CD', $vehicule->plaque_formatee);
+        $this->assertSame($categorie->id, $vehicule->categorie_vehicule_id);
+        $this->assertSame($client->id, $vehicule->client_id);
+        $this->assertTrue($vehicule->actif);
+    }
+
+    public function test_une_plaque_existante_ne_peut_pas_etre_recreee(): void
+    {
+        $user = $this->adminLavage();
+        $this->vehicule($user, 'AB 123 CD');
+
+        $this->actingAs($user)
+            ->post(route('dashboard.lavage.vehicules.store'), ['plaque' => 'ab-123-cd'])
+            ->assertSessionHasErrors('plaque');
+
+        $this->assertSame(1, LavageVehicule::count());
+    }
+
+    public function test_un_employe_peut_creer_une_fiche(): void
+    {
+        $admin = $this->adminLavage();
+
+        $employe = User::factory()->create([
+            'role' => 'employe',
+            'actif' => true,
+            'institut_id' => $admin->institut_id,
+        ]);
+
+        $this->actingAs($employe)
+            ->post(route('dashboard.lavage.vehicules.store'), ['plaque' => 'EM 900 PL', 'marque' => 'Kia'])
+            ->assertSessionHas('success');
+
+        $this->assertSame(1, LavageVehicule::count());
+    }
+
+    public function test_l_ecran_expose_le_formulaire_de_creation(): void
+    {
+        $user = $this->adminLavage();
+
+        $html = $this->actingAs($user)
+            ->get(route('dashboard.lavage.vehicules.index'))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('Nouveau véhicule', $html);
+        $this->assertStringContainsString('x-show="creation"', $html);
+        $this->assertStringContainsString('ouvrirCreation()', $html);
+        $this->assertStringContainsString(route('dashboard.lavage.vehicules.store'), $html);
+        $this->assertStringContainsString('data-plaque', $html);
+    }
+
     public function test_une_fiche_peut_etre_corrigee(): void
     {
         $user = $this->adminLavage();

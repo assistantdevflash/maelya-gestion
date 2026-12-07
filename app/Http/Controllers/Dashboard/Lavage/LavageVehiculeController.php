@@ -65,10 +65,51 @@ class LavageVehiculeController extends Controller
         return view('dashboard.lavage.vehicules', compact('vehicules', 'stats', 'search', 'statut', 'categories', 'clients', 'institutId'));
     }
 
+    public function store(Request $request)
+    {
+        $institutId = Auth::user()->currentInstitutId();
+        $data = $this->valider($request, null, $institutId);
+
+        $vehicule = LavageVehicule::create([
+            'institut_id' => $institutId,
+            'plaque' => $data['plaque'],
+            'categorie_vehicule_id' => $data['categorie_vehicule_id'] ?? null,
+            'marque' => $data['marque'] ?? null,
+            'modele' => $data['modele'] ?? null,
+            'couleur' => $data['couleur'] ?? null,
+            'client_id' => $data['client_id'] ?? null,
+            'notes' => $data['notes'] ?? null,
+            'actif' => true,
+        ]);
+
+        return back()->with('success', 'Fiche du véhicule '.$vehicule->plaque_formatee.' créée.');
+    }
+
     public function update(Request $request, LavageVehicule $vehicule)
     {
         $institutId = Auth::user()->currentInstitutId();
+        $data = $this->valider($request, $vehicule, $institutId);
 
+        $vehicule->fill([
+            'plaque' => $data['plaque'],
+            'categorie_vehicule_id' => $data['categorie_vehicule_id'] ?? null,
+            'marque' => $data['marque'] ?? null,
+            'modele' => $data['modele'] ?? null,
+            'couleur' => $data['couleur'] ?? null,
+            'client_id' => $data['client_id'] ?? null,
+            'notes' => $data['notes'] ?? null,
+        ])->save();
+
+        return back()->with('success', 'Fiche du véhicule '.$vehicule->plaque_formatee.' mise à jour.');
+    }
+
+    /**
+     * Validation commune à la création et à la correction : plaque normalisée
+     * et unique dans l'établissement, catégorie et client appartenant à
+     * l'établissement.
+     */
+    private function valider(Request $request, ?LavageVehicule $vehicule, string $institutId): array
+    {
         $data = $request->validate([
             'plaque' => ['required', 'string', 'max:20'],
             'categorie_vehicule_id' => ['nullable', 'uuid'],
@@ -79,9 +120,9 @@ class LavageVehiculeController extends Controller
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $plaque = PlaqueCiv::normaliser($data['plaque']);
+        $data['plaque'] = PlaqueCiv::normaliser($data['plaque']);
 
-        if ($plaque === '') {
+        if ($data['plaque'] === '') {
             throw ValidationException::withMessages([
                 'plaque' => 'La plaque est obligatoire.',
             ]);
@@ -89,13 +130,13 @@ class LavageVehiculeController extends Controller
 
         $dejaPrise = LavageVehicule::withoutGlobalScopes()
             ->where('institut_id', $institutId)
-            ->where('plaque', $plaque)
-            ->where('id', '!=', $vehicule->id)
+            ->where('plaque', $data['plaque'])
+            ->when($vehicule, fn ($q) => $q->where('id', '!=', $vehicule->id))
             ->exists();
 
         if ($dejaPrise) {
             throw ValidationException::withMessages([
-                'plaque' => 'Un autre véhicule porte déjà cette plaque.',
+                'plaque' => 'Un véhicule avec cette plaque existe déjà.',
             ]);
         }
 
@@ -123,17 +164,7 @@ class LavageVehiculeController extends Controller
             }
         }
 
-        $vehicule->fill([
-            'plaque' => $plaque,
-            'categorie_vehicule_id' => $data['categorie_vehicule_id'] ?? null,
-            'marque' => $data['marque'] ?? null,
-            'modele' => $data['modele'] ?? null,
-            'couleur' => $data['couleur'] ?? null,
-            'client_id' => $data['client_id'] ?? null,
-            'notes' => $data['notes'] ?? null,
-        ])->save();
-
-        return back()->with('success', 'Fiche du véhicule '.$vehicule->plaque_formatee.' mise à jour.');
+        return $data;
     }
 
     public function toggle(LavageVehicule $vehicule)
