@@ -518,6 +518,23 @@ class LavagePassageTest extends TestCase
         $this->actingAs($user)->get(route('dashboard.lavage.statistiques'))->assertOk()->assertSee('Statistiques lavage');
     }
 
+    public function test_les_listes_de_suggestions_ne_sont_pas_rognees_par_la_carte(): void
+    {
+        $user = $this->adminLavage();
+        $this->formule($user);
+
+        $html = $this->actingAs($user)
+            ->get(route('dashboard.lavage.passages.create'))
+            ->assertOk()
+            ->getContent();
+
+        // `.card` rogne son contenu : les cartes contenant une liste déroulante
+        // doivent laisser déborder le menu.
+        $this->assertStringContainsString('card p-5 space-y-4 overflow-visible', $html);
+        $this->assertSame(2, substr_count($html, 'overflow-visible'), 'Les cartes véhicule et client doivent être en overflow-visible.');
+        $this->assertSame(2, substr_count($html, 'max-h-64 overflow-y-auto'), 'Les listes de suggestions doivent être bornées.');
+    }
+
     public function test_le_formulaire_adapte_l_affichage_au_vehicule_reconnu_et_au_carnet(): void
     {
         $user = $this->adminLavage();

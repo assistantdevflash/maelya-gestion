@@ -43,7 +43,7 @@
             @csrf
 
             {{-- Véhicule --}}
-            <div class="card p-5 space-y-4">
+            <div class="card p-5 space-y-4 overflow-visible">
                 <div class="flex items-center justify-between gap-2">
                     <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Véhicule</h2>
                     <span class="text-xs text-gray-400 dark:text-slate-500" x-text="selection ? 'Véhicule reconnu' : 'La plaque crée la fiche automatiquement'"></span>
@@ -63,7 +63,7 @@
                         </p>
 
                         <div x-show="resultats.length > 0" x-cloak x-transition
-                             class="absolute z-20 mt-1 w-full bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-600 rounded-xl shadow-lg overflow-hidden">
+                             class="absolute z-20 mt-1 w-full max-h-64 overflow-y-auto bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-600 rounded-xl shadow-lg">
                             <template x-for="vehicule in resultats" :key="vehicule.id">
                                 <button type="button" @click="choisirVehicule(vehicule)"
                                         class="w-full text-left px-4 py-2.5 hover:bg-gray-50 dark:hover:bg-slate-700 transition">
@@ -164,7 +164,7 @@
             </div>
 
             {{-- Client --}}
-            <div class="card p-5 space-y-4" x-data="lavageClientPicker()">
+            <div class="card p-5 space-y-4 overflow-visible" x-data="lavageClientPicker()">
                 <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Client</h2>
 
                 <div class="relative">
@@ -180,7 +180,7 @@
                     <input type="hidden" name="client_id" :value="selected?.id ?? ''">
 
                     <div x-show="open && results.length > 0" x-transition x-cloak
-                         class="absolute z-20 mt-1 w-full bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-600 rounded-xl shadow-lg overflow-hidden">
+                         class="absolute z-20 mt-1 w-full max-h-64 overflow-y-auto bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-600 rounded-xl shadow-lg">
                         <template x-for="client in results" :key="client.id">
                             <button type="button" @click="choisir(client)"
                                     class="w-full text-left px-4 py-2.5 hover:bg-gray-50 dark:hover:bg-slate-700 transition">
