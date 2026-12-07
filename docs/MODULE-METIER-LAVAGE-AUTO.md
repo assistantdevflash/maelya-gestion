@@ -270,9 +270,29 @@ Un **carnet** est un lot de `nb_lavages` lavages payé d'avance, rattaché à un
 - **Utilisable** = statut `actif`, solde > 0, non expiré (`expire_le`).
 - **Annulation d'un lavage** consommé → le carnet est **recrédité** et la
   ligne d'utilisation supprimée.
-- Écran **Carnets** : compteurs (actifs, lavages restants, vendus ce mois, CA
-  carnets), formulaire de vente, liste filtrable, fiche avec historique des
-  consommations et action *Annuler le carnet*.
+- **Statuts** : `actif`, `suspendu`, `epuise`, `annule`. La suspension est
+  réversible et n'efface rien : elle empêche simplement la consommation.
+- Écran **Carnets** :
+  - en-tête avec le bouton **Nouveau carnet** (le formulaire de vente n'est
+    **pas** affiché d'emblée : il s'ouvre au clic et se replie après
+    enregistrement ou via *Annuler*) ;
+  - 4 compteurs (carnets actifs, lavages restants, vendus ce mois, CA
+    carnets du mois) ;
+  - recherche (plaque, client, libellé) et filtre par statut ;
+  - liste desktop (carnet, véhicule, client, solde avec jauge, prix, statut,
+    actions) et cartes équivalentes sur mobile ;
+  - **actions par ligne** : *Modifier* (modale : libellé, nombre de lavages,
+    formule, date d'expiration), *Désactiver* / *Activer*, *Supprimer* ;
+  - fiche détaillée avec l'historique des consommations et *Annuler le carnet*.
+
+Règles des actions de ligne :
+
+| Action | Autorisée quand | Effet |
+|---|---|---|
+| Modifier | toujours | `nb_lavages` ne peut pas descendre sous `lavages_utilises` ; un carnet épuisé qui regagne des lavages repasse `actif`. Le véhicule, le client et le prix d'achat ne sont pas modifiables (déjà engagés). |
+| Désactiver / Activer | statut `actif` ou `suspendu` | bascule `actif` ↔ `suspendu`. La réactivation est refusée si le solde est nul ou si le carnet est expiré. |
+| Supprimer | `lavages_utilises = 0` | suppression logique (soft delete). Un carnet déjà consommé doit être **annulé**, pour conserver l'historique. |
+| Annuler (fiche) | statut ≠ `annule` | statut `annule`, aucune consommation possible ensuite. |
 
 ### 5.5. Véhicules
 
@@ -503,7 +523,45 @@ incohérent) annule l'ensemble, aucun passage orphelin n'est créé.
   employé) ;
 - ligne d'historique + purge ticket/caches.
 
-### 7.4. Carnet
+### 7.4. Carnet — comment il est consommé lors d'un lavage
+
+Le lien entre **carnet**, **véhicule** et **client** est porté par la plaque :
+
+```
+lavage_abonnements.vehicule_id ─┬─> lavage_vehicules.plaque  (clé métier)
+                                └─> lavage_vehicules.client_id ─> clients
+
+lavage_passages.vehicule_id  ──> lavage_vehicules
+lavage_passages.client_id    ──> clients
+lavage_passages.abonnement_id ─> lavage_abonnements  (carnet consommé)
+lavage_abonnement_utilisations  (abonnement_id, passage_id) = journal
+```
+
+Déroulé concret, à la création d'un lavage :
+
+1. Le caissier saisit la **plaque** dans *Nouveau lavage*.
+2. La recherche (`vehicules.recherche`) renvoie la fiche véhicule **et son
+   carnet utilisable** (solde > 0, statut `actif`, non expiré). Si la plaque
+   saisie correspond exactement à une fiche existante, elle est sélectionnée
+   **automatiquement** : aucune manipulation supplémentaire.
+3. Le bloc vert « Utiliser le carnet *Carnet 10 lavages* (N restants) »
+   apparaît, coché par défaut ; le champ d'encaissement est désactivé.
+4. À l'enregistrement, `LavageService::creerPassage()` appelle
+   `consommerAbonnement()` **dans la même transaction** :
+   - `lavages_utilises + 1` (et `epuise` si le solde tombe à 0) ;
+   - ligne `lavage_abonnement_utilisations` (carnet + passage + caissier) ;
+   - le passage devient `paye` avec `abonnement_id` renseigné ;
+   - **aucune vente** n'est créée (le carnet a déjà été payé).
+5. Le décompte est donc visible immédiatement : solde décrémenté dans la
+   liste des carnets, mention « Carnet » sur la fiche du lavage et dans le
+   ticket, ligne dans l'historique du carnet.
+6. Si le lavage est annulé, le carnet est **recrédité** et la ligne
+   d'utilisation supprimée.
+
+Si le caissier décoche la case, le lavage est facturé normalement (vente
+réelle) et le carnet n'est pas touché.
+
+### 7.5. Carnet — vente, modification, suspension
 
 1. `vendreAbonnement()` : véhicule obligatoire ; prestation contrôlée ;
    `Vente` du pack si `prix_total > 0` ; création de l'abonnement puis lien
@@ -511,8 +569,18 @@ incohérent) annule l'ensemble, aucun passage orphelin n'est créé.
 2. `consommerAbonnement()` : contrôle `estUtilisable()` + appartenance à
    l'établissement ; incrément ; statut `epuise` si solde nul ; ligne
    d'utilisation ; passage `paye` sans vente.
+3. `LavageAbonnementController::update()` : libellé, formule, nombre de
+   lavages (`≥ lavages_utilises`) et date d'expiration. Le véhicule, le
+   client et le prix d'achat sont volontairement exclus (ils sont référencés
+   par une vente et par l'historique).
+4. `toggle()` : `actif` ↔ `suspendu`. La réactivation exige un solde > 0 et
+   une date d'expiration valide ; un carnet `epuise` ou `annule` ne peut pas
+   être basculé.
+5. `destroy()` : suppression logique **uniquement** si aucune consommation
+   (`lavages_utilises = 0`). Sinon la réponse est une erreur invitant à
+   annuler le carnet : l'historique reste la référence.
 
-### 7.5. Annulation
+### 7.6. Annulation
 
 `annuler()` :
 
@@ -604,6 +672,9 @@ Groupe `dashboard.lavage.*` protégé par `module:lavage_auto` :
 | GET | `file` | `file` |
 | GET/POST | `carnets` | `abonnements.index` / `.store` |
 | GET | `carnets/{abonnement}` | `abonnements.show` |
+| PUT | `carnets/{abonnement}` | `abonnements.update` |
+| PATCH | `carnets/{abonnement}/toggle` | `abonnements.toggle` |
+| DELETE | `carnets/{abonnement}` | `abonnements.destroy` |
 | POST | `carnets/{abonnement}/annuler` | `abonnements.annuler` |
 | GET/POST/PUT/PATCH/DELETE | `formules…` | `formules*` (`role:admin,gerant`) |
 | GET | `statistiques` | `statistiques` (`role:admin,gerant`) |
@@ -650,12 +721,15 @@ timeline), widget tableau de bord, badge sidebar, `ROUTES_PUBLIQUES`.
 | `tests/Feature/Lavage/LavageModuleTest.php` | menu absent sans module, 404 des routes, menu et écrans avec module, entrée de création absente du menu, barre mobile (accueil + 4 entrées), barre générique sans module, multi-établissements, rattachement par le super admin |
 | `tests/Feature/Lavage/LavageSearchTest.php` | recherche par plaque, insensible à la casse, aucun résultat sans module |
 
-Total livré : **28 tests, 142 assertions** (suite complète : 1029 tests).
+Total livré : **34 tests, 178 assertions** (suite complète : 1035 tests).
 
 Points explicitement couverts :
 
 - un prix falsifié côté formulaire n'a aucun effet ;
-- un carnet épuisé fait échouer la création **en bloc** (aucun passage créé) ;
+- un carnet épuisé (ou suspendu) fait échouer la création **en bloc**
+  (aucun passage créé) ;
+- un carnet ne peut pas être réduit sous son nombre de lavages déjà utilisés ;
+- un carnet déjà consommé ne peut pas être supprimé (seulement annulé) ;
 - un lavage prépayé par carnet n'ajoute aucune ligne à la recette ;
 - un établissement sans module ne reçoit aucun résultat de recherche lavage.
 

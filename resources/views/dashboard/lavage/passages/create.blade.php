@@ -42,10 +42,15 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div class="relative">
                         <label class="form-label">Plaque *</label>
-                        <input type="text" name="vehicule_plaque" x-model="plaque" @input.debounce.300ms="rechercherVehicule()"
+                        <input type="text" name="vehicule_plaque" x-model="plaque"
+                               @input.debounce.300ms="rechercherVehicule()" @change="rechercherVehicule()"
                                maxlength="20" required placeholder="Ex : AB 123 CD"
                                class="form-input uppercase dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
                         <input type="hidden" name="vehicule_id" :value="selection?.id ?? ''">
+
+                        <p class="text-[11px] text-gray-400 dark:text-slate-500 mt-1">
+                            Saisissez la plaque complète : le véhicule et son carnet éventuel sont reconnus automatiquement.
+                        </p>
 
                         <div x-show="resultats.length > 0" x-cloak x-transition
                              class="absolute z-20 mt-1 w-full bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-600 rounded-xl shadow-lg overflow-hidden">
@@ -85,6 +90,12 @@
                 </div>
 
                 {{-- Carnet utilisable --}}
+                <template x-if="selection && !carnet">
+                    <p class="text-[11px] text-gray-400 dark:text-slate-500">
+                        Aucun carnet actif pour ce véhicule : le lavage sera facturé normalement.
+                    </p>
+                </template>
+
                 <template x-if="carnet">
                     <label class="flex items-start gap-3 rounded-xl border border-emerald-200 dark:border-emerald-800/40 bg-emerald-50/60 dark:bg-emerald-950/20 p-3 cursor-pointer">
                         <input type="checkbox" x-model="utiliserCarnet" class="mt-0.5 rounded border-gray-300 text-emerald-600">
@@ -310,6 +321,14 @@
                     });
 
                     this.resultats = reponse.ok ? await reponse.json() : [];
+
+                    // Plaque reconnue à l'identique : on sélectionne la fiche
+                    // pour que le carnet du véhicule soit proposé sans clic.
+                    const exact = this.resultats.find(v => v.plaque === terme.toUpperCase().replace(/\s+/g, ''));
+
+                    if (exact) {
+                        this.choisirVehicule(exact);
+                    }
                 },
                 choisirVehicule(vehicule) {
                     this.selection = vehicule;

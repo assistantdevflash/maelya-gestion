@@ -236,6 +236,9 @@ Route::middleware(['auth', 'abonnement.actif', 'email.verifie'])->prefix('dashbo
         Route::get('carnets', [\App\Http\Controllers\Dashboard\Lavage\LavageAbonnementController::class, 'index'])->name('abonnements.index');
         Route::post('carnets', [\App\Http\Controllers\Dashboard\Lavage\LavageAbonnementController::class, 'store'])->name('abonnements.store');
         Route::get('carnets/{abonnement}', [\App\Http\Controllers\Dashboard\Lavage\LavageAbonnementController::class, 'show'])->name('abonnements.show');
+        Route::put('carnets/{abonnement}', [\App\Http\Controllers\Dashboard\Lavage\LavageAbonnementController::class, 'update'])->name('abonnements.update');
+        Route::patch('carnets/{abonnement}/toggle', [\App\Http\Controllers\Dashboard\Lavage\LavageAbonnementController::class, 'toggle'])->name('abonnements.toggle');
+        Route::delete('carnets/{abonnement}', [\App\Http\Controllers\Dashboard\Lavage\LavageAbonnementController::class, 'destroy'])->name('abonnements.destroy');
         Route::post('carnets/{abonnement}/annuler', [\App\Http\Controllers\Dashboard\Lavage\LavageAbonnementController::class, 'annuler'])->name('abonnements.annuler');
 
         Route::middleware('role:admin,gerant')->group(function () {

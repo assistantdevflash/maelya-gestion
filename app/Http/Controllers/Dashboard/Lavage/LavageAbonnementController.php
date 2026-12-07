@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Dashboard\Lavage;
 
 use App\Http\Controllers\Controller;
-use App\Models\CategoriePrestation;
 use App\Models\LavageAbonnement;
 use App\Models\LavageVehicule;
 use App\Models\Prestation;
@@ -131,6 +130,99 @@ class LavageAbonnementController extends Controller
         $abonnement->update(['statut' => 'annule']);
 
         return back()->with('success', 'Carnet annulé.');
+    }
+
+    /**
+     * Modifie les caractéristiques d'un carnet déjà vendu. Le prix et le
+     * véhicule ne sont pas modifiables : ils sont déjà engagés (vente,
+     * historique des lavages).
+     */
+    public function update(Request $request, LavageAbonnement $abonnement)
+    {
+        $data = $request->validate([
+            'libelle' => ['required', 'string', 'max:150'],
+            'prestation_id' => ['nullable', 'uuid'],
+            'nb_lavages' => ['required', 'integer', 'min:1', 'max:200'],
+            'expire_le' => ['nullable', 'date'],
+        ]);
+
+        if ((int) $data['nb_lavages'] < (int) $abonnement->lavages_utilises) {
+            throw ValidationException::withMessages([
+                'nb_lavages' => 'Le carnet a déjà été utilisé '.$abonnement->lavages_utilises.' fois : le nombre de lavages ne peut pas être inférieur.',
+            ]);
+        }
+
+        if (! empty($data['prestation_id'])) {
+            $existe = Prestation::withoutGlobalScopes()
+                ->where('institut_id', Auth::user()->currentInstitutId())
+                ->where('id', $data['prestation_id'])
+                ->exists();
+
+            if (! $existe) {
+                throw ValidationException::withMessages([
+                    'prestation_id' => 'La formule sélectionnée est introuvable.',
+                ]);
+            }
+        }
+
+        $abonnement->fill([
+            'libelle' => $data['libelle'],
+            'prestation_id' => $data['prestation_id'] ?? null,
+            'nb_lavages' => $data['nb_lavages'],
+            'expire_le' => $data['expire_le'] ?? null,
+        ]);
+
+        // Un carnet réapprovisionné redevient utilisable s'il était épuisé.
+        if ($abonnement->statut === 'epuise' && $abonnement->solde > 0) {
+            $abonnement->statut = 'actif';
+        }
+
+        $abonnement->save();
+
+        return back()->with('success', 'Carnet mis à jour.');
+    }
+
+    /**
+     * Active / suspend un carnet. La suspension est réversible et n'efface
+     * aucun lavage : elle empêche simplement la consommation du solde.
+     */
+    public function toggle(LavageAbonnement $abonnement)
+    {
+        if (! in_array($abonnement->statut, ['actif', 'suspendu'], true)) {
+            return back()->with('error', 'Seul un carnet actif ou suspendu peut être basculé.');
+        }
+
+        if ($abonnement->statut === 'suspendu') {
+            if ($abonnement->solde <= 0) {
+                return back()->with('error', 'Ce carnet n\'a plus de lavage restant : ajoutez des lavages avant de l\'activer.');
+            }
+
+            if ($abonnement->expire_le !== null && $abonnement->expire_le->endOfDay()->isPast()) {
+                return back()->with('error', 'Ce carnet est expiré : modifiez sa date d\'expiration avant de l\'activer.');
+            }
+        }
+
+        $abonnement->update([
+            'statut' => $abonnement->statut === 'actif' ? 'suspendu' : 'actif',
+        ]);
+
+        return back()->with('success', $abonnement->statut === 'actif' ? 'Carnet activé.' : 'Carnet suspendu.');
+    }
+
+    /**
+     * Supprime un carnet jamais utilisé. Dès qu'un lavage a été consommé,
+     * le carnet fait partie de l'historique : il faut l'annuler, pas le
+     * supprimer.
+     */
+    public function destroy(LavageAbonnement $abonnement)
+    {
+        if ((int) $abonnement->lavages_utilises > 0) {
+            return back()->with('error', 'Ce carnet a déjà été utilisé : annulez-le plutôt que de le supprimer.');
+        }
+
+        $abonnement->delete();
+
+        return back()->with('success', 'Carnet supprimé.');
     }
 
     private function nomCategorie(): string

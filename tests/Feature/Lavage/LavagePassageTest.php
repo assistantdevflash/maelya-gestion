@@ -83,6 +83,19 @@ class LavagePassageTest extends TestCase
         return LavagePassage::latest('created_at')->firstOrFail();
     }
 
+    private function creerCarnet(User $user, array $surcharges = []): LavageAbonnement
+    {
+        $this->actingAs($user)->post(route('dashboard.lavage.abonnements.store'), array_merge([
+            'vehicule_plaque' => 'CR 100 NT',
+            'libelle' => 'Carnet 10 lavages',
+            'nb_lavages' => 10,
+            'prix_total' => 20000,
+            'mode_paiement' => 'cash',
+        ], $surcharges))->assertSessionHas('success');
+
+        return LavageAbonnement::latest('created_at')->firstOrFail();
+    }
+
     public function test_creation_d_un_lavage_cree_vehicule_client_et_numero(): void
     {
         $user = $this->adminLavage();
@@ -301,6 +314,124 @@ class LavagePassageTest extends TestCase
 
         // La création est annulée en bloc : aucun passage orphelin n'est créé.
         $this->assertSame(1, LavagePassage::count());
+    }
+
+    public function test_la_page_carnets_affiche_le_bouton_nouveau_carnet_et_les_actions(): void
+    {
+        $user = $this->adminLavage();
+        $this->creerCarnet($user);
+
+        $html = $this->actingAs($user)
+            ->get(route('dashboard.lavage.abonnements.index'))
+            ->assertOk()
+            ->getContent();
+
+        // Le formulaire est replié derrière le bouton, pas affiché d'emblée.
+        $this->assertStringContainsString('x-data="carnetsPage(', $html);
+        $this->assertStringContainsString('ouvrirCreation()', $html);
+        $this->assertStringContainsString('x-show="creation"', $html);
+
+        // Actions de ligne
+        $this->assertStringContainsString('ouvrirEdition(', $html);
+        $this->assertStringContainsString('Désactiver', $html);
+        $this->assertStringContainsString('Supprimer', $html);
+        $this->assertStringContainsString(route('dashboard.lavage.abonnements.toggle', LavageAbonnement::firstOrFail()), $html);
+        $this->assertStringContainsString(route('dashboard.lavage.abonnements.destroy', LavageAbonnement::firstOrFail()), $html);
+    }
+
+    public function test_un_carnet_peut_etre_suspendu_puis_reactive(): void
+    {
+        $user = $this->adminLavage();
+        $abonnement = $this->creerCarnet($user);
+
+        $this->actingAs($user)
+            ->patch(route('dashboard.lavage.abonnements.toggle', $abonnement))
+            ->assertSessionHas('success');
+
+        $this->assertSame('suspendu', $abonnement->fresh()->statut);
+
+        // Un carnet suspendu ne peut pas être consommé
+        $this->actingAs($user)->post(route('dashboard.lavage.passages.store'), [
+            'vehicule_plaque' => 'CR 100 NT',
+            'abonnement_id' => $abonnement->id,
+            'lignes' => [['prestation_id' => $this->formule($user)->id, 'quantite' => 1]],
+            'montant_paye' => 0,
+        ])->assertSessionHas('error');
+
+        $this->assertSame(0, LavagePassage::count());
+
+        $this->actingAs($user)
+            ->patch(route('dashboard.lavage.abonnements.toggle', $abonnement))
+            ->assertSessionHas('success');
+
+        $this->assertSame('actif', $abonnement->fresh()->statut);
+    }
+
+    public function test_un_carnet_peut_etre_modifie(): void
+    {
+        $user = $this->adminLavage();
+        $abonnement = $this->creerCarnet($user);
+        $formule = $this->formule($user);
+
+        $this->actingAs($user)
+            ->put(route('dashboard.lavage.abonnements.update', $abonnement), [
+                'libelle' => 'Carnet 12 lavages',
+                'nb_lavages' => 12,
+                'prestation_id' => $formule->id,
+                'expire_le' => now()->addYear()->toDateString(),
+            ])
+            ->assertSessionHas('success');
+
+        $abonnement->refresh();
+
+        $this->assertSame('Carnet 12 lavages', $abonnement->libelle);
+        $this->assertSame(12, $abonnement->nb_lavages);
+        $this->assertSame($formule->id, $abonnement->prestation_id);
+        $this->assertSame(12, $abonnement->solde);
+        $this->assertSame($abonnement->prix_total, 20000);
+    }
+
+    public function test_modifier_un_carnet_sous_les_lavages_deja_utilises_est_refuse(): void
+    {
+        $user = $this->adminLavage();
+        $abonnement = $this->creerCarnet($user, ['vehicule_plaque' => 'MN 200 OP', 'nb_lavages' => 3]);
+
+        $this->creerPassage($user, ['vehicule_plaque' => 'MN200OP', 'abonnement_id' => $abonnement->id]);
+
+        $this->actingAs($user)
+            ->put(route('dashboard.lavage.abonnements.update', $abonnement), [
+                'libelle' => 'Trop petit',
+                'nb_lavages' => 0,
+            ])
+            ->assertSessionHasErrors('nb_lavages');
+
+        $this->assertSame(3, $abonnement->fresh()->nb_lavages);
+    }
+
+    public function test_un_carnet_jamais_utilise_peut_etre_supprime(): void
+    {
+        $user = $this->adminLavage();
+        $abonnement = $this->creerCarnet($user);
+
+        $this->actingAs($user)
+            ->delete(route('dashboard.lavage.abonnements.destroy', $abonnement))
+            ->assertSessionHas('success');
+
+        $this->assertSoftDeleted('lavage_abonnements', ['id' => $abonnement->id]);
+    }
+
+    public function test_un_carnet_deja_utilise_ne_peut_pas_etre_supprime(): void
+    {
+        $user = $this->adminLavage();
+        $abonnement = $this->creerCarnet($user, ['vehicule_plaque' => 'QR 300 ST']);
+
+        $this->creerPassage($user, ['vehicule_plaque' => 'QR300ST', 'abonnement_id' => $abonnement->id]);
+
+        $this->actingAs($user)
+            ->delete(route('dashboard.lavage.abonnements.destroy', $abonnement))
+            ->assertSessionHas('error');
+
+        $this->assertNotSoftDeleted('lavage_abonnements', ['id' => $abonnement->id]);
     }
 
     public function test_le_ticket_et_le_suivi_publics_sont_acceptes_par_lien_signe(): void

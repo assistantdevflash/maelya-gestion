@@ -14,6 +14,7 @@ class LavageAbonnement extends Model
 
     public const STATUTS = [
         'actif' => 'Actif',
+        'suspendu' => 'Suspendu',
         'epuise' => 'Épuisé',
         'annule' => 'Annulé',
     ];

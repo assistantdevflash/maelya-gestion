@@ -271,6 +271,8 @@ class LavagePassageController extends Controller
                     'id' => $v->id,
                     'plaque' => $v->plaque,
                     'description' => $v->description,
+                    'marque' => $v->marque,
+                    'modele' => $v->modele,
                     'type_vehicule' => $v->type_vehicule,
                     'couleur' => $v->couleur,
                     'client' => $v->client?->nom_complet,
