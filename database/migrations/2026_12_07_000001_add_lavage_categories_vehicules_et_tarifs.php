@@ -73,11 +73,17 @@ return new class extends Migration
         }
 
         $parDefaut = [
-            ['nom' => 'Petit véhicule', 'position' => 1, 'types' => ['citadine']],
-            ['nom' => 'Berline', 'position' => 2, 'types' => ['berline']],
-            ['nom' => '4x4 / SUV', 'position' => 3, 'types' => ['suv']],
-            ['nom' => 'Utilitaire', 'position' => 4, 'types' => ['utilitaire']],
-            ['nom' => 'Moto / Tricycle', 'position' => 5, 'types' => ['moto']],
+            ['nom' => 'Berline', 'position' => 1, 'types' => ['berline']],
+            ['nom' => 'Citadine', 'position' => 2, 'types' => ['citadine']],
+            ['nom' => 'SUV/4x4', 'position' => 3, 'types' => ['suv']],
+            ['nom' => 'Pick-up', 'position' => 4, 'types' => []],
+            ['nom' => 'Fourgonnette', 'position' => 5, 'types' => []],
+            ['nom' => 'Fourgon', 'position' => 6, 'types' => ['utilitaire']],
+            ['nom' => 'Minibus', 'position' => 7, 'types' => []],
+            ['nom' => 'Minicar', 'position' => 8, 'types' => []],
+            ['nom' => 'Moto', 'position' => 9, 'types' => ['moto']],
+            ['nom' => 'Scooter', 'position' => 10, 'types' => []],
+            ['nom' => 'Tricycle motorisé', 'position' => 11, 'types' => []],
         ];
 
         $instituts = DB::table('lavage_vehicules')

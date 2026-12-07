@@ -216,6 +216,53 @@ class LavageTarifCategorieTest extends TestCase
         $this->assertSoftDeleted('lavage_categories_vehicules', ['id' => $categorie->id]);
     }
 
+    public function test_les_anciennes_categories_sont_reprises_vers_la_nouvelle_liste(): void
+    {
+        $user = $this->adminLavage();
+        $this->actingAs($user);
+
+        $petit = LavageCategorieVehicule::create([
+            'institut_id' => $user->institut_id,
+            'nom' => 'Petit véhicule',
+            'position' => 1,
+            'actif' => true,
+        ]);
+
+        $utilitaire = LavageCategorieVehicule::create([
+            'institut_id' => $user->institut_id,
+            'nom' => 'Utilitaire',
+            'position' => 4,
+            'actif' => true,
+        ]);
+
+        $formule = $this->creerFormule($user, [$petit->id => 800]);
+
+        LavageVehicule::create([
+            'institut_id' => $user->institut_id,
+            'plaque' => 'ZZ 111 AA',
+            'categorie_vehicule_id' => $petit->id,
+            'actif' => true,
+        ]);
+
+        /** @var object $migration */
+        $migration = include database_path('migrations/2026_12_07_000002_renommer_categories_vehicules_defaut.php');
+        $migration->up();
+
+        // Renommages (véhicules et prix suivent l'identifiant, donc rien ne casse)
+        $this->assertSame('Citadine', $petit->fresh()->nom);
+        $this->assertSame('Fourgon', $utilitaire->fresh()->nom);
+        $this->assertSame(800, $formule->fresh('lavagePrix')->prixPourCategorie($petit->id));
+
+        // La liste de référence est complète
+        $noms = LavageCategorieVehicule::orderBy('position')->pluck('nom')->all();
+
+        foreach (LavageCategorieVehicule::DEFAUT as $categorie) {
+            $this->assertContains($categorie['nom'], $noms);
+        }
+
+        $this->assertSame(count(LavageCategorieVehicule::DEFAUT), count($noms));
+    }
+
     public function test_la_derniere_categorie_active_ne_peut_pas_etre_desactivee(): void
     {
         $user = $this->adminLavage();

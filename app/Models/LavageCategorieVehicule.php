@@ -16,11 +16,17 @@ class LavageCategorieVehicule extends Model
     use BelongsToInstitut, HasUuids, SoftDeletes;
 
     public const DEFAUT = [
-        ['nom' => 'Petit véhicule', 'position' => 1],
-        ['nom' => 'Berline', 'position' => 2],
-        ['nom' => '4x4 / SUV', 'position' => 3],
-        ['nom' => 'Utilitaire', 'position' => 4],
-        ['nom' => 'Moto / Tricycle', 'position' => 5],
+        ['nom' => 'Berline', 'position' => 1],
+        ['nom' => 'Citadine', 'position' => 2],
+        ['nom' => 'SUV/4x4', 'position' => 3],
+        ['nom' => 'Pick-up', 'position' => 4],
+        ['nom' => 'Fourgonnette', 'position' => 5],
+        ['nom' => 'Fourgon', 'position' => 6],
+        ['nom' => 'Minibus', 'position' => 7],
+        ['nom' => 'Minicar', 'position' => 8],
+        ['nom' => 'Moto', 'position' => 9],
+        ['nom' => 'Scooter', 'position' => 10],
+        ['nom' => 'Tricycle motorisé', 'position' => 11],
     ];
 
     protected $table = 'lavage_categories_vehicules';

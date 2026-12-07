@@ -314,9 +314,19 @@ Le prix d'une formule **dépend du véhicule** : un lavage extérieur ne coûte
 pas le même prix pour un petit véhicule et pour un 4x4.
 
 **Catégories de véhicule** (`lavage_categories_vehicules`) : liste
-**configurable par établissement** (Petit véhicule, Berline, 4x4 / SUV,
-Utilitaire, Moto / Tricycle par défaut ; Taxi, Bus, Tricycle, Obaka… à
-ajouter). Gérées depuis l'écran **Formules**, bloc « Catégories de véhicule » :
+**configurable par établissement**. Liste de référence (créée par migration et
+par le seeder) :
+
+| # | Catégorie | # | Catégorie |
+|---|---|---|---|
+| 1 | Berline | 7 | Minibus |
+| 2 | Citadine | 8 | Minicar |
+| 3 | SUV/4x4 | 9 | Moto |
+| 4 | Pick-up | 10 | Scooter |
+| 5 | Fourgonnette | 11 | Tricycle motorisé |
+| 6 | Fourgon | | |
+
+Gérées depuis l'écran **Formules**, bloc « Catégories de véhicule » :
 
 - ajout d'une catégorie, renommage inline, activation / désactivation,
   suppression (refusée si un véhicule ou un prix l'utilise) ;
@@ -331,6 +341,13 @@ repli pour toute catégorie sans tarif explicite.
 prix appliqué = grille[formule][catégorie du véhicule]
                 ?? prix de base de la formule
 ```
+
+> **Reprise des anciennes catégories** : la migration
+> `2026_12_07_000002` renomme les libellés de la première version
+> (`Petit véhicule → Citadine`, `4x4 / SUV → SUV/4x4`,
+> `Utilitaire → Fourgon`, `Moto / Tricycle → Moto`) — les véhicules et les
+> prix suivent, car ils pointent sur l'identifiant — puis ajoute les
+> catégories manquantes. Une catégorie déjà utilisée n'est jamais supprimée.
 
 Déroulé au comptoir :
 
@@ -810,9 +827,9 @@ timeline), widget tableau de bord, badge sidebar, `ROUTES_PUBLIQUES`.
 | `tests/Feature/Lavage/LavagePassageTest.php` | création (client, véhicule, numéro), prix relus en base, encaissement initial/partiel, solde, transitions, refus de saut, refus d'annulation si terminé, annulation + avoir, vente de carnet, consommation sans vente, carnet épuisé, ticket/suivi signés, écrans, catégorie créée, rôles, fiche client, recherche de véhicule/carnet, formulaire |
 | `tests/Feature/Lavage/LavageModuleTest.php` | menu absent sans module, 404 des routes, menu et écrans avec module, entrée de création absente du menu, barre mobile (accueil + 4 entrées), barre générique sans module, multi-établissements, rattachement par le super admin |
 | `tests/Feature/Lavage/LavageSearchTest.php` | recherche par plaque, insensible à la casse, aucun résultat sans module |
-| `tests/Feature/Lavage/LavageTarifCategorieTest.php` | prix appliqué selon la catégorie, repli sur le prix de base, catégorie de la fiche prioritaire, prix forcé réservé aux admin / gérant, CRUD des catégories (renommage, activation, garde-fou de suppression), création des catégories standard, grille exposée sur l'écran Formules |
+| `tests/Feature/Lavage/LavageTarifCategorieTest.php` | prix appliqué selon la catégorie, repli sur le prix de base, catégorie de la fiche prioritaire, prix forcé réservé aux admin / gérant, CRUD des catégories (renommage, activation, garde-fou de suppression), création des catégories standard, reprise des anciens libellés, grille exposée sur l'écran Formules |
 
-Total livré : **46 tests, 248 assertions** (suite complète : 1052 tests).
+Total livré : **47 tests, 317 assertions** (suite complète : 1053 tests).
 
 Points explicitement couverts :
 
@@ -908,7 +925,7 @@ Détail des étapes :
 | Commande | Pourquoi |
 |---|---|
 | `git pull origin main` | récupère le code ET le build `public/build` déjà compilé |
-| `php artisan migrate --force` | crée `lavage_vehicules`, `lavage_passages`, `lavage_passage_lignes`, `lavage_passage_statuts`, `lavage_abonnements`, `lavage_abonnement_utilisations`, `lavage_categories_vehicules`, `lavage_formule_prix`, ajoute `ventes.lavage_passage_id`, `ventes.lavage_abonnement_id` et `lavage_vehicules.categorie_vehicule_id`, crée les catégories de véhicule standard des établissements existants et rattache le type `lavage_auto` au module |
+| `php artisan migrate --force` | crée `lavage_vehicules`, `lavage_passages`, `lavage_passage_lignes`, `lavage_passage_statuts`, `lavage_abonnements`, `lavage_abonnement_utilisations`, `lavage_categories_vehicules`, `lavage_formule_prix`, ajoute `ventes.lavage_passage_id`, `ventes.lavage_abonnement_id` et `lavage_vehicules.categorie_vehicule_id`, crée les catégories de véhicule standard des établissements existants, renomme les anciens libellés vers la liste de référence et rattache le type `lavage_auto` au module |
 | `php artisan view:clear` | supprime les vues Blade compilées (nouveaux écrans) |
 | `php artisan config:cache` | recharge `config/modules-metier.php` (nouvelle entrée `lavage_auto`) |
 | `php artisan route:cache` | enregistre les routes `dashboard.lavage.*` et `lavage.*` |
