@@ -108,7 +108,8 @@
                 <div>
                     <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Catégories de prestation</h2>
                     <p class="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
-                        Lavage, séchage, repassage, détachage… Elles déterminent le prix du dépôt.
+                        Lavage, séchage, repassage, détachage… Chaque service porte un prix par défaut,
+                        appliqué au dépôt quand la pièce n'utilise pas de tarif du catalogue.
                     </p>
                 </div>
                 @if($categoriesTarif->isEmpty())
@@ -125,8 +126,11 @@
                         <div class="inline-flex items-center gap-1 rounded-full border pl-3 pr-1 py-1 text-xs
                                     {{ $cat->actif ? 'border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-800' : 'border-dashed border-gray-300 dark:border-slate-600 opacity-60' }}">
                             <span class="font-medium text-gray-700 dark:text-slate-200">{{ $cat->nom }}</span>
-                            <button type="button" @click="renommer(@js($cat->id), @js($cat->nom))"
-                                    class="text-gray-400 hover:text-primary-600 px-1" title="Renommer">✏️</button>
+                            <span class="text-gray-400 dark:text-slate-500">
+                                {{ $cat->prix > 0 ? number_format($cat->prix, 0, ',', ' ').' F' : 'prix libre' }}
+                            </span>
+                            <button type="button" @click="renommer(@js($cat->id), @js($cat->nom), {{ (int) $cat->prix }})"
+                                    class="text-gray-400 hover:text-primary-600 px-1" title="Modifier">✏️</button>
                             <form method="POST" action="{{ route('dashboard.pressing.categories-tarif.toggle', $cat) }}">
                                 @csrf
                                 @method('PATCH')
@@ -160,7 +164,12 @@
                             <input type="text" name="nom" required maxlength="50" x-model="renommage.nom"
                                    class="form-input text-sm dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
                         </div>
-                        <button type="submit" class="btn-primary text-sm">Renommer</button>
+                        <div class="w-36">
+                            <label class="form-label text-xs">Prix par défaut (FCFA)</label>
+                            <input type="number" name="prix" min="0" inputmode="numeric" x-model.number="renommage.prix"
+                                   class="form-input text-sm dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                        </div>
+                        <button type="submit" class="btn-primary text-sm">Enregistrer</button>
                         <button type="button" @click="renommage = null" class="btn-ghost text-sm">Annuler</button>
                     </form>
                 </div>
@@ -171,6 +180,11 @@
                 <div class="flex-1 min-w-[180px]">
                     <label class="form-label text-xs">Ajouter une catégorie</label>
                     <input type="text" name="nom" required maxlength="50" placeholder="Ex : Nettoyage à sec, Blanchisserie…"
+                           class="form-input text-sm dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                </div>
+                <div class="w-36">
+                    <label class="form-label text-xs">Prix par défaut (FCFA)</label>
+                    <input type="number" name="prix" min="0" inputmode="numeric" value="{{ old('prix') }}" placeholder="0"
                            class="form-input text-sm dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
                 </div>
                 <button type="submit" class="btn-secondary text-sm">Ajouter</button>
@@ -357,8 +371,8 @@
                 fermerCreation() {
                     this.creation = false;
                 },
-                renommer(id, nom) {
-                    this.renommage = { id, nom };
+                renommer(id, nom, prix) {
+                    this.renommage = { id, nom, prix };
                 },
                 ouvrirEdition(tarif) {
                     this.edition = { ...tarif, prix_categories: { ...(tarif.prix_categories || {}) } };

@@ -10,6 +10,7 @@ use App\Models\PressingDepot;
 use App\Models\Prestation;
 use App\Services\PressingService;
 use App\Services\PressingTicketPdfService;
+use App\Support\TarificationPressing;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\URL;
@@ -70,7 +71,7 @@ class PressingDepotController extends Controller
         $categoriesTarif = PressingCategorieTarif::query()
             ->actif()
             ->ordonne()
-            ->get(['id', 'nom', 'code']);
+            ->get(['id', 'nom', 'code', 'prix']);
 
         return view('dashboard.pressing.depots.create', compact('prestations', 'categoriesTarif'));
     }
@@ -88,7 +89,8 @@ class PressingDepotController extends Controller
             'lignes.*.designation' => ['required', 'string', 'max:150'],
             'lignes.*.type_piece' => ['nullable', 'string', 'max:50'],
             'lignes.*.quantite' => ['required', 'integer', 'min:1', 'max:999'],
-            'lignes.*.prix_unitaire' => ['required', 'integer', 'min:0'],
+            // Facultatif : à défaut, le prix se compose des services cochés.
+            'lignes.*.prix_unitaire' => ['nullable', 'integer', 'min:0'],
             'lignes.*.options' => ['nullable', 'array'],
             'lignes.*.observations' => ['nullable', 'string', 'max:500'],
             'montant_paye' => ['nullable', 'integer', 'min:0'],
@@ -126,6 +128,22 @@ class PressingDepotController extends Controller
                 ]);
             }
         }
+
+        $institutId = Auth::user()->currentInstitutId();
+
+        // Prix laissé vide : il se compose des services cochés (grille du tarif,
+        // puis prix par défaut de chaque catégorie de prestation).
+        $data['lignes'] = collect($data['lignes'])->map(function ($ligne) use ($institutId) {
+            if (! isset($ligne['prix_unitaire'])) {
+                $ligne['prix_unitaire'] = TarificationPressing::prixUnitaire(
+                    $ligne['prestation_id'] ?? null,
+                    (array) ($ligne['options'] ?? []),
+                    $institutId
+                );
+            }
+
+            return $ligne;
+        })->all();
 
         $total = collect($data['lignes'])->sum(
             fn ($ligne) => (int) $ligne['quantite'] * (int) $ligne['prix_unitaire']

@@ -37,10 +37,10 @@ class PressingTarifCategorieTest extends TestCase
         return $this->creerAdmin([], ['type' => 'pressing']);
     }
 
-    private function categorie(User $user, string $nom): PressingCategorieTarif
+    private function categorie(User $user, string $nom, int $prix = 0): PressingCategorieTarif
     {
         $this->actingAs($user)
-            ->post(route('dashboard.pressing.categories-tarif.store'), ['nom' => $nom])
+            ->post(route('dashboard.pressing.categories-tarif.store'), ['nom' => $nom, 'prix' => $prix])
             ->assertSessionHas('success');
 
         return PressingCategorieTarif::where('nom', $nom)->firstOrFail();
@@ -166,8 +166,8 @@ class PressingTarifCategorieTest extends TestCase
     public function test_le_depot_utilise_les_categories_de_l_etablissement(): void
     {
         $user = $this->adminPressing();
-        $lavage = $this->categorie($user, 'Lavage');
-        $this->categorie($user, 'Repassage');
+        $lavage = $this->categorie($user, 'Lavage', 1000);
+        $this->categorie($user, 'Repassage', 500);
         $this->tarif($user, [$lavage->id => 1500]);
 
         $html = $this->actingAs($user)
@@ -180,6 +180,11 @@ class PressingTarifCategorieTest extends TestCase
         $this->assertStringContainsString('\u0022code\u0022:\u0022lavage\u0022', $html);
         $this->assertStringContainsString('\u0022code\u0022:\u0022repassage\u0022', $html);
         $this->assertStringContainsString('\u0022tarifs\u0022', $html);
+        // Le prix par défaut du service accompagne chaque option du dépôt.
+        $this->assertStringContainsString('\u0022prix\u0022:1000', $html);
+        $this->assertStringContainsString('\u0022prix\u0022:500', $html);
+        // Et l'aide n'apparaît pas quand les services sont valorisés.
+        $this->assertStringNotContainsString("Aucun prix par service n'est défini", $html);
     }
 
     public function test_un_depot_conserve_les_categories_cochees_avec_leurs_libelles(): void
@@ -207,5 +212,129 @@ class PressingTarifCategorieTest extends TestCase
 
         $this->assertSame(['lavage' => '1', 'livraison_express' => '1'], $ligne->options);
         $this->assertSame('Lavage · Livraison express', $ligne->options_libelle);
+    }
+
+    public function test_un_service_porte_un_prix_par_defaut_modifiable(): void
+    {
+        $user = $this->adminPressing();
+        $lavage = $this->categorie($user, 'Lavage', 1000);
+
+        $this->assertSame(1000, $lavage->prix);
+
+        $this->actingAs($user)
+            ->put(route('dashboard.pressing.categories-tarif.update', $lavage), ['nom' => 'Lavage', 'prix' => 1250])
+            ->assertSessionHas('success');
+
+        $this->assertSame(1250, $lavage->fresh()->prix);
+
+        $this->actingAs($user)
+            ->get(route('dashboard.pressing.tarifs'))
+            ->assertOk()
+            ->assertSee('1 250 F');
+    }
+
+    public function test_le_prix_d_une_ligne_est_la_somme_des_services_coches(): void
+    {
+        $user = $this->adminPressing();
+        $lavage = $this->categorie($user, 'Lavage', 1000);
+        $amidonnage = $this->categorie($user, 'Amidonnage', 200);
+
+        $this->actingAs($user)
+            ->post(route('dashboard.pressing.depots.store'), [
+                'lignes' => [[
+                    'designation' => 'Chemise blanche',
+                    // Aucun prix saisi : il doit se composer des services cochés.
+                    'quantite' => 1,
+                    'options' => [$lavage->code => '1', $amidonnage->code => '1'],
+                ]],
+                'mode_paiement' => 'cash',
+            ])
+            ->assertRedirect();
+
+        $ligne = PressingDepotLigne::firstOrFail();
+
+        $this->assertSame(1200, (int) $ligne->prix_unitaire);
+        $this->assertSame(1200, (int) $ligne->sous_total);
+    }
+
+    public function test_la_grille_de_l_article_prime_sur_le_prix_par_defaut_du_service(): void
+    {
+        $user = $this->adminPressing();
+        $lavage = $this->categorie($user, 'Lavage', 1000);
+        $amidonnage = $this->categorie($user, 'Amidonnage', 200);
+        // Chemise : lavage à 1 500 dans la grille de l'article.
+        $this->tarif($user, [$lavage->id => 1500], 3000);
+        $prestation = Prestation::where('nom', 'Chemise')->firstOrFail();
+
+        $this->actingAs($user)
+            ->post(route('dashboard.pressing.depots.store'), [
+                'lignes' => [[
+                    'prestation_id' => $prestation->id,
+                    'designation' => 'Chemise',
+                    'quantite' => 1,
+                    'options' => [$lavage->code => '1', $amidonnage->code => '1'],
+                ]],
+                'mode_paiement' => 'cash',
+            ])
+            ->assertRedirect();
+
+        // 1 500 (grille) + 200 (prix par défaut de l'amidonnage).
+        $this->assertSame(1700, (int) PressingDepotLigne::firstOrFail()->prix_unitaire);
+    }
+
+    public function test_sans_service_valorise_le_prix_de_base_de_l_article_s_applique(): void
+    {
+        $user = $this->adminPressing();
+        $this->categorie($user, 'Lavage', 1000);
+        $this->tarif($user, [], 2500);
+        $prestation = Prestation::where('nom', 'Chemise')->firstOrFail();
+
+        $this->actingAs($user)
+            ->post(route('dashboard.pressing.depots.store'), [
+                'lignes' => [[
+                    'prestation_id' => $prestation->id,
+                    'designation' => 'Chemise',
+                    'quantite' => 2,
+                    'options' => [],
+                ]],
+                'mode_paiement' => 'cash',
+            ])
+            ->assertRedirect();
+
+        $ligne = PressingDepotLigne::firstOrFail();
+
+        $this->assertSame(2500, (int) $ligne->prix_unitaire);
+        $this->assertSame(5000, (int) $ligne->sous_total);
+    }
+
+    public function test_un_prix_saisi_a_la_main_primes_sur_le_calcul(): void
+    {
+        $user = $this->adminPressing();
+        $lavage = $this->categorie($user, 'Lavage', 1000);
+
+        $this->actingAs($user)
+            ->post(route('dashboard.pressing.depots.store'), [
+                'lignes' => [[
+                    'designation' => 'Couette (geste commercial)',
+                    'quantite' => 1,
+                    'prix_unitaire' => 700,
+                    'options' => [$lavage->code => '1'],
+                ]],
+                'mode_paiement' => 'cash',
+            ])
+            ->assertRedirect();
+
+        $this->assertSame(700, (int) PressingDepotLigne::firstOrFail()->prix_unitaire);
+    }
+
+    public function test_le_depot_previent_quand_aucun_service_n_a_de_prix(): void
+    {
+        $user = $this->adminPressing();
+        $this->categorie($user, 'Lavage');
+
+        $this->actingAs($user)
+            ->get(route('dashboard.pressing.depots.create'))
+            ->assertOk()
+            ->assertSee("Aucun prix par service n'est défini", false);
     }
 }

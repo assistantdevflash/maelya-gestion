@@ -295,6 +295,13 @@ repassage, détachage…). Deux tables portent cette variation :
 
 Règles de fonctionnement :
 
+0. **Le prix découle des services** — chaque catégorie porte un **prix par
+   défaut** (`prix`). Sur un dépôt, le prix d'une pièce est la **somme des
+   services cochés** : pour chaque service, le prix de la grille de l'article
+   s'il existe, sinon le prix par défaut du service. À défaut de service
+   valorisé, le prix de base de l'article s'applique. Un prix saisi à la main
+   prime toujours sur le calcul. Le catalogue de tarifs (article) devient donc
+   facultatif : il ne sert qu'aux articles à prix spécifique (chemise, couette…).
 1. **Catégories paramétrables** — chaque établissement possède ses catégories.
    Quatre catégories historiques (`lavage`, `sechage`, `repassage`,
    `detachage`) sont créées automatiquement par la migration et par le bouton
@@ -404,6 +411,7 @@ Index : `(institut_id, statut)`, `(institut_id, date_retrait_prevue)`,
 | `institut_id` | uuid | établissement |
 | `nom` | string(50) | libellé affiché (« Lavage », « Repassage »…) |
 | `code` | string(30) | clé technique stable (`lavage`, `repassage`…) |
+| `prix` | integer | prix unitaire par défaut du service (0 = prix libre) |
 | `position` | integer | ordre d'affichage |
 | `actif` | boolean | présent dans le formulaire de dépôt |
 | `timestamps`, `softDeletes` | | |
@@ -465,7 +473,9 @@ tous les encaissements d'un dépôt sans créer un système de paiement parallè
 2. `PressingService::creerDepot()` dans une transaction :
    - génération du numéro et du code de retrait ;
    - création du dépôt ;
-   - création des lignes ;
+   - création des lignes : le prix laissé vide est composé par
+     `App\Support\TarificationPressing::prixUnitaire()` (grille de l'article,
+     puis prix par défaut des services cochés, puis prix de base) ;
    - calcul du total ;
    - encaissement initial éventuel.
 3. Redirection vers la fiche du dépôt avec message de succès.
@@ -557,8 +567,9 @@ méthode : il est réservé à `retirerPartiellement()`.
 2. Migration `ventes.pressing_depot_id`.
 3. Migration `add_retrait_partiel_to_pressing_tables`
    (`quantite_retiree`, `pressing_depot_retraits`).
-4. Migration `add_pressing_categories_tarif` (`pressing_categories_tarif`,
-   `pressing_tarif_prix`, reprise des quatre catégories historiques).
+4. Migrations `add_pressing_categories_tarif` (`pressing_categories_tarif`,
+   `pressing_tarif_prix`, reprise des quatre catégories historiques) puis
+   `add_prix_to_pressing_categories_tarif` (prix par défaut du service).
 5. Modèles `PressingDepot`, `PressingDepotLigne`, `PressingDepotStatut`,
    `PressingDepotRetrait`, `PressingCategorieTarif`, `PressingTarifPrix`.
 5. Relations `Vente::pressingDepot()`, `Client::pressingDepots()`,
@@ -642,6 +653,12 @@ méthode : il est réservé à `retirerPartiellement()`.
     figée) et embarque la grille de prix.
   - Un dépôt conserve les catégories cochées et affiche leurs libellés, y
     compris pour une catégorie personnalisée.
+  - Un service porte un prix par défaut modifiable, affiché sur la page Tarifs.
+  - Prix d'une ligne = somme des services cochés (1 000 + 200 = 1 200).
+  - La grille de l'article prime sur le prix par défaut du service.
+  - Sans service valorisé, le prix de base de l'article s'applique (× quantité).
+  - Un prix saisi à la main prime sur le calcul.
+  - Le formulaire prévient quand aucun service n'a de prix.
 - **Non-régression**
   - Un institut `salon_coiffure` continue d'accéder à ses routes existantes.
   - Le dashboard ne contient pas de bloc pressing.

@@ -28,6 +28,7 @@ class PressingCategorieTarifController extends Controller
                     ->where('institut_id', $institutId)
                     ->whereNull('deleted_at'),
             ],
+            'prix' => ['nullable', 'integer', 'min:0'],
         ], [
             'nom.unique' => 'Cette catégorie existe déjà.',
         ]);
@@ -42,6 +43,7 @@ class PressingCategorieTarifController extends Controller
         PressingCategorieTarif::create([
             'nom' => $data['nom'],
             'code' => $code,
+            'prix' => max(0, (int) ($data['prix'] ?? 0)),
             'position' => (int) PressingCategorieTarif::query()->max('position') + 1,
             'actif' => true,
         ]);
@@ -61,14 +63,18 @@ class PressingCategorieTarifController extends Controller
                     ->whereNull('deleted_at')
                     ->ignore($categorieTarif->id),
             ],
+            'prix' => ['nullable', 'integer', 'min:0'],
         ], [
             'nom.unique' => 'Cette catégorie existe déjà.',
         ]);
 
         // Le code reste stable : il est stocké dans les options des dépôts.
-        $categorieTarif->update(['nom' => $data['nom']]);
+        $categorieTarif->update([
+            'nom' => $data['nom'],
+            'prix' => max(0, (int) ($data['prix'] ?? 0)),
+        ]);
 
-        return back()->with('success', 'Catégorie renommée.');
+        return back()->with('success', 'Catégorie mise à jour.');
     }
 
     public function toggle(PressingCategorieTarif $categorieTarif)
@@ -117,6 +123,7 @@ class PressingCategorieTarifController extends Controller
             PressingCategorieTarif::create([
                 'nom' => $categorie['nom'],
                 'code' => $categorie['code'],
+                'prix' => $categorie['prix'] ?? 0,
                 'position' => $categorie['position'],
                 'actif' => true,
             ]);

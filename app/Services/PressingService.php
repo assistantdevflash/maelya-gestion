@@ -10,6 +10,7 @@ use App\Models\PressingDepotRetrait;
 use App\Models\PressingDepotStatut;
 use App\Models\User;
 use App\Models\Vente;
+use App\Support\TarificationPressing;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -43,12 +44,21 @@ class PressingService
             ]);
 
             foreach ($data['lignes'] as $ligne) {
+                // Un prix saisi prime ; sinon il se compose des services cochés.
+                $prixUnitaire = isset($ligne['prix_unitaire'])
+                    ? max(0, (int) $ligne['prix_unitaire'])
+                    : TarificationPressing::prixUnitaire(
+                        $ligne['prestation_id'] ?? null,
+                        (array) ($ligne['options'] ?? []),
+                        $institutId
+                    );
+
                 $depot->lignes()->create([
                     'prestation_id' => $ligne['prestation_id'] ?? null,
                     'designation' => $ligne['designation'],
                     'type_piece' => $ligne['type_piece'] ?? null,
                     'quantite' => max(1, (int) ($ligne['quantite'] ?? 1)),
-                    'prix_unitaire' => max(0, (int) ($ligne['prix_unitaire'] ?? 0)),
+                    'prix_unitaire' => $prixUnitaire,
                     'options' => $ligne['options'] ?? null,
                     'observations' => $ligne['observations'] ?? null,
                 ]);

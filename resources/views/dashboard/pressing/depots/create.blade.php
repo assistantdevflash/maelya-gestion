@@ -13,17 +13,20 @@
             'id' => $c->id,
             'code' => $c->code,
             'label' => $c->nom,
-            'prix' => [],
+            'prix' => (int) $c->prix,
         ])->values();
 
         if ($optionsData->isEmpty()) {
             $optionsData = collect([
-                ['code' => 'lavage', 'label' => 'Lavage'],
-                ['code' => 'sechage', 'label' => 'Séchage'],
-                ['code' => 'repassage', 'label' => 'Repassage'],
-                ['code' => 'detachage', 'label' => 'Détachage'],
+                ['id' => null, 'code' => 'lavage', 'label' => 'Lavage', 'prix' => 0],
+                ['id' => null, 'code' => 'sechage', 'label' => 'Séchage', 'prix' => 0],
+                ['id' => null, 'code' => 'repassage', 'label' => 'Repassage', 'prix' => 0],
+                ['id' => null, 'code' => 'detachage', 'label' => 'Détachage', 'prix' => 0],
             ]);
         }
+
+        // Prix par défaut des services : sans aucun prix, la ligne reste libre.
+        $servicesTarifes = $categoriesTarif->contains(fn ($c) => (int) $c->prix > 0);
     @endphp
 
     <div class="max-w-5xl mx-auto space-y-5"
@@ -142,7 +145,7 @@
 
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div class="sm:col-span-2">
-                                    <label class="form-label">Tarif existant (facultatif)</label>
+                                    <label class="form-label">Article du catalogue (facultatif)</label>
                                     <select :name="`lignes[${index}][prestation_id]`" x-model="ligne.prestation_id"
                                             @change="choisirPrestation(index, $event.target.value)"
                                             class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
@@ -151,6 +154,9 @@
                                             <option :value="p.id" x-text="p.nom + ' — ' + format(p.prix) + ' F'"></option>
                                         </template>
                                     </select>
+                                    <p class="mt-1 text-xs text-gray-400 dark:text-slate-500">
+                                        Laissez vide pour composer le prix à partir des services cochés.
+                                    </p>
                                 </div>
                                 <div>
                                     <label class="form-label">Désignation *</label>
@@ -183,15 +189,26 @@
                                 </div>
                             </div>
 
-                            <div class="flex flex-wrap gap-4">
-                                <template x-for="option in options" :key="option.code">
-                                    <label class="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-slate-300">
-                                        <input type="checkbox" :name="`lignes[${index}][options][${option.code}]`" value="1" x-model="ligne.options[option.code]"
-                                               @change="recalculerPrix(index)"
-                                               class="rounded text-primary-600">
-                                        <span x-text="option.label"></span>
-                                    </label>
-                                </template>
+                            <div>
+                                <label class="form-label">Services</label>
+                                <div class="flex flex-wrap gap-x-5 gap-y-2">
+                                    <template x-for="option in options" :key="option.code">
+                                        <label class="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-slate-300">
+                                            <input type="checkbox" :name="`lignes[${index}][options][${option.code}]`" value="1" x-model="ligne.options[option.code]"
+                                                   @change="recalculerPrix(index)"
+                                                   class="rounded text-primary-600">
+                                            <span x-text="option.label"></span>
+                                            <span class="text-xs text-gray-400 dark:text-slate-500"
+                                                  x-text="option.prix > 0 ? format(option.prix) + ' F' : ''"></span>
+                                        </label>
+                                    </template>
+                                </div>
+                                @unless($servicesTarifes)
+                                    <p class="mt-1.5 text-xs text-amber-600 dark:text-amber-400">
+                                        Aucun prix par service n'est défini : saisissez le prix unitaire, ou
+                                        <a href="{{ route('dashboard.pressing.tarifs') }}" class="underline">renseignez les prix des services</a>.
+                                    </p>
+                                @endunless
                             </div>
 
                             <div>
@@ -305,6 +322,8 @@
                         options: this.optionsParDefaut(),
                         observations: '',
                     });
+
+                    this.recalculerPrix(this.lignes.length - 1);
                 },
 
                 supprimerLigne(index) {
@@ -332,33 +351,37 @@
                 },
 
                 /**
-                 * Prix de la ligne : somme des prix de la grille pour les
-                 * catégories cochées (lavage + repassage…), sinon prix de base.
+                 * Prix de la ligne : somme des services cochés. Pour chaque
+                 * service, le prix de la grille de l'article s'il existe, sinon
+                 * le prix par défaut du service. À défaut de service valorisé,
+                 * le prix de base de l'article s'applique.
                  */
                 prixLigne(ligne) {
                     const prestation = this.prestations.find((p) => p.id === ligne.prestation_id);
-
-                    if (!prestation) return parseInt(ligne.prix_unitaire) || 0;
-
-                    const tarifs = prestation.tarifs || {};
+                    const tarifs = (prestation && prestation.tarifs) || {};
                     let total = 0;
-                    let trouve = false;
+                    let valorise = false;
 
                     this.options.forEach((option) => {
                         if (!ligne.options[option.code]) return;
 
                         if (option.id && tarifs[option.id] !== undefined) {
                             total += Number(tarifs[option.id]) || 0;
-                            trouve = true;
+                            valorise = true;
+                        } else if (Number(option.prix) > 0) {
+                            total += Number(option.prix);
+                            valorise = true;
                         }
                     });
 
-                    return trouve ? total : prestation.prix;
+                    if (valorise) return total;
+
+                    return prestation ? Number(prestation.prix) || 0 : (parseInt(ligne.prix_unitaire) || 0);
                 },
 
                 recalculerPrix(index) {
                     const ligne = this.lignes[index];
-                    if (!ligne || !ligne.prestation_id) return;
+                    if (!ligne) return;
 
                     ligne.prix_unitaire = this.prixLigne(ligne);
                 },

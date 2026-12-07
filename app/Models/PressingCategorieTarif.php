@@ -17,18 +17,19 @@ class PressingCategorieTarif extends Model
     use BelongsToInstitut, HasUuids, SoftDeletes;
 
     public const DEFAUT = [
-        ['nom' => 'Lavage', 'code' => 'lavage', 'position' => 1],
-        ['nom' => 'Séchage', 'code' => 'sechage', 'position' => 2],
-        ['nom' => 'Repassage', 'code' => 'repassage', 'position' => 3],
-        ['nom' => 'Détachage', 'code' => 'detachage', 'position' => 4],
+        ['nom' => 'Lavage', 'code' => 'lavage', 'prix' => 0, 'position' => 1],
+        ['nom' => 'Séchage', 'code' => 'sechage', 'prix' => 0, 'position' => 2],
+        ['nom' => 'Repassage', 'code' => 'repassage', 'prix' => 0, 'position' => 3],
+        ['nom' => 'Détachage', 'code' => 'detachage', 'prix' => 0, 'position' => 4],
     ];
 
     protected $table = 'pressing_categories_tarif';
 
-    protected $fillable = ['institut_id', 'nom', 'code', 'position', 'actif'];
+    protected $fillable = ['institut_id', 'nom', 'code', 'prix', 'position', 'actif'];
 
     protected $casts = [
         'actif' => 'boolean',
+        'prix' => 'integer',
         'position' => 'integer',
     ];
 

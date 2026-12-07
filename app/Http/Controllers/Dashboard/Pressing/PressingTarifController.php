@@ -22,7 +22,7 @@ class PressingTarifController extends Controller
 
         $categoriesTarif = PressingCategorieTarif::query()
             ->ordonne()
-            ->get(['id', 'nom', 'code', 'actif']);
+            ->get(['id', 'nom', 'code', 'prix', 'actif']);
 
         $grille = [];
 
