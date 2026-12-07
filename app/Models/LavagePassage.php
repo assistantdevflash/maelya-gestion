@@ -118,7 +118,13 @@ class LavagePassage extends Model
 
     public function getEstImpayeAttribute(): bool
     {
-        return $this->statut_paiement !== 'paye';
+        // Un lavage annulé n'a plus de solde dû (carnet recrédité, avoir créé).
+        return $this->statut !== 'annule' && $this->statut_paiement !== 'paye';
+    }
+
+    public function getEstAnnuleAttribute(): bool
+    {
+        return $this->statut === 'annule';
     }
 
     public function getVehiculeLabelAttribute(): string

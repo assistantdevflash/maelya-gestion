@@ -102,7 +102,12 @@
         <td colspan="2">TOTAL</td>
         <td>{{ number_format($passage->montant_total, 0, ',', ' ') }} FCFA</td>
     </tr>
-    @if($passage->montant_paye > 0)
+    @if($passage->est_annule)
+    <tr class="paid-row">
+        <td colspan="2">Lavage annulé{{ $passage->abonnement ? ' (carnet recrédité)' : '' }}</td>
+        <td>Aucun montant dû</td>
+    </tr>
+    @elseif($passage->montant_paye > 0)
     <tr class="paid-row">
         <td colspan="2">{{ $passage->abonnement ? 'Payé (carnet)' : 'Payé' }}</td>
         <td>{{ number_format($passage->montant_paye, 0, ',', ' ') }} FCFA</td>

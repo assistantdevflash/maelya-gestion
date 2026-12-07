@@ -5,6 +5,7 @@ namespace Tests\Feature\Lavage;
 use App\Models\CategoriePrestation;
 use App\Models\EtablissementType;
 use App\Models\LavageAbonnement;
+use App\Models\LavageAbonnementUtilisation;
 use App\Models\LavagePassage;
 use App\Models\LavageVehicule;
 use App\Models\Prestation;
@@ -357,6 +358,86 @@ class LavagePassageTest extends TestCase
         ])->assertSessionHasErrors('lignes');
 
         $this->assertSame(0, LavagePassage::count());
+    }
+
+    public function test_l_annulation_d_un_lavage_au_carnet_recrdite_le_carnet(): void
+    {
+        $user = $this->adminLavage();
+        $formule = $this->formule($user, 'Lavage corps', 1000);
+
+        $this->actingAs($user)->post(route('dashboard.lavage.abonnements.store'), [
+            'vehicule_plaque' => 'RE 700 ST',
+            'prestation_id' => $formule->id,
+            'libelle' => 'Carnet de 10 lavages',
+            'nb_lavages' => 10,
+            'prix_total' => 8000,
+            'mode_paiement' => 'cash',
+        ])->assertSessionHas('success');
+
+        $abonnement = LavageAbonnement::firstOrFail();
+
+        $this->actingAs($user)->post(route('dashboard.lavage.passages.store'), [
+            'vehicule_plaque' => 'RE 700 ST',
+            'abonnement_id' => $abonnement->id,
+        ])->assertRedirect();
+
+        $passage = LavagePassage::latest('created_at')->firstOrFail();
+
+        $this->assertSame(1, $abonnement->fresh()->lavages_utilises);
+        $this->assertSame(9, $abonnement->fresh()->solde);
+
+        // Le lavage passe en cours puis est annulé avant d'être terminé.
+        $this->actingAs($user)->post(route('dashboard.lavage.passages.statut', $passage), ['statut' => 'en_cours']);
+
+        $this->actingAs($user)
+            ->post(route('dashboard.lavage.passages.annuler', $passage), ['motif_annulation' => 'Erreur de saisie'])
+            ->assertSessionHas('success');
+
+        $passage->refresh();
+        $abonnement->refresh();
+
+        $this->assertSame('annule', $passage->statut);
+        $this->assertSame(0, $abonnement->lavages_utilises, 'Le carnet doit être recrédité.');
+        $this->assertSame(10, $abonnement->solde);
+        $this->assertSame(0, LavageAbonnementUtilisation::count());
+        $this->assertFalse($passage->est_impaye);
+        $this->assertTrue($passage->est_annule);
+    }
+
+    public function test_un_lavage_annule_n_affiche_plus_de_paiement(): void
+    {
+        $user = $this->adminLavage();
+        $formule = $this->formule($user, 'Lavage corps', 1000);
+
+        $this->actingAs($user)->post(route('dashboard.lavage.abonnements.store'), [
+            'vehicule_plaque' => 'AN 800 NU',
+            'prestation_id' => $formule->id,
+            'libelle' => 'Carnet 3 lavages',
+            'nb_lavages' => 3,
+            'prix_total' => 3000,
+            'mode_paiement' => 'cash',
+        ]);
+
+        $abonnement = LavageAbonnement::firstOrFail();
+
+        $this->actingAs($user)->post(route('dashboard.lavage.passages.store'), [
+            'vehicule_plaque' => 'AN 800 NU',
+            'abonnement_id' => $abonnement->id,
+        ]);
+
+        $passage = LavagePassage::latest('created_at')->firstOrFail();
+
+        $this->actingAs($user)->post(route('dashboard.lavage.passages.annuler', $passage));
+
+        $html = $this->actingAs($user)
+            ->get(route('dashboard.lavage.passages.show', $passage))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('Lavage annulé', $html);
+        $this->assertStringContainsString('carnet recrédité', $html);
+        $this->assertStringContainsString('Aucun montant dû', $html);
+        $this->assertStringNotContainsString('Payé (carnet)', $html);
     }
 
     public function test_la_page_carnets_affiche_le_bouton_nouveau_carnet_et_les_actions(): void

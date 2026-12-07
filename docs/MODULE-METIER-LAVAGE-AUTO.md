@@ -725,8 +725,21 @@ réelle) et le carnet n'est pas touché.
 - refusée si le passage est déjà `termine` ou `annule` ;
 - chaque vente validée est annulée et transformée en **avoir**
   (`AvoirService`) ;
-- un carnet consommé est **recrédité** (mouvement d'utilisation supprimé) ;
+- un carnet consommé est **recrédité** (`lavages_utilises - 1`, ligne
+  d'utilisation supprimée, `epuise` → `actif` si le solde remonte) ;
 - statut `annule` + motif + auteur, historique, purge du ticket et des caches.
+
+**Affichage d'un lavage annulé** — l'annulation prime sur l'historique de
+paiement :
+
+- `est_impaye` renvoie toujours `false` (plus aucun solde dû) et un accessor
+  `est_annule` est exposé ;
+- la fiche, le ticket PDF et le suivi public remplacent « Payé (carnet) » par
+  « Lavage annulé — carnet recrédité / Aucun montant dû » ;
+- la colonne *Paiement* de la liste affiche « Sans objet » au lieu du badge
+  « Payé — Carnet » ;
+- le bloc carnet de la fiche passe en gris et rappelle le recrédit avec le
+  solde à jour. Les montants restent visibles pour la traçabilité.
 
 ---
 
@@ -868,7 +881,7 @@ timeline), widget tableau de bord, badge sidebar, `ROUTES_PUBLIQUES`.
 | `tests/Feature/Lavage/PlaqueTest.php` | formats ivoiriens (16 cas), normalisation au stockage, affichage formaté, déduplication des saisies équivalentes, recherche avec plaque formatée, présence du masque |
 | `tests/Feature/Lavage/LavageTarifCategorieTest.php` | prix appliqué selon la catégorie, repli sur le prix de base, catégorie de la fiche prioritaire, prix forcé réservé aux admin / gérant, CRUD des catégories (renommage, activation, garde-fou de suppression), création des catégories standard, reprise des anciens libellés, grille exposée sur l'écran Formules |
 
-Total livré : **70 tests, 327 assertions** (suite complète : 1076 tests).
+Total livré : **73 tests, 349 assertions** (suite complète : 1079 tests).
 
 Points explicitement couverts :
 

@@ -101,11 +101,20 @@
                             <td colspan="2" class="pt-3 text-gray-900 dark:text-white">TOTAL</td>
                             <td class="pt-3 text-right text-gray-900 dark:text-white">{{ number_format($passage->montant_total, 0, ',', ' ') }} FCFA</td>
                         </tr>
-                        @if($passage->montant_paye > 0)
-                        <tr class="text-emerald-600">
-                            <td colspan="2" class="pt-1 text-sm">{{ $passage->abonnement ? 'Payé (carnet)' : 'Payé' }}</td>
-                            <td class="pt-1 text-right text-sm">{{ number_format($passage->montant_paye, 0, ',', ' ') }} FCFA</td>
+                        @if($passage->est_annule)
+                        <tr class="text-gray-500 dark:text-slate-400">
+                            <td colspan="2" class="pt-1 text-sm">
+                                Lavage annulé{{ $passage->abonnement ? ' — carnet recrédité' : '' }}
+                            </td>
+                            <td class="pt-1 text-right text-sm">Aucun montant dû</td>
                         </tr>
+                        @else
+                            @if($passage->montant_paye > 0)
+                            <tr class="text-emerald-600">
+                                <td colspan="2" class="pt-1 text-sm">{{ $passage->abonnement ? 'Payé (carnet)' : 'Payé' }}</td>
+                                <td class="pt-1 text-right text-sm">{{ number_format($passage->montant_paye, 0, ',', ' ') }} FCFA</td>
+                            </tr>
+                            @endif
                         @endif
                         @if($passage->est_impaye)
                         <tr class="text-red-600">
@@ -144,9 +153,19 @@
                         <p>{{ $passage->employe?->nom_complet ?? 'Non affecté' }}</p>
                     </div>
                     @if($passage->abonnement)
-                    <div class="rounded-xl bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/40 p-3">
-                        <p class="text-xs font-semibold text-emerald-700 dark:text-emerald-300">{{ $passage->abonnement->libelle }}</p>
-                        <p class="text-[11px] text-emerald-600 dark:text-emerald-400">Solde : {{ $passage->abonnement->solde }} lavage(s)</p>
+                    <div class="rounded-xl border p-3 {{ $passage->est_annule
+                        ? 'bg-gray-50 dark:bg-slate-800/60 border-gray-200 dark:border-slate-600'
+                        : 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/40' }}">
+                        <p class="text-xs font-semibold {{ $passage->est_annule ? 'text-gray-600 dark:text-slate-300' : 'text-emerald-700 dark:text-emerald-300' }}">
+                            {{ $passage->abonnement->libelle }}
+                        </p>
+                        <p class="text-[11px] {{ $passage->est_annule ? 'text-gray-500 dark:text-slate-400' : 'text-emerald-600 dark:text-emerald-400' }}">
+                            @if($passage->est_annule)
+                                Lavage annulé : le carnet a été recrédité — solde {{ $passage->abonnement->solde }} lavage(s)
+                            @else
+                                Solde : {{ $passage->abonnement->solde }} lavage(s)
+                            @endif
+                        </p>
                     </div>
                     @endif
                 </div>

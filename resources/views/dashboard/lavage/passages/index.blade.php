@@ -125,13 +125,19 @@
                             <td class="px-4 py-3 text-gray-600 dark:text-slate-300">{{ $passage->employe?->nom_complet ?? '—' }}</td>
                             <td class="px-4 py-3 text-right font-semibold text-gray-900 dark:text-white">{{ number_format($passage->montant_total, 0, ',', ' ') }} F</td>
                             <td class="px-4 py-3">
-                                <span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold {{ $passage->statut_paiement === 'paye' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' : ($passage->statut_paiement === 'partiel' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300' : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300') }}">
-                                    {{ $passage->statut_paiement_label }}
-                                </span>
-                                @if($passage->abonnement)
-                                    <p class="text-[10px] text-gray-400 dark:text-slate-500 mt-0.5">Carnet</p>
-                                @elseif($passage->montant_restant > 0)
-                                    <p class="text-[10px] text-red-500 mt-0.5">Reste {{ number_format($passage->montant_restant, 0, ',', ' ') }} F</p>
+                                @if($passage->est_annule)
+                                    <span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold bg-gray-100 text-gray-600 dark:bg-slate-800 dark:text-slate-400">
+                                        Sans objet
+                                    </span>
+                                @else
+                                    <span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold {{ $passage->statut_paiement === 'paye' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' : ($passage->statut_paiement === 'partiel' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300' : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300') }}">
+                                        {{ $passage->statut_paiement_label }}
+                                    </span>
+                                    @if($passage->abonnement)
+                                        <p class="text-[10px] text-gray-400 dark:text-slate-500 mt-0.5">Carnet</p>
+                                    @elseif($passage->montant_restant > 0)
+                                        <p class="text-[10px] text-red-500 mt-0.5">Reste {{ number_format($passage->montant_restant, 0, ',', ' ') }} F</p>
+                                    @endif
                                 @endif
                             </td>
                             <td class="px-4 py-3">
