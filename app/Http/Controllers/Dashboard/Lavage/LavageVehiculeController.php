@@ -53,16 +53,17 @@ class LavageVehiculeController extends Controller
             ->ordonne()
             ->get(['id', 'nom', 'actif']);
 
-        // Liste de clients pour le rattachement manuel (recherche côté serveur).
-        $clients = Client::query()
-            ->where('actif', true)
-            ->orderBy('prenom')
-            ->limit(500)
-            ->get(['id', 'prenom', 'nom', 'type_client', 'raison_sociale'])
-            ->map(fn ($c) => ['id' => $c->id, 'nom' => $c->nom_complet])
-            ->values();
+        // Libellé du client déjà choisi (retour après erreur de validation) :
+        // la sélection se fait par autocomplétion, comme au comptoir.
+        $clientInitialNom = null;
 
-        return view('dashboard.lavage.vehicules', compact('vehicules', 'stats', 'search', 'statut', 'categories', 'clients', 'institutId'));
+        if ($clientInitial = old('client_id')) {
+            $clientInitialNom = Client::query()->find($clientInitial)?->nom_complet;
+        }
+
+        return view('dashboard.lavage.vehicules', compact(
+            'vehicules', 'stats', 'search', 'statut', 'categories', 'clientInitialNom', 'institutId'
+        ));
     }
 
     public function store(Request $request)

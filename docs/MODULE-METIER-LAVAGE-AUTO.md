@@ -315,7 +315,8 @@ depuis l'écran. `/dashboard/lavage/vehicules` (menu du module) permet de la
 gérer :
 
 - **Nouveau véhicule** : panneau replié (ouvert au clic) — plaque (masque),
-  catégorie, client, marque, modèle, couleur, notes. La fiche est ensuite
+  catégorie, **client par autocomplétion** (nom ou téléphone, même sélecteur
+  qu'au comptoir), marque, modèle, couleur, notes. La fiche est ensuite
   proposée automatiquement au comptoir dès la saisie de la plaque ;
 - **liste** avec recherche (plaque, marque, modèle), filtre actif / archivé,
   compteurs (véhicules suivis, actifs, avec carnet actif, sans client) et
@@ -908,11 +909,11 @@ timeline), widget tableau de bord, badge sidebar, `ROUTES_PUBLIQUES`.
 | `tests/Feature/Lavage/LavagePassageTest.php` | création (client, véhicule, numéro), prix relus en base, encaissement initial/partiel, solde, transitions, refus de saut, refus d'annulation si terminé, annulation + avoir, vente de carnet, consommation sans vente, carnet épuisé, ticket/suivi signés, écrans, catégorie créée, rôles, fiche client, recherche de véhicule/carnet, formulaire |
 | `tests/Feature/Lavage/LavageModuleTest.php` | menu absent sans module, 404 des routes, menu et écrans avec module, entrée de création absente du menu, barre mobile (accueil + 4 entrées), barre générique sans module, multi-établissements, rattachement par le super admin |
 | `tests/Feature/Lavage/LavageSearchTest.php` | recherche par plaque, insensible à la casse, aucun résultat sans module |
-| `tests/Feature/Lavage/LavageVehiculeTest.php` | écran et entrée de menu, création (plaque normalisée, catégorie, client), refus de plaque déjà existante, correction de fiche (plaque normalisée, catégorie, client), refus d'une plaque déjà prise, archivage / réactivation, suppression d'une fiche vierge, refus de suppression si un lavage existe, droits employé (correction oui, suppression non) |
+| `tests/Feature/Lavage/LavageVehiculeTest.php` | écran et entrée de menu, création (plaque normalisée, catégorie, client par autocomplétion), refus de plaque déjà existante, correction de fiche (plaque normalisée, catégorie, client), refus d'une plaque déjà prise, archivage / réactivation, suppression d'une fiche vierge, refus de suppression si un lavage existe, droits employé (correction oui, suppression non) |
 | `tests/Feature/Lavage/PlaqueTest.php` | formats ivoiriens (16 cas), normalisation au stockage, affichage formaté, déduplication des saisies équivalentes, recherche avec plaque formatée, présence du masque |
 | `tests/Feature/Lavage/LavageTarifCategorieTest.php` | prix appliqué selon la catégorie, repli sur le prix de base, catégorie de la fiche prioritaire, prix forcé réservé aux admin / gérant, CRUD des catégories (renommage, activation, garde-fou de suppression), création des catégories standard, reprise des anciens libellés, grille exposée sur l'écran Formules |
 
-Total livré : **85 tests, 400 assertions** (suite complète : 1091 tests).
+Total livré : **87 tests, 409 assertions** (suite complète : 1093 tests).
 
 Points explicitement couverts :
 

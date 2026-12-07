@@ -66,14 +66,30 @@
                             @endforeach
                         </select>
                     </div>
-                    <div>
+                    <div class="relative" x-data="clientPicker(@js(old('client_id')), @js($clientInitialNom))">
                         <label class="form-label">Client</label>
-                        <select name="client_id" class="form-select dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                            <option value="">— Sans client —</option>
-                            @foreach($clients as $client)
-                                <option value="{{ $client['id'] }}" @selected(old('client_id') === $client['id'])>{{ $client['nom'] }}</option>
-                            @endforeach
-                        </select>
+                        <div class="relative">
+                            <input type="text" x-model="query" @input.debounce.300ms="rechercher()"
+                                   @focus="open = resultats.length > 0"
+                                   placeholder="Nom ou téléphone…"
+                                   class="form-input pr-10 dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                            <button type="button" x-show="selected" x-cloak @click="effacer()"
+                                    class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600" title="Retirer le client">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                            </button>
+                        </div>
+                        <input type="hidden" name="client_id" :value="selected?.id ?? ''">
+
+                        <div x-show="open && resultats.length > 0" x-cloak x-transition
+                             class="absolute z-20 mt-1 w-full max-h-64 overflow-y-auto bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-600 rounded-xl shadow-lg">
+                            <template x-for="client in resultats" :key="client.id">
+                                <button type="button" @click="choisir(client)"
+                                        class="w-full text-left px-4 py-2.5 hover:bg-gray-50 dark:hover:bg-slate-700 transition">
+                                    <span class="block text-sm font-medium text-gray-900 dark:text-white" x-text="client.nom"></span>
+                                    <span class="block text-xs text-gray-400" x-text="client.telephone || '—'"></span>
+                                </button>
+                            </template>
+                        </div>
                     </div>
                     <div>
                         <label class="form-label">Marque</label>
@@ -259,15 +275,30 @@
                                     </template>
                                 </select>
                             </div>
-                            <div>
+                            <div class="relative" x-data="clientPicker(edition.client_id, edition.client_nom)">
                                 <label class="form-label">Client</label>
-                                <select name="client_id" x-model="edition.client_id"
-                                        class="form-select dark:bg-slate-700 dark:border-slate-600 dark:text-gray-100">
-                                    <option value="">— Sans client —</option>
-                                    @foreach($clients as $client)
-                                        <option value="{{ $client['id'] }}">{{ $client['nom'] }}</option>
-                                    @endforeach
-                                </select>
+                                <div class="relative">
+                                    <input type="text" x-model="query" @input.debounce.300ms="rechercher()"
+                                           @focus="open = resultats.length > 0"
+                                           placeholder="Nom ou téléphone…"
+                                           class="form-input pr-10 dark:bg-slate-700 dark:border-slate-600 dark:text-gray-100">
+                                    <button type="button" x-show="selected" x-cloak @click="effacer()"
+                                            class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600" title="Retirer le client">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                                    </button>
+                                </div>
+                                <input type="hidden" name="client_id" :value="selected?.id ?? ''">
+
+                                <div x-show="open && resultats.length > 0" x-cloak x-transition
+                                     class="absolute z-20 mt-1 w-full max-h-64 overflow-y-auto bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-600 rounded-xl shadow-lg">
+                                    <template x-for="client in resultats" :key="client.id">
+                                        <button type="button" @click="choisir(client)"
+                                                class="w-full text-left px-4 py-2.5 hover:bg-gray-50 dark:hover:bg-slate-700 transition">
+                                            <span class="block text-sm font-medium text-gray-900 dark:text-white" x-text="client.nom"></span>
+                                            <span class="block text-xs text-gray-400" x-text="client.telephone || '—'"></span>
+                                        </button>
+                                    </template>
+                                </div>
                             </div>
                             <div>
                                 <label class="form-label">Marque</label>
@@ -309,6 +340,51 @@
 
     @push('scripts')
     <script>
+        function clientPicker(initialId, initialNom) {
+            return {
+                query: initialNom || '',
+                selected: initialId ? { id: initialId, nom: initialNom } : null,
+                resultats: [],
+                open: false,
+                requete: 0,
+                async rechercher() {
+                    if (this.selected || this.query.trim().length < 2) {
+                        this.resultats = [];
+                        return;
+                    }
+
+                    const requete = ++this.requete;
+
+                    const reponse = await fetch('{{ route('dashboard.lavage.clients.recherche') }}?q=' + encodeURIComponent(this.query), {
+                        credentials: 'same-origin',
+                        headers: { 'Accept': 'application/json' },
+                    });
+
+                    const resultats = reponse.ok ? await reponse.json() : [];
+
+                    // Réponse obsolète ou client déjà choisi : ne pas rouvrir.
+                    if (requete !== this.requete || this.selected) {
+                        return;
+                    }
+
+                    this.resultats = resultats;
+                    this.open = true;
+                },
+                choisir(client) {
+                    this.selected = client;
+                    this.query = client.nom;
+                    this.open = false;
+                    this.resultats = [];
+                },
+                effacer() {
+                    this.selected = null;
+                    this.query = '';
+                    this.resultats = [];
+                    this.open = false;
+                },
+            };
+        }
+
         function vehiculesPage(baseUrl, categories) {
             return {
                 baseUrl,

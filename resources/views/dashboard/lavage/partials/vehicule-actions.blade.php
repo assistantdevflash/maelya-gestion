@@ -14,6 +14,7 @@
                 modele: @js($vehicule->modele),
                 couleur: @js($vehicule->couleur),
                 client_id: @js($vehicule->client_id),
+                client_nom: @js($vehicule->client?->nom_affichage),
                 notes: @js($vehicule->notes),
             })"
             class="btn-ghost text-xs" title="Modifier la fiche">

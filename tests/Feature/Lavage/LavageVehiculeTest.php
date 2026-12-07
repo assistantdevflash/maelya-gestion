@@ -174,6 +174,56 @@ class LavageVehiculeTest extends TestCase
         $this->assertStringContainsString('data-plaque', $html);
     }
 
+    public function test_le_client_se_choisit_par_autocompletion(): void
+    {
+        $user = $this->adminLavage();
+
+        $html = $this->actingAs($user)
+            ->get(route('dashboard.lavage.vehicules.index'))
+            ->assertOk()
+            ->getContent();
+
+        // Même ergonomie qu'au comptoir : recherche + liste de suggestions.
+        $this->assertSame(
+            2,
+            substr_count($html, 'x-data="clientPicker('),
+            'Création et modale doivent utiliser le sélecteur client.'
+        );
+        $this->assertStringContainsString(route('dashboard.lavage.clients.recherche'), $html);
+        $this->assertStringContainsString('name="client_id"', $html);
+        $this->assertStringNotContainsString('<select name="client_id"', $html);
+    }
+
+    public function test_le_client_choisi_est_bien_enregistre(): void
+    {
+        $user = $this->adminLavage();
+
+        $client = Client::create([
+            'institut_id' => $user->institut_id,
+            'type_client' => 'personne_physique',
+            'prenom' => 'Awa',
+            'nom' => 'Traoré',
+            'telephone' => '0709999999',
+            'actif' => true,
+            'points_fidelite' => 0,
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('dashboard.lavage.vehicules.store'), [
+                'plaque' => 'AC 999 ZZ',
+                'client_id' => $client->id,
+            ])
+            ->assertSessionHas('success');
+
+        $this->assertSame($client->id, LavageVehicule::firstOrFail()->client_id);
+
+        // La recherche renvoie de quoi alimenter la liste de suggestions.
+        $this->actingAs($user)
+            ->getJson(route('dashboard.lavage.clients.recherche', ['q' => 'Awa']))
+            ->assertOk()
+            ->assertJsonFragment(['nom' => 'Awa Traoré']);
+    }
+
     public function test_une_fiche_peut_etre_corrigee(): void
     {
         $user = $this->adminLavage();
