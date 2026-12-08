@@ -46,6 +46,15 @@ return [
         'centre_de_formation'       => 'centre_formation',
         'business_centre'           => 'business_center',
         'depot_de_gaz'              => 'depot_gaz',
+        'resto'                     => 'restaurant',
+        'restauration'              => 'restaurant',
+        'restaurant_bar'            => 'restaurant',
+        'resto_bar'                 => 'restaurant',
+        'maquis'                    => 'restaurant',
+        'fast_food'                 => 'restaurant',
+        'snack'                     => 'restaurant',
+        'snack_bar'                 => 'restaurant',
+        'pizzeria'                  => 'restaurant',
     ],
 
     // ── Contenu de repli pour tout type non décrit ci-dessous ───────────────
@@ -289,6 +298,29 @@ return [
         ],
         'question' => "Comment suivre les bouteilles consignées chez les clients ?",
         'reponse' => "Chaque sortie est rattachée au client avec le nombre de bouteilles consignées. Le solde se met à jour au retour et le tableau de bord liste les consignes en cours.",
+    ],
+
+    // ── Restauration ────────────────────────────────────────────────────────
+    /*
+     * Angle éditorial : on n'explique pas « ce que fait l'application » mais ce
+     * qui coûte de l'argent à un restaurant — une addition fausse ou oubliée,
+     * une boisson en rupture, une ardoise perdue, un bénéfice inconnu, une
+     * caisse non contrôlée. Les réservations et la fidélité viennent en
+     * dernier : ce sont des arguments de confort, pas de survie.
+     */
+    'restaurant' => [
+        'emoji' => '🍽️',
+        'intro' => "Un restaurant gagne sur la justesse de ses additions, la disponibilité de ses boissons et la maîtrise de ses achats. Maëlya Gestion réunit la caisse, la carte, les stocks, les ardoises et le point financier dans une seule application, utilisable depuis le téléphone du comptoir.",
+        'points' => [
+            "Une addition juste et rapide : les plats et les boissons de la carte sont dans l'application, la caisse calcule le total et remet un ticket au client.",
+            "Boissons et ingrédients suivis en stock, avec alerte avant la rupture — et inventaire corrigé en quelques clics après une casse ou un écart.",
+            "Les ardoises tenues proprement : une vente à crédit est enregistrée avec son échéance, et le client est relancé sans chercher dans un cahier.",
+            "Le vrai résultat chaque soir : recettes du jour, dépenses (marché, gaz, salaires, loyer) et bénéfice réel, pas seulement l'argent entré en caisse.",
+            "Chaque remise et chaque annulation laissent une trace : vous savez qui a encaissé quoi, et la caisse se contrôle en deux minutes.",
+            "Réservations et fidélité : les habitués sont reconnus, leurs passages et leurs préférences sont conservés.",
+        ],
+        'question' => "Mes serveurs peuvent-ils encaisser sans accéder à mes chiffres ?",
+        'reponse' => "Oui. Chaque membre de l'équipe dispose de son propre compte : il encaisse et prend les commandes, tandis que le point financier, les dépenses et les rapports restent réservés au gérant. Vous savez également qui a encaissé quoi, et à quelle heure.",
     ],
 
     // ── Formation, édition, événementiel ───────────────────────────────────

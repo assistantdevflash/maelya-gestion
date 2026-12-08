@@ -210,9 +210,9 @@ class TypesEtablissementSeoTest extends TestCase
 
         foreach ($equivalences as $code => $canonique) {
             $this->assertIsArray(
-                config('secteurs.' . $canonique),
+                config('secteurs.'.$canonique),
                 "L'équivalence « {$code} » renvoie vers « {$canonique} », absente de config/secteurs.php : "
-                    . 'une faute de frappe ferait silencieusement basculer la page sur le texte générique.'
+                    .'une faute de frappe ferait silencieusement basculer la page sur le texte générique.'
             );
         }
     }
@@ -229,6 +229,33 @@ class TypesEtablissementSeoTest extends TestCase
                 ->assertOk()
                 ->assertSee('ordonnance')
                 ->assertDontSee('réunit tout ce qu');
+        }
+    }
+
+    public function test_un_restaurant_recoit_un_contenu_dedie(): void
+    {
+        // Le type créé en production porte le libellé « Restaurant » : le code
+        // dérivé est « restaurant ».
+        $this->creerType('restaurant', 'Restaurant', 1);
+
+        $this->get(route('secteur', 'restaurant'))
+            ->assertOk()
+            ->assertSee('🍽️')
+            ->assertSee('addition juste et rapide')
+            ->assertSee('Mes serveurs peuvent-ils encaisser sans accéder à mes chiffres ?')
+            // « réunit tout ce qu'il faut » n'appartient qu'au contenu générique.
+            ->assertDontSee('réunit tout ce qu');
+    }
+
+    public function test_les_variantes_de_code_d_un_restaurant_trouvent_le_meme_contenu(): void
+    {
+        foreach (['resto', 'restauration', 'maquis', 'fast_food', 'pizzeria'] as $code) {
+            EtablissementType::query()->delete();
+            $this->creerType($code, ucfirst(str_replace('_', ' ', $code)), 1);
+
+            $this->get(route('secteur', str_replace('_', '-', $code)))
+                ->assertOk()
+                ->assertSee('addition juste et rapide');
         }
     }
 
