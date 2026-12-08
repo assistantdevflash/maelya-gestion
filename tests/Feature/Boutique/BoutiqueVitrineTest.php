@@ -242,4 +242,98 @@ class BoutiqueVitrineTest extends TestCase
         );
         $this->assertLessThanOrEqual(14, $petite, "{$petite} requêtes pour la vitrine.");
     }
+
+    // ── Audit de la vitrine : état des filtres, informations client ─────────
+
+    public function test_un_tri_inconnu_retombe_sur_les_recommandations(): void
+    {
+        [$institut] = $this->boutique(2);
+
+        // Un vieux lien `?tri=prix-desc` laissait le select sans option
+        // sélectionnée tout en gardant le paramètre dans tous les liens.
+        $this->get(route('shop.index', ['slug' => $institut->slug, 'tri' => 'bidon']))
+            ->assertOk()
+            ->assertViewHas('tri', 'reco')
+            ->assertSee('<option value="reco" selected>', false)
+            ->assertSee('name="robots" content="index, follow"', false);
+    }
+
+    public function test_la_page_accueil_porte_une_meta_description_propre_a_la_boutique(): void
+    {
+        [$institut] = $this->boutique(3);
+
+        $this->get(route('shop.index', $institut->slug))
+            ->assertOk()
+            ->assertSee(
+                '<meta name="description" content="Commandez en ligne chez ' . $institut->nom
+                . ' à ' . $institut->ville . ' : 3 produits, livraison à domicile."',
+                false
+            );
+    }
+
+    public function test_le_recapitulatif_annonce_le_paiement_en_ligne_quand_il_est_configure(): void
+    {
+        [$institut] = $this->boutique(1);
+
+        // Sans passerelle boutique : cash uniquement.
+        $this->get(route('shop.index', $institut->slug))
+            ->assertOk()
+            ->assertSee('Payez en cash à la réception')
+            ->assertDontSee('Paiement à la livraison ou en ligne');
+
+        config(['services.geniuspay.api_key' => 'cle-de-test']);
+
+        \App\Models\PaymentMethod::create([
+            'code' => 'geniuspay', 'name' => 'GeniusPay', 'type' => 'gateway',
+            'provider' => 'geniuspay', 'is_active' => true,
+            'boutique_checkout_enabled' => true, 'position' => 1,
+        ]);
+
+        $this->get(route('shop.index', $institut->slug))
+            ->assertOk()
+            ->assertSee('Paiement à la livraison ou en ligne')
+            ->assertDontSee('Payez en cash à la réception');
+    }
+
+    public function test_les_frais_de_livraison_annoncent_la_zone_quand_elle_existe(): void
+    {
+        [$institut] = $this->boutique(1);
+
+        $this->get(route('shop.index', $institut->slug))
+            ->assertOk()
+            ->assertDontSee('selon votre zone');
+
+        $institut->update([
+            'boutique_zones_livraison' => [['nom' => 'Cocody', 'frais' => 1500, 'delai' => '24h']],
+        ]);
+
+        $this->get(route('shop.index', $institut->slug))
+            ->assertOk()
+            ->assertSee('selon votre zone');
+    }
+
+    public function test_la_livraison_offerte_est_annoncee_comme_telle(): void
+    {
+        [$institut] = $this->boutique(1);
+        $institut->update(['boutique_frais_livraison' => 0]);
+
+        $this->get(route('shop.index', $institut->slug))
+            ->assertOk()
+            ->assertSee('Gratuite');
+    }
+
+    public function test_les_commandes_du_panier_sont_libellees_pour_les_lecteurs_ecran(): void
+    {
+        [$institut] = $this->boutique(1);
+
+        $this->get(route('shop.index', $institut->slug))
+            ->assertOk()
+            // Icônes seules sur mobile : sans libellé, les boutons sont muets.
+            ->assertSee('aria-label="Ouvrir mon panier"', false)
+            ->assertSee('aria-label="Fermer le panier"', false)
+            ->assertSee('aria-label="Diminuer la quantité"', false)
+            ->assertSee('aria-label="Augmenter la quantité"', false)
+            ->assertSee('aria-label="Retirer du panier"', false)
+            ->assertSee('aria-label="Rechercher un produit"', false);
+    }
 }

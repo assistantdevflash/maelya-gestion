@@ -327,32 +327,46 @@ Table des lignes de commande :
 - Favicon dynamique
 
 ### `boutique/index.blade.php`
-**Composant Alpine** : `panier()`
+**Composant Alpine** : `boutique()` (posé sur `<body>`)
+
+- **Rendu** : la grille produits, les filtres et le tri sont **rendus côté
+  serveur** (`?q`, `?categorie`, `?tri`, pagination). Alpine ne gère que le
+  panier : la page reste consultable et commandable sans JavaScript.
+
 - **État** :
-  * `items` : Tableau produits
-  * `montantPanier` : Total calculé
-  * `modalOuverte` : Boolean
-  * `modalCommandeOuverte` : Boolean
-  * `fraisLivraison` : From institut
-  * `formulaire` : Objet champs client
-  
+  * `panier` : articles `{id, nom, prix, stock, quantite, …}`, persistés dans
+    `localStorage['panier_<institut_id>']`
+  * `produits` : JSON des produits **de la page affichée** (résolution de
+    l'article ajouté et resynchronisation)
+  * `panierOpen` : ouverture du modal (verrouille le scroll via `overflow-hidden`)
+  * `fraisLivraison` : frais par défaut de l'établissement
+  * `toast` : notification éphémère
+
 - **Méthodes** :
-  * `init()` : Charge depuis localStorage
-  * `ajouterAuPanier(produit)`
-  * `augmenterQuantite(index)`
-  * `diminuerQuantite(index)`
-  * `retirerDuPanier(index)`
-  * `viderPanier()`
-  * `sauvegarder()` : Dans localStorage
-  * `ouvrirCommande()`
-  * `commander()` : Submit form
+  * `init()` : `lirePanier()` → filtre les prix nuls → `resynchroniserPanier()`
+    → ouverture du panier si `?panier=1` (le paramètre est alors retiré de
+    l'URL, les autres filtres sont conservés)
+  * `lirePanier()` / `sauvegarderPanier()` : tolérants (stockage corrompu ou
+    indisponible → panier vide, page toujours fonctionnelle)
+  * `resynchroniserPanier()` : reprend prix, nom et stock des produits visibles
+    et ramène les quantités au stock disponible
+  * `stockMax(item)` : `null` = stock illimité (produits legacy)
+  * `ajouterAuPanier(id)` / `augmenterQuantite(index)` / `diminuerQuantite(index)`
+    / `retirerDuPanier(index)`
+  * `totalArticles`, `sousTotal`, `total` (sous-total + frais de livraison)
 
 - **UI** :
-  * Header avec logo/nom
-  * Grille produits responsive (1-4 cols)
-  * Modal panier (slide-in bottom mobile)
-  * Modal commande avec formulaire
-  * Bouton panier flottant avec badge quantité
+  * Header : logo (`aUnLogo()` / `logo_url`), partage WhatsApp, bouton panier
+  * Grille produits responsive (2 → 4 colonnes), badges « Vedette » et stock faible
+  * Filtres : recherche serveur, puces de catégories avec compteurs, tri
+  * Modal panier (`role="dialog"`, fermeture par `Échap`, clic sur l'overlay)
+  * Bouton flottant « Commander » affichant le même total que le récapitulatif
+  * Cartes d'information (délai, paiement — adapté si le paiement en ligne est
+    actif, suivi)
+
+- **Le serveur revalide tout** au moment de la commande (`catalogue` transmis à
+  `boutique/commander.blade.php`) : le panier du navigateur n'est jamais la
+  source de vérité pour les prix et les stocks.
 
 ### `boutique/suivi.blade.php`
 - Badge statut coloré

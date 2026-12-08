@@ -105,7 +105,13 @@ class BoutiqueController extends Controller
 
         $recherche = trim((string) $request->input('q', ''));
         $categorie = $request->input('categorie');
-        $tri       = (string) $request->input('tri', 'reco');
+
+        // Un `tri` inconnu (vieux lien, paramètre bricolé) laissait le select
+        // sans option sélectionnée tout en gardant le paramètre dans les liens.
+        $tri = (string) $request->input('tri', 'reco');
+        if (! in_array($tri, ['reco', 'nom', 'prix_asc', 'prix_desc'], true)) {
+            $tri = 'reco';
+        }
 
         $base = $this->produitsBoutique($institut);
 
@@ -165,6 +171,19 @@ class BoutiqueController extends Controller
             'featured'           => (bool) $p->featured,
         ]);
 
+        $zonesLivraison = is_array($institut->boutique_zones_livraison)
+            ? $institut->boutique_zones_livraison
+            : [];
+
+        // Description partagée par la balise `description` et Open Graph : un
+        // texte identique pour toutes les boutiques n'apportait rien en SEO.
+        $description = trim(
+            'Commandez en ligne chez ' . $institut->nom
+            . ($institut->ville ? ' à ' . $institut->ville : '')
+            . ' : ' . \App\Helpers\TexteHelper::pluriel($produits->total(), 'produit', 'produits')
+            . ', livraison à domicile.'
+        );
+
         return view('boutique.index', [
             'institut'      => $institut,
             'produits'      => $produits,
@@ -174,8 +193,13 @@ class BoutiqueController extends Controller
             'recherche'     => $recherche,
             'categorieActive' => $categorie,
             'tri'           => $tri,
+            // Le récapitulatif du panier ne doit pas promettre le cash quand la
+            // boutique accepte aussi le paiement en ligne, ni un frais fixe
+            // quand le tarif dépend de la zone de livraison.
+            'paiementEnLigne' => $this->moyenPaiementEnLigne() !== null,
+            'aZonesLivraison' => $zonesLivraison !== [],
             'ogTitle'       => $institut->nom . ' - Boutique en ligne',
-            'ogDescription' => 'Découvrez nos produits et passez commande en ligne avec livraison à domicile',
+            'ogDescription' => \Illuminate\Support\Str::limit($description, 155),
             'ogImage'       => \App\Helpers\SeoHelper::imagePourInstitut($institut),
             // La catégorie et la page restent indexables, pas la recherche ni
             // le tri (contenu dupliqué).
