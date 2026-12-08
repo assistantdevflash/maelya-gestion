@@ -217,6 +217,37 @@ class RestaurantCommandeTest extends TestCase
         $this->assertNotNull($commande->servie_le);
     }
 
+    public function test_le_bouton_plats_remis_au_client_cloture_le_service(): void
+    {
+        $this->ouvrir()->assertRedirect();
+        $commande = RestaurantCommande::latest('created_at')->firstOrFail();
+
+        $html = $this->actingAs($this->admin)
+            ->get(route('dashboard.restaurant.commandes.show', $commande))
+            ->assertOk()
+            ->assertSee('Plats remis au client')
+            ->getContent();
+
+        $this->assertStringNotContainsString('Marquer servie', $html);
+
+        $this->actingAs($this->admin)
+            ->post(route('dashboard.restaurant.commandes.servie', $commande))
+            ->assertSessionHas('success');
+
+        $commande->refresh();
+
+        $this->assertSame('servie', $commande->statut);
+        $this->assertNotNull($commande->servie_le);
+        $this->assertSame('servi', $commande->lignes()->first()->statut);
+
+        // Une commande servie n'offre plus le bouton, mais reste à encaisser.
+        $this->actingAs($this->admin)
+            ->get(route('dashboard.restaurant.commandes.show', $commande))
+            ->assertOk()
+            ->assertDontSee('Plats remis au client')
+            ->assertSee('Encaisser');
+    }
+
     public function test_l_encaissement_cree_une_vente_rattachee_et_passe_la_commande_payee(): void
     {
         $this->ouvrir()->assertRedirect();

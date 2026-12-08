@@ -40,9 +40,9 @@
 
                 @if($commande->statut === 'en_cours')
                     <form method="POST" action="{{ route('dashboard.restaurant.commandes.servie', $commande) }}"
-                          data-confirm="Marquer la commande comme servie ?">
+                          data-confirm="Confirmer que les plats ont été remis au client ?">
                         @csrf
-                        <button type="submit" class="btn-primary text-sm">Marquer servie</button>
+                        <button type="submit" class="btn-primary text-sm">Plats remis au client</button>
                     </form>
                 @endif
 

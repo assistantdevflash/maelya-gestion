@@ -100,6 +100,13 @@ Le statut de la commande se déduit des lignes : elle passe à `servie` quand
 toutes ses lignes sont prêtes ou servies. L'encaissement, lui, reste une action
 explicite (on ne sait pas quand le client demande l'addition).
 
+`servie` signifie « les plats ne sont plus au passe, ils sont arrivés à table » :
+c'est distinct de `pret`, que la cuisine renseigne elle-même. Le bouton de la
+fiche commande s'appelle donc **Plats remis au client** ; il apparaît tant que
+la commande est `en_cours` et marque d'un coup les lignes restantes comme
+servies. Il ne touche pas à l'argent et ne libère pas la table : la table reste
+occupée tant que la commande n'est pas payée ou annulée.
+
 ### 3.3. Envoi en cuisine et écran Cuisine
 
 - **Envoyer en cuisine** fait passer les lignes `en_attente` à
