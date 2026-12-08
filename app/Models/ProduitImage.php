@@ -20,6 +20,6 @@ class ProduitImage extends Model
 
     public function getUrlAttribute(): string
     {
-        return asset('storage/' . $this->chemin);
+        return Produit::urlImage($this->chemin);
     }
 }

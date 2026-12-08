@@ -181,7 +181,7 @@
                     <a href="{{ $lien }}" class="relative block aspect-square bg-gray-100 dark:bg-slate-900 overflow-hidden">
                         @if($photo)
                             <img src="{{ \App\Services\ImageVariants::url($photo, 'thumb') }}"
-                                 srcset="{{ \App\Services\ImageVariants::srcset($photo) }}"
+                                 @if($srcset = \App\Services\ImageVariants::srcset($photo)) srcset="{{ $srcset }}" @endif
                                  sizes="(max-width: 640px) 50vw, 25vw"
                                  width="400" height="400"
                                  alt="{{ $p->nom }}" class="w-full h-full object-cover" loading="lazy" decoding="async">

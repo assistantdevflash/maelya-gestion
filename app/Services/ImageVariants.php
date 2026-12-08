@@ -31,6 +31,11 @@ class ImageVariants
             return null;
         }
 
+        // Visuel saisi par URL : aucune variante à générer.
+        if (preg_match('#^https?://#i', $chemin) === 1) {
+            return $chemin;
+        }
+
         $original = asset('storage/' . $chemin);
 
         if (! isset(self::LARGEURS[$taille])) {
@@ -66,6 +71,10 @@ class ImageVariants
      */
     public static function srcset(?string $chemin): ?string
     {
+        if ($chemin && preg_match('#^https?://#i', $chemin) === 1) {
+            return null;
+        }
+
         if (! $chemin) {
             return null;
         }

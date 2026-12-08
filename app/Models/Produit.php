@@ -22,12 +22,13 @@ class Produit extends Model
     protected $fillable = [
         'institut_id', 'categorie_id', 'fournisseur_id', 'nom', 'reference', 'code_barre',
         'prix_achat', 'cout_moyen_pondere', 'prix_vente', 'prix_promo', 'stock', 'seuil_alerte', 'unite',
-        'description', 'description_courte', 'photo', 'actif', 'visible_boutique', 'featured',
+        'description', 'description_courte', 'photo', 'actif', 'visible_boutique', 'visible_restaurant', 'featured',
     ];
 
     protected $casts = [
         'actif' => 'boolean',
         'visible_boutique' => 'boolean',
+        'visible_restaurant' => 'boolean',
         'featured' => 'boolean',
         'prix_achat' => 'integer',
         'cout_moyen_pondere' => 'integer',
@@ -115,13 +116,31 @@ class Produit extends Model
         return $this->hasOne(ProduitImage::class, 'produit_id')->where('is_principale', true)->orderBy('ordre');
     }
 
+    /**
+     * URL affichable pour un visuel produit.
+     *
+     * Une fiche peut pointer vers un fichier téléversé (`produits/xxx.jpg`)
+     * ou vers une URL distante saisie à la main : dans le second cas on la
+     * renvoie telle quelle, sans passer par le disque public.
+     */
+    public static function urlImage(?string $chemin): ?string
+    {
+        if (blank($chemin)) {
+            return null;
+        }
+
+        return preg_match('#^https?://#i', $chemin) === 1
+            ? $chemin
+            : asset('storage/'.$chemin);
+    }
+
     /** Retourne l'URL de la photo principale (images table prioritaire, fallback sur photo colonne) */
     public function getPhotoUrlAttribute(): ?string
     {
         $img = $this->imagePrincipale;
-        if ($img) return asset('storage/' . $img->chemin);
-        if ($this->photo) return asset('storage/' . $this->photo);
-        return null;
+        if ($img) return self::urlImage($img->chemin);
+
+        return self::urlImage($this->photo);
     }
 
     /**

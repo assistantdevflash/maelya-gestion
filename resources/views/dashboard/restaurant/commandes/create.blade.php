@@ -200,12 +200,18 @@
                         </template>
                     </div>
 
-                    <div x-show="articlesAffiches.length === 0" class="card p-6 text-center">
-                        <p class="text-sm text-gray-500 dark:text-slate-400">
+                    <div x-show="articlesAffiches.length === 0" class="card p-6 text-center space-y-1">
+                        {{-- Filtre sans résultat --}}
+                        <p x-show="recherche.trim() !== '' || sectionActive !== ''" class="text-sm text-gray-500 dark:text-slate-400">
                             Aucun article ne correspond à « <span class="font-semibold" x-text="recherche"></span> ».
                         </p>
-                        <p x-show="carte.length === 0" class="text-xs text-amber-600 dark:text-amber-400 mt-1">
-                            La carte est vide : créez vos plats dans <a href="{{ route('dashboard.restaurant.menu') }}" class="underline">Menu</a>.
+                        {{-- Onglet réellement vide --}}
+                        <p x-show="recherche.trim() === '' && sectionActive === '' && articles.length === 0"
+                           class="text-sm text-gray-500 dark:text-slate-400">
+                            <span x-show="onglet === 'carte'">La carte est vide : créez vos plats dans</span>
+                            <span x-show="onglet === 'bar'">Aucun produit n'est proposé au bar. Vérifiez</span>
+                            <a href="{{ route('dashboard.restaurant.menu') }}" x-show="onglet === 'carte'" class="underline">Menu</a>
+                            <a href="{{ route('dashboard.produits.index') }}" x-show="onglet === 'bar'" class="underline">Produits</a>.
                         </p>
                     </div>
                 </div>

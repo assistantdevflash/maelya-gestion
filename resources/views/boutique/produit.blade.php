@@ -84,7 +84,7 @@
             {{-- Image + navigation --}}
             <div class="relative bg-white dark:bg-slate-800 rounded-2xl overflow-hidden">
                 <template x-if="lightboxImage">
-                    <img :src="'/storage/' + lightboxImage" :alt="'{{ $produit->nom }}'" class="w-full max-h-[70vh] object-contain">
+                    <img :src="urlImage(lightboxImage)" :alt="'{{ $produit->nom }}'" class="w-full max-h-[70vh] object-contain">
                 </template>
 
                 {{-- ⚠️ `x-if` n'accepte qu'UN SEUL élément racine : avec deux
@@ -117,7 +117,7 @@
                         <button @click="lightboxIndex = i"
                                 :class="lightboxIndex === i ? 'ring-2 ring-white opacity-100' : 'opacity-60 hover:opacity-100'"
                                 class="w-16 h-16 rounded-lg overflow-hidden flex-shrink-0 transition-all">
-                            <img :src="'/storage/' + img" alt="" class="w-full h-full object-cover">
+                            <img :src="urlImage(img)" alt="" class="w-full h-full object-cover">
                         </button>
                     </template>
                 </div>
@@ -192,7 +192,7 @@
             <div class="aspect-square bg-white dark:bg-slate-800 rounded-2xl overflow-hidden border border-gray-200 dark:border-slate-700 shadow-sm cursor-zoom-in"
                  @click="openLightbox(0)">
                 @if($galleryChemins->isNotEmpty())
-                    <img :src="variantes[activeImg]?.medium || ('/storage/' + activeImg)"
+                    <img :src="variantes[activeImg]?.medium || urlImage(activeImg)"
                          :srcset="variantes[activeImg]?.srcset || null"
                          sizes="(max-width: 1024px) 100vw, 50vw"
                          width="800" height="800"
@@ -442,6 +442,12 @@
 
             get totalArticles() {
                 return this.panier.reduce((sum, item) => sum + item.quantite, 0);
+            },
+
+            /** Un visuel peut être un fichier local ou une adresse distante. */
+            urlImage(chemin) {
+                if (! chemin) return '';
+                return /^https?:\/\//i.test(chemin) ? chemin : ('/storage/' + chemin);
             },
 
             get lightboxImage() {

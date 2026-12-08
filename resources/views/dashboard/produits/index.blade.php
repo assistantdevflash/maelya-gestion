@@ -166,7 +166,7 @@
                             <td class="px-4 py-3">
                                 <div class="flex items-center gap-3">
                                     @if($produit->photo)
-                                        <img src="{{ asset('storage/' . $produit->photo) }}" alt="{{ $produit->nom }}"
+                                        <img src="{{ \App\Models\Produit::urlImage($produit->photo) }}" alt="{{ $produit->nom }}"
                                              class="w-10 h-10 rounded-lg object-cover border border-gray-200 dark:border-slate-700 flex-shrink-0">
                                     @else
                                         <div class="w-10 h-10 rounded-lg bg-emerald-100/40 dark:bg-emerald-400/25 flex items-center justify-center flex-shrink-0">

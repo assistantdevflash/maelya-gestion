@@ -312,6 +312,9 @@ class RestaurantCommandeController extends Controller
         return Produit::query()
             ->with('categorie')
             ->where('actif', true)
+            // Masqué au bar = absent de la prise de commande, sans sortir du
+            // catalogue ni du stock (il reste vendable en caisse/boutique).
+            ->where('visible_restaurant', true)
             ->orderBy('nom')
             ->get(['id', 'nom', 'prix_vente', 'prix_promo', 'stock', 'categorie_id'])
             ->map(fn (Produit $produit) => [

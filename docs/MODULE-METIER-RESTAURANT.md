@@ -184,8 +184,28 @@ rend vendables dans la commande, sans créer un second catalogue.
 - L'**encaissement ne change pas** : il reste un item de vente agrégé. Les
   produits sont tracés par `mouvements_stock` et par les lignes de commande.
 
+- **Visibilité au bar** : `produits.visible_restaurant` (défaut `true`). Le
+  réglage « Visible au bar » de la fiche produit est indépendant de `actif` et
+  de `visible_boutique` : un produit masqué au bar reste au catalogue, dans le
+  stock et vendable en caisse ou en boutique. Il n'est simplement plus proposé
+  au serveur. La carte n'apparaît que si le module restaurant est actif.
+
 L'écran **Menu** reste celui de la carte (plats) ; les produits se gèrent dans
 **Produits** (catalogue, stock, seuil d'alerte), qui existait déjà.
+
+**Visuels par URL.** La fiche produit accepte un visuel téléversé *ou* une
+adresse (`photo_url` pour l'image principale, champ « ajouter par adresse »
+pour la galerie). L'adresse est stockée telle quelle dans `produits.photo` /
+`produit_images.chemin` :
+
+- `Produit::urlImage()` renvoie l'URL intacte si elle commence par `http(s)://`,
+  sinon l'URL du disque public — un seul point de vérité pour toutes les vues
+  (liste, fiche, caisse, boutique) ;
+- `ImageVariants` ne génère aucune variante pour une adresse distante (elle est
+  servie telle quelle) ;
+- la suppression d'un visuel ne touche au disque que s'il s'agit d'un fichier
+  local ;
+- un fichier téléversé reste **prioritaire** sur l'adresse saisie.
 
 ### 3.6. Encaissement
 
@@ -665,10 +685,11 @@ dans la sidebar.
 | `tests/Feature/Restaurant/RestaurantCommandeTest.php` | ouverture (numéro, calcul du total, couverts), prix relus en base (prix falsifié ignoré), table occupée refusée, table obligatoire sur place, envoi en cuisine, ligne prête → commande `servie`, **ajout d'un plat après envoi en cuisine**, **ajout d'un plat hors carte**, **refus si ni plat ni désignation**, encaissement total / partiel, dépassement refusé, annulation avec avoir, refus d'annulation si payée, droits employé, ticket PDF (`%PDF`), ajout refusé après paiement, menu dans le formulaire, recherche client |
 | `tests/Feature/Restaurant/RestaurantSalleMenuTest.php` | salle par zone, unicité du nom (insensible à la casse), renommage / désactivation, suppression refusée si commande liée, occupation déduite, sections standard en un clic, CRUD plat, garde-fous de suppression (section non vide, plat commandé), plat désactivé absent du formulaire mais lisible sur la commande, droits employé |
 | `tests/Feature/Restaurant/RestaurantStatistiqueRechercheTest.php` | recette / ticket moyen / plats, exclusion des annulées, statistiques réservées admin-gérant, recherche globale par numéro et par table, aucun résultat sans module |
+| `tests/Feature/Dashboard/ProduitMediaEtBarTest.php` | photo principale par URL (accesseur intact), URL invalide refusée, fichier prioritaire sur l'adresse, remplacement et suppression sans toucher au disque, galerie par URL (mélange fichiers/adresses, limite de 5, adresse `javascript:` refusée), `visible_restaurant` par défaut et modifiable, produit masqué absent de la commande mais conservé au catalogue |
 | `tests/Feature/Restaurant/RestaurantSelecteurTest.php` | sections marquées `restaurant` seules proposées, repli sur tout le catalogue si aucune section n'est marquée, création de section marquée, rattachement d'une catégorie existante, grille (tuiles, stock, rupture désactivée) à la place de la liste déroulante, ajout depuis la fiche par recherche, champs soumis toujours valides |
 | `tests/Feature/Restaurant/RestaurantProduitTest.php` | vente d'un produit dans la commande (ligne `servi`, prix en base, prix promo), prix falsifié ignoré, sortie de stock tracée (`mouvements_stock`), refus si stock insuffisant sans créer de ligne, produit d'un autre établissement refusé, produit absent de l'écran Cuisine et du bouton d'envoi, retour en stock au retrait de la ligne et à l'annulation, produits en rupture grisés dans le formulaire |
 
-Total livré : **69 tests, 329 assertions** (suite complète : 1200 tests).
+Total livré : **69 tests, 329 assertions** (suite complète : 1213 tests, module restaurant + visuels produits).
 
 Points explicitement couverts :
 
@@ -695,6 +716,12 @@ Points explicitement couverts :
 La migration rattache automatiquement les types dont le code correspond ; le
 passage par l'administration reste la voie normale pour un type au libellé
 inhabituel.
+
+### Masquer un produit au bar
+
+**Produits** → fiche du produit → carte **Bar / Restaurant** → basculer
+**Visible au bar**. Le produit disparaît de la prise de commande au prochain
+chargement ; il reste au catalogue, dans le stock et vendable en caisse.
 
 ### Délimiter la carte
 

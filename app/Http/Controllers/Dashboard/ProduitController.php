@@ -277,6 +277,9 @@ class ProduitController extends Controller
             'description' => ['nullable', 'string', 'max:500'],
             'description_courte' => ['nullable', 'string', 'max:255'],
             'photo' => ['nullable', 'image', 'max:2048'],
+            'photo_url' => ['nullable', 'url:http,https', 'max:2048'],
+        ], [
+            'photo_url.url' => 'L\'adresse de l\'image doit commencer par http:// ou https://.',
         ]);
 
         // Prix promo ne doit pas dépasser le prix de vente
@@ -290,11 +293,16 @@ class ProduitController extends Controller
 
         $data['prix_achat'] = $data['prix_achat'] ?? 0;
         $data['featured'] = $request->boolean('featured', false);
+        $data['visible_restaurant'] = $request->boolean('visible_restaurant', true);
 
-        // Upload photo optionnelle
+        // Photo : fichier téléversé prioritaire, sinon URL saisie à la main.
         if ($request->hasFile('photo')) {
             $data['photo'] = $request->file('photo')->store('produits', 'public');
+        } elseif (filled($data['photo_url'] ?? null)) {
+            $data['photo'] = trim($data['photo_url']);
         }
+
+        unset($data['photo_url']);
 
         // Un produit sans visuel ne s'affiche pas en boutique : la vitrine
         // montrerait un pictogramme gris à la place de la photo.
@@ -342,6 +350,9 @@ class ProduitController extends Controller
             'description' => ['nullable', 'string', 'max:500'],
             'description_courte' => ['nullable', 'string', 'max:255'],
             'photo' => ['nullable', 'image', 'max:2048'],
+            'photo_url' => ['nullable', 'url:http,https', 'max:2048'],
+        ], [
+            'photo_url.url' => 'L\'adresse de l\'image doit commencer par http:// ou https://.',
         ]);
 
         if (!empty($data['prix_promo']) && $data['prix_promo'] >= $data['prix_vente']) {
@@ -354,19 +365,21 @@ class ProduitController extends Controller
 
         $data['prix_achat'] = $data['prix_achat'] ?? 0;
         $data['featured'] = $request->boolean('featured', false);
+        $data['visible_restaurant'] = $request->boolean('visible_restaurant', true);
 
-        // Upload photo optionnelle (remplace l'ancienne si existante)
+        // Photo : fichier téléversé prioritaire, sinon URL saisie à la main.
         if ($request->hasFile('photo')) {
-            if ($produit->photo && \Storage::disk('public')->exists($produit->photo)) {
-                \Storage::disk('public')->delete($produit->photo);
-            }
+            $this->supprimerFichierPhoto($produit->photo);
             $data['photo'] = $request->file('photo')->store('produits', 'public');
+        } elseif (filled($data['photo_url'] ?? null)) {
+            $this->supprimerFichierPhoto($produit->photo);
+            $data['photo'] = trim($data['photo_url']);
         } elseif ($request->input('supprimer_photo')) {
-            if ($produit->photo && \Storage::disk('public')->exists($produit->photo)) {
-                \Storage::disk('public')->delete($produit->photo);
-            }
+            $this->supprimerFichierPhoto($produit->photo);
             $data['photo'] = null;
         }
+
+        unset($data['photo_url']);
 
         // Publication possible seulement si le produit a un visuel :
         // photo envoyée, photo conservée, ou galerie existante.
@@ -389,6 +402,18 @@ class ProduitController extends Controller
         }
 
         return $redirection;
+    }
+
+    /** Supprime le fichier local d'un visuel — jamais une URL distante. */
+    private function supprimerFichierPhoto(?string $photo): void
+    {
+        if (! $photo || preg_match('#^https?://#i', $photo) === 1) {
+            return;
+        }
+
+        if (\Storage::disk('public')->exists($photo)) {
+            \Storage::disk('public')->delete($photo);
+        }
     }
 
     public function destroy(Produit $produit)

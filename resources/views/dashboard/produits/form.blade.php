@@ -247,7 +247,7 @@
                     </div>
                     <div class="card-body space-y-3">
                         @if($isEdit && $produit->photo)
-                            <img src="{{ asset('storage/' . $produit->photo) }}" alt="{{ $produit->nom }}"
+                            <img src="{{ \App\Models\Produit::urlImage($produit->photo) }}" alt="{{ $produit->nom }}"
                                  class="w-full aspect-square object-cover rounded-xl border border-gray-200 dark:border-slate-700">
                             <label class="flex items-center gap-2 text-sm text-red-500 hover:text-red-700 cursor-pointer">
                                 <input type="checkbox" name="supprimer_photo" value="1" class="rounded">
@@ -262,6 +262,16 @@
                             <label class="form-label text-xs">{{ ($isEdit && $produit->photo) ? 'Remplacer la photo' : 'Ajouter une photo' }}</label>
                             <input type="file" name="photo" accept="image/*" class="form-input text-sm">
                             <p class="text-xs text-gray-400 mt-1">JPG, PNG, WebP · Max 2 Mo</p>
+                        </div>
+                        <div class="border-t border-gray-100 dark:border-slate-700 pt-3">
+                            <label class="form-label text-xs">… ou une adresse d'image</label>
+                            <input type="url" name="photo_url" value="{{ old('photo_url') }}"
+                                   maxlength="2048" placeholder="https://exemple.com/photo.jpg"
+                                   class="form-input text-sm">
+                            <p class="text-xs text-gray-400 mt-1">
+                                Adresse complète (http:// ou https://). Le fichier téléversé reste prioritaire.
+                            </p>
+                            @error('photo_url') <p class="form-error">{{ $message }}</p> @enderror
                         </div>
                         @error('photo') <p class="form-error">{{ $message }}</p> @enderror
                     </div>
@@ -313,6 +323,34 @@
                     </div>
                 </div>
 
+                @if(auth()->user()->aModule('restaurant'))
+                <div class="card"
+                     x-data="{ visibleBar: {{ old('visible_restaurant', $produit->visible_restaurant ?? true) ? 'true' : 'false' }} }">
+                    <div class="card-header">
+                        <h2 class="text-base font-semibold text-gray-900 dark:text-white">Bar / Restaurant</h2>
+                    </div>
+                    <div class="card-body space-y-3">
+                        <div class="flex items-center justify-between gap-3">
+                            <div class="flex-1 min-w-0">
+                                <p class="text-sm font-medium text-gray-900 dark:text-white">Visible au bar</p>
+                                <p class="text-xs text-gray-500">Proposé à la prise de commande du restaurant</p>
+                            </div>
+                            <button type="button" @click="visibleBar = !visibleBar"
+                                    :class="visibleBar ? 'bg-emerald-600' : 'bg-gray-300 dark:bg-slate-600'"
+                                    class="relative inline-flex h-6 w-11 flex-shrink-0 rounded-full transition-colors duration-200 ease-in-out cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2">
+                                <span :class="visibleBar ? 'translate-x-5' : 'translate-x-0.5'"
+                                      class="inline-block mt-0.5 h-5 w-5 transform rounded-full bg-white shadow transition-transform duration-200 ease-in-out"></span>
+                            </button>
+                            <input type="hidden" name="visible_restaurant" :value="visibleBar ? '1' : '0'">
+                        </div>
+                        <p class="text-xs text-gray-400">
+                            Masqué, le produit reste au catalogue et dans le stock : il n'est simplement plus
+                            proposé au serveur.
+                        </p>
+                    </div>
+                </div>
+                @endif
+
                 <div class="flex flex-col gap-3">
                     <button type="submit" class="btn-primary w-full justify-center py-3 text-base">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
@@ -352,7 +390,7 @@
         $imagesData = ($images ?? collect())->map(function($img) {
             return [
                 'id'           => $img->id,
-                'url'          => asset('storage/' . $img->chemin),
+                'url'          => \App\Models\Produit::urlImage($img->chemin),
                 'is_principale' => $img->is_principale ? true : false,
             ];
         })->values()->toArray();
@@ -466,6 +504,27 @@
                     </label>
                 </div>
 
+                {{-- Ajout par adresse : même endpoint, champ `urls[]` --}}
+                <div x-show="images.length < max" class="border-t border-gray-100 dark:border-slate-700 pt-4 space-y-2">
+                    <label class="form-label text-xs">… ou ajoutez des images par adresse</label>
+                    <div class="flex flex-col sm:flex-row gap-2">
+                        <input type="url" x-model="urlInput" maxlength="2048"
+                               placeholder="https://exemple.com/galerie-1.jpg"
+                               @keydown.enter.prevent="addByUrl()"
+                               class="form-input text-sm flex-1">
+                        <button type="button" @click="addByUrl()"
+                                :disabled="uploading || ! urlInput.trim()"
+                                :class="(uploading || ! urlInput.trim()) ? 'opacity-50 cursor-not-allowed' : ''"
+                                class="btn-outline text-sm whitespace-nowrap">
+                            Ajouter l'adresse
+                        </button>
+                    </div>
+                    <p class="text-xs text-gray-400">
+                        Une adresse par ajout · <span x-text="max - images.length"></span>
+                        <span x-text="(max - images.length) > 1 ? 'emplacements restants' : 'emplacement restant'"></span>
+                    </p>
+                </div>
+
                 <div x-show="images.length >= max"
                      class="text-sm text-amber-600 dark:text-amber-400 flex items-center gap-2">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
@@ -484,7 +543,53 @@
             uploadProgress: 0,
             errorMsg: '',
             dragging: false,
+            urlInput: '',
             max,
+
+            /** Ajout d'une image de galerie par adresse (pas de téléversement). */
+            async addByUrl() {
+                this.errorMsg = '';
+                const url = this.urlInput.trim();
+
+                if (url === '') return;
+
+                if (! /^https?:\/\//i.test(url)) {
+                    this.errorMsg = 'L\'adresse doit commencer par http:// ou https://.';
+                    return;
+                }
+
+                if (this.images.length >= this.max) {
+                    this.errorMsg = 'Limite de ' + this.max + ' images atteinte.';
+                    return;
+                }
+
+                const formData = new FormData();
+                formData.append('urls[]', url);
+                formData.append('_token', csrf);
+
+                this.uploading = true;
+
+                try {
+                    const reponse = await fetch(uploadUrl, {
+                        method: 'POST',
+                        headers: { 'Accept': 'application/json' },
+                        body: formData,
+                    });
+                    const data = await reponse.json();
+
+                    if (! reponse.ok) {
+                        this.errorMsg = data.error ?? Object.values(data.errors ?? {}).flat().join(' ');
+                        return;
+                    }
+
+                    data.images.forEach(img => this.images.push(img));
+                    this.urlInput = '';
+                } catch (e) {
+                    this.errorMsg = 'Impossible d\'ajouter cette adresse.';
+                } finally {
+                    this.uploading = false;
+                }
+            },
 
             handleFiles(event) {
                 const files = Array.from(event.target.files);

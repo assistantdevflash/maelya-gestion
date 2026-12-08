@@ -158,7 +158,7 @@ class BoutiqueController extends Controller
             'prix_vente'         => $p->prix_vente,
             'prix_promo'         => $p->prix_promo,
             'stock'              => $p->stock,
-            'photo'              => $p->imagePrincipale?->chemin ?? $p->photo,
+            'photo'              => \App\Models\Produit::urlImage($p->imagePrincipale?->chemin ?? $p->photo),
             'categorie'          => $p->categorie?->nom,
             'categorie_id'       => $p->categorie_id,
             'description_courte' => $p->description_courte,
