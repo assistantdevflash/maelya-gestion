@@ -251,4 +251,95 @@ class ProduitMediaEtBarTest extends TestCase
 
         $this->assertFalse($produit->fresh()->visible_restaurant);
     }
+
+    public function test_la_liste_propose_la_bascule_du_bar_avec_le_module(): void
+    {
+        $produit = Produit::create($this->donnees());
+
+        $html = $this->actingAs($this->admin)
+            ->get(route('dashboard.produits.index'))
+            ->assertOk()
+            ->getContent();
+
+        // L'URL est injectée en JSON : les « / » y sont échappés, on teste le nom
+        // de la route plutôt que l'URL complète.
+        $this->assertStringContainsString('toggle-bar', $html);
+    }
+
+    public function test_la_liste_masque_la_bascule_du_bar_sans_module(): void
+    {
+        $salon = $this->creerAdmin(['role' => 'admin'], ['type' => 'salon_coiffure']);
+        $produit = Produit::create([
+            'institut_id' => $salon->institut_id,
+            'nom' => 'Shampoing',
+            'prix_vente' => 3000,
+            'stock' => 5,
+            'seuil_alerte' => 1,
+            'unite' => 'flacon',
+        ]);
+
+        $html = $this->actingAs($salon)
+            ->get(route('dashboard.produits.index'))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringNotContainsString('toggle-bar', $html);
+    }
+
+    public function test_la_fiche_produit_masque_le_reglage_bar_sans_module(): void
+    {
+        $salon = $this->creerAdmin(['role' => 'admin'], ['type' => 'salon_coiffure']);
+        $produit = Produit::create([
+            'institut_id' => $salon->institut_id,
+            'nom' => 'Shampoing',
+            'prix_vente' => 3000,
+            'stock' => 5,
+            'seuil_alerte' => 1,
+            'unite' => 'flacon',
+        ]);
+
+        $this->actingAs($salon)
+            ->get(route('dashboard.produits.edit', $produit))
+            ->assertOk()
+            ->assertDontSee('Visible au bar');
+    }
+
+    public function test_la_bascule_du_bar_change_le_reglage(): void
+    {
+        $produit = Produit::create($this->donnees(['visible_restaurant' => true]));
+
+        $this->actingAs($this->admin)
+            ->postJson(route('dashboard.produits.toggle-bar', $produit))
+            ->assertOk()
+            ->assertJsonPath('visible_restaurant', false);
+
+        $this->assertFalse($produit->fresh()->visible_restaurant);
+
+        $this->actingAs($this->admin)
+            ->postJson(route('dashboard.produits.toggle-bar', $produit))
+            ->assertOk()
+            ->assertJsonPath('visible_restaurant', true);
+
+        $this->assertTrue($produit->fresh()->visible_restaurant);
+    }
+
+    public function test_la_bascule_du_bar_est_refusee_sans_module(): void
+    {
+        $salon = $this->creerAdmin(['role' => 'admin'], ['type' => 'salon_coiffure']);
+        $produit = Produit::create([
+            'institut_id' => $salon->institut_id,
+            'nom' => 'Shampoing',
+            'prix_vente' => 3000,
+            'stock' => 5,
+            'seuil_alerte' => 1,
+            'unite' => 'flacon',
+            'visible_restaurant' => true,
+        ]);
+
+        $this->actingAs($salon)
+            ->postJson(route('dashboard.produits.toggle-bar', $produit))
+            ->assertForbidden();
+
+        $this->assertTrue($produit->fresh()->visible_restaurant);
+    }
 }

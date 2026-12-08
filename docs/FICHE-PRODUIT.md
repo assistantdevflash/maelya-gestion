@@ -25,7 +25,7 @@ et à l'édition) et du `ProduitController`.
 | `photos[]` | non | 5 images max, 5 Mo chacune (création uniquement) |
 | `image_urls` | non | une adresse par ligne (création uniquement) |
 | `visible_boutique` | — | forcée à `false` sans visuel (avertissement) |
-| `visible_restaurant` | — | proposé au bar du restaurant (module actif) |
+| `visible_restaurant` | — | proposé au bar du restaurant (module actif) ; bascule aussi disponible depuis la **liste des produits** |
 | `featured` | — | mis en avant dans la boutique |
 
 ## Description longue (éditeur riche)
@@ -56,6 +56,17 @@ et à l'édition) et du `ProduitController`.
 - Suppression : le disque n'est touché que pour un fichier local.
 - Un fichier téléversé est toujours prioritaire sur `photo_url`.
 - Sans photo principale, la première image de la galerie devient la couverture.
+
+## Visibilité au bar depuis la liste
+
+- Icône verre dans la colonne **Actions** (à côté des bascules boutique et
+  vedette), sans rechargement de page : `POST dashboard.produits.toggle-bar`
+  répond en JSON et met à jour l'état local.
+- Le bouton n'est rendu **que** si `auth()->user()->aModule('restaurant')` ;
+  sinon l'URL injectée dans le composant vaut `null` et aucune action n'est
+  possible.
+- La route elle-même répond **403** sans le module : une requête forgée ne peut
+  pas modifier un réglage qui ne concerne pas l'établissement.
 
 ## Points d'attention (bugs corrigés)
 

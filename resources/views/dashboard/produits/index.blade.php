@@ -1,4 +1,5 @@
 <x-dashboard-layout>
+    @php $moduleRestaurant = auth()->user()->aModule('restaurant'); @endphp
     <div class="space-y-5"
          x-data="{
             selection: [],
@@ -151,12 +152,19 @@
                     </thead>
                     <tbody class="divide-y divide-gray-50">
                         @foreach($produits as $produit)
+                        @php
+                            // null quand l'établissement n'a pas la couche restaurant :
+                            // aucun bouton n'est rendu et le composant ignore l'action.
+                            $urlBar = $moduleRestaurant ? route('dashboard.produits.toggle-bar', $produit) : null;
+                        @endphp
                         <tr class="hover:bg-gray-50 group transition-colors"
                             x-data="ligneProduit(
                                 @js(route('dashboard.produits.toggle-visible', $produit)),
                                 @js(route('dashboard.produits.toggle-featured', $produit)),
+                                @js($urlBar),
                                 {{ $produit->visible_boutique ? 'true' : 'false' }},
-                                {{ $produit->featured ? 'true' : 'false' }}
+                                {{ $produit->featured ? 'true' : 'false' }},
+                                {{ $produit->visible_restaurant ? 'true' : 'false' }}
                             )">
                             <td class="px-4 py-3">
                                 <input type="checkbox" x-model="selection" value="{{ $produit->id }}"
@@ -237,6 +245,17 @@
                                             class="btn-icon disabled:opacity-40">
                                         <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
                                     </button>
+                                    @if($moduleRestaurant)
+                                        {{-- Bascule « visible au bar » (module restaurant uniquement) --}}
+                                        <button type="button" @click="basculerBar()" :disabled="enCours"
+                                                :title="auBar ? 'Proposé au bar (cliquer pour retirer)' : 'Masqué au bar (cliquer pour proposer)'"
+                                                :class="auBar ? 'text-emerald-500 hover:text-emerald-700' : 'text-gray-300 hover:text-emerald-400'"
+                                                class="btn-icon disabled:opacity-40">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 21h8M12 15v6M6 3h12l-6 9-6-9z"/>
+                                            </svg>
+                                        </button>
+                                    @endif
                                     <a href="{{ route('dashboard.produits.edit', $produit) }}"
                                        class="btn-icon text-gray-400 hover:text-primary-600" title="Voir / Modifier">
                                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -717,12 +736,14 @@
  * toute la liste. On appelle maintenant la même route en JSON et on met à jour
  * la ligne, avec retour arrière si le serveur refuse (produit sans image).
  */
-function ligneProduit(urlBoutique, urlVedette, visible, vedette) {
+function ligneProduit(urlBoutique, urlVedette, urlBar, visible, vedette, auBar) {
     return {
         urlBoutique,
         urlVedette,
+        urlBar,
         visible,
         vedette,
+        auBar,
         enCours: false,
         feedback: '',
         feedbackErreur: false,
@@ -798,6 +819,18 @@ function ligneProduit(urlBoutique, urlVedette, visible, vedette) {
             if (data) {
                 this.vedette = data.featured;
                 this.signaler(data.featured ? 'Mis en vedette' : 'Retiré des vedettes');
+            }
+        },
+
+        /** Module restaurant absent : aucun bouton n'est rendu et urlBar vaut null. */
+        async basculerBar() {
+            if (! this.urlBar) return;
+
+            const data = await this.appeler(this.urlBar);
+
+            if (data) {
+                this.auBar = data.visible_restaurant;
+                this.signaler(data.visible_restaurant ? 'Proposé au bar' : 'Retiré du bar');
             }
         },
     };

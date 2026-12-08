@@ -522,6 +522,7 @@ Route::middleware(['auth', 'abonnement.actif', 'email.verifie'])->prefix('dashbo
             Route::resource('produits', ProduitController::class);
             Route::post('produits/{produit}/toggle-visible', [ProduitController::class, 'toggleVisible'])->name('produits.toggle-visible');
             Route::post('produits/{produit}/toggle-featured', [ProduitController::class, 'toggleFeatured'])->name('produits.toggle-featured');
+            Route::post('produits/{produit}/toggle-bar', [ProduitController::class, 'toggleBar'])->name('produits.toggle-bar');
             // Images produit
             Route::post('produits/{produit}/images', [\App\Http\Controllers\Dashboard\ProduitImageController::class, 'store'])->name('produits.images.store');
             Route::get('produits/{produit}/images-json', [\App\Http\Controllers\Dashboard\ProduitImageController::class, 'indexJson'])->name('produits.images.json');

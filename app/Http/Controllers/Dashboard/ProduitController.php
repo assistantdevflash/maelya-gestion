@@ -577,6 +577,33 @@ class ProduitController extends Controller
     }
 
     /**
+     * Basculer la visibilité au bar du restaurant.
+     *
+     * Réservé aux établissements qui ont la couche restaurant : la route est
+     * refusée (403) sinon, pour qu'aucune requête forgée ne modifie un réglage
+     * qui ne concerne pas l'établissement.
+     */
+    public function toggleBar(Request $request, Produit $produit)
+    {
+        if (! Auth::user()->aModule('restaurant')) {
+            abort(403, 'Le module restaurant n\'est pas actif pour cet établissement.');
+        }
+
+        $newValue = ! $produit->visible_restaurant;
+        $produit->update(['visible_restaurant' => $newValue]);
+
+        Cache::forget('caisse_catalog_'.$produit->institut_id);
+
+        $message = $newValue
+            ? "« {$produit->nom} » proposé au bar du restaurant."
+            : "« {$produit->nom} » retiré du bar (il reste au catalogue).";
+
+        return $request->wantsJson()
+            ? response()->json(['ok' => true, 'visible_restaurant' => $newValue, 'message' => $message])
+            : back()->with('success', $message);
+    }
+
+    /**
      * Basculer le statut "en vedette" d'un produit
      */
     public function toggleFeatured(Request $request, Produit $produit)
