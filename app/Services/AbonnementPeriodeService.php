@@ -84,6 +84,46 @@ class AbonnementPeriodeService
     }
 
     /**
+     * Valeur des jours déjà payés et non consommés de l'abonnement en cours.
+     *
+     * Sert de crédit sur une mise à niveau : le client paie le nouveau plan au
+     * prix plein, mais on lui déduit ce qu'il a déjà réglé et qu'il n'utilisera
+     * pas (la nouvelle période démarre aujourd'hui). Sans cela, monter en gamme
+     * revenait à offrir ses jours restants à l'éditeur.
+     *
+     * @return array{jours: int, montant: int}
+     */
+    public function creditMiseANiveau(?Abonnement $ancien): array
+    {
+        $aucun = ['jours' => 0, 'montant' => 0];
+
+        if (! $ancien || ! $ancien->expire_le || (int) $ancien->montant <= 0) {
+            return $aucun;
+        }
+
+        $aujourdhui = now()->startOfDay();
+        $fin        = $ancien->expire_le->copy()->startOfDay();
+
+        if ($fin->lessThanOrEqualTo($aujourdhui)) {
+            return $aucun;
+        }
+
+        // Convention identique à `calculer()` : la période va de `debut_le` à
+        // `expire_le`, on valorise chaque jour restant au prorata.
+        $joursRestants = (int) round(abs($aujourdhui->diffInDays($fin)));
+        $debut         = $ancien->debut_le?->copy()->startOfDay() ?? $aujourdhui;
+        $joursPeriode  = max(1, (int) round(abs($debut->diffInDays($fin))));
+
+        $montant = (int) round(($ancien->montant / $joursPeriode) * $joursRestants);
+
+        return [
+            'jours' => $joursRestants,
+            // Jamais plus que ce qui a été réellement payé.
+            'montant' => max(0, min($montant, (int) $ancien->montant)),
+        ];
+    }
+
+    /**
      * Active l'abonnement, clôture le précédent si nécessaire et renvoie la
      * période retenue.
      *

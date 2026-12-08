@@ -1,5 +1,5 @@
 <x-dashboard-layout>
-<div class="max-w-3xl mx-auto space-y-8 py-4" x-data="souscrire({{ $plan->prixEffectif() }}, {{ $plan->prixPourPeriode('trimestre') }}, {{ $plan->prixPourPeriode('semestre') }}, {{ $plan->prixPourPeriode('annuel') }}, {{ $plan->prixPourPeriode('triennal') }}, '{{ $periode }}', @js($etablissements->where('optionActive', true)->pluck('id')->values()->all()))">
+<div class="max-w-3xl mx-auto space-y-8 py-4" x-data="souscrire({{ $plan->prixEffectif() }}, {{ $plan->prixPourPeriode('trimestre') }}, {{ $plan->prixPourPeriode('semestre') }}, {{ $plan->prixPourPeriode('annuel') }}, {{ $plan->prixPourPeriode('triennal') }}, '{{ $periode }}', @js($etablissements->where('optionActive', true)->pluck('id')->values()->all()), {{ (int) ($credit['montant'] ?? 0) }}, {{ (int) ($credit['jours'] ?? 0) }})">
 
     {{-- Fil d'Ariane --}}
     <nav class="flex items-center gap-2 text-sm text-gray-500 dark:text-slate-400">
@@ -256,6 +256,19 @@
                         </p>
                     </div>
 
+                    {{-- Crédit de mise à niveau --}}
+                    <div x-show="creditApplique() > 0" x-cloak
+                         class="flex items-center justify-between pt-4 mt-1 gap-4">
+                        <div class="min-w-0">
+                            <span class="text-sm font-semibold text-emerald-700 dark:text-emerald-300">Crédit mise à niveau</span>
+                            <p class="text-xs text-gray-500 dark:text-slate-400">
+                                <span x-text="creditJours"></span> jour(s) restant(s) déjà payé(s) — déduits du montant
+                            </p>
+                        </div>
+                        <span class="text-sm font-bold text-emerald-700 dark:text-emerald-300 whitespace-nowrap"
+                              x-text="'− ' + creditFormate() + ' FCFA'"></span>
+                    </div>
+
                     {{-- Total --}}
                     <div class="pt-4 mt-1 border-t-2 border-primary-300 dark:border-primary-600 flex justify-between items-center">
                         <span class="text-lg font-bold text-gray-900 dark:text-white">Total à payer</span>
@@ -265,8 +278,8 @@
             </div>
         </div>
 
-        {{-- Section 3 : Paiement --}}
-        <div class="card">
+        {{-- Section 3 : Paiement — masquée quand le crédit couvre tout --}}
+        <div class="card" x-show="netAPayer() > 0" x-cloak>
             <div class="card-header">
                 <h2 class="text-lg font-semibold text-gray-900 dark:text-white">3. Moyen de paiement</h2>
             </div>
@@ -430,6 +443,29 @@
             </div>
         </div>
 
+        {{-- Section 3 bis : rien à payer, le crédit couvre tout --}}
+        <div class="card border-2 border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/30"
+             x-show="netAPayer() <= 0" x-cloak>
+            <div class="card-body space-y-4">
+                <div class="flex items-start gap-3">
+                    <svg class="w-6 h-6 text-emerald-600 dark:text-emerald-400 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    <div>
+                        <h2 class="text-lg font-semibold text-emerald-900 dark:text-emerald-200">Aucun paiement nécessaire</h2>
+                        <p class="text-sm text-emerald-800 dark:text-emerald-300 mt-1">
+                            Vos <strong><span x-text="creditJours"></span> jour(s) restant(s)</strong> déjà payés
+                            (<strong><span x-text="creditFormate()"></span> FCFA</strong>) couvrent l'intégralité du montant.
+                            Votre plan <strong>{{ $plan->nom }}</strong> sera activé <strong>immédiatement</strong>, sans
+                            validation manuelle.
+                        </p>
+                    </div>
+                </div>
+                <p class="text-xs text-emerald-800/80 dark:text-emerald-300/80">
+                    La nouvelle période démarre aujourd'hui : les jours restants de l'ancien plan sont convertis en
+                    crédit, ils ne sont pas reportés.
+                </p>
+            </div>
+        </div>
+
         {{-- Actions --}}
         <div class="flex items-center gap-3 pt-4">
             <a href="{{ route('abonnement.plans') }}" class="btn-ghost px-6 py-2.5">
@@ -437,6 +473,7 @@
                 Retour
             </a>
             <button type="submit"
+                    x-show="netAPayer() > 0"
                     class="btn-primary px-8 py-3 text-base !bg-gradient-to-r !from-purple-600 !to-pink-600 hover:!from-purple-700 hover:!to-pink-700 shadow-lg hover:shadow-xl">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path x-show="methodePaiement === 'geniuspay'" x-cloak stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/>
@@ -445,6 +482,16 @@
                 <span x-show="methodePaiement === 'geniuspay'" x-cloak>Procéder au paiement</span>
                 <span x-show="methodePaiement !== 'geniuspay'" x-cloak>Envoyer ma demande</span>
             </button>
+
+            {{-- Crédit intégral : activation sans encaissement ni validation --}}
+            <button type="submit"
+                    x-show="netAPayer() <= 0" x-cloak
+                    class="btn-primary px-8 py-3 text-base !bg-gradient-to-r !from-emerald-600 !to-teal-600 hover:!from-emerald-700 hover:!to-teal-700 shadow-lg hover:shadow-xl">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                </svg>
+                Activer maintenant
+            </button>
         </div>
 
     </form>
@@ -452,13 +499,15 @@
 
 <x-slot:scripts>
 <script>
-function souscrire(prixMensuel, prixTrimestre, prixSemestre, prixAnnuel, prixTriennal, initialPeriode, etablissementsActifs) {
+function souscrire(prixMensuel, prixTrimestre, prixSemestre, prixAnnuel, prixTriennal, initialPeriode, etablissementsActifs, creditMiseANiveau, creditJours) {
     return {
         prixMensuel: prixMensuel,
         prixTrimestre: prixTrimestre,
         prixSemestre: prixSemestre,
         prixAnnuel: prixAnnuel,
         prixTriennal: prixTriennal,
+        creditMiseANiveau: creditMiseANiveau || 0,
+        creditJours: creditJours || 0,
         periode: initialPeriode,
         payMethod: 'om',
         copied: false,
@@ -501,12 +550,31 @@ function souscrire(prixMensuel, prixTrimestre, prixSemestre, prixAnnuel, prixTri
             this.boutiques = [...this.boutiques];
         },
 
-        totalPrice() {
+        // Total avant déduction du crédit de mise à niveau
+        sousTotal() {
             let total = this.planPrice();
             if (this.nbBoutiques() > 0) {
                 total += 3900 * this.nbMois() * this.nbBoutiques();
             }
-            return new Intl.NumberFormat('fr-FR').format(total);
+            return total;
+        },
+
+        // Crédit réellement appliqué : jamais plus que la somme due
+        creditApplique() {
+            return Math.min(this.creditMiseANiveau, this.sousTotal());
+        },
+
+        creditFormate() {
+            return new Intl.NumberFormat('fr-FR').format(this.creditApplique());
+        },
+
+        // Reste à encaisser : nul quand le crédit paie tout le prix
+        netAPayer() {
+            return this.sousTotal() - this.creditApplique();
+        },
+
+        totalPrice() {
+            return new Intl.NumberFormat('fr-FR').format(this.sousTotal() - this.creditApplique());
         },
 
         formatPlanPrice() {

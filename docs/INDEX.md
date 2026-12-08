@@ -168,6 +168,23 @@
 
 ---
 
+### 8. [abonnements-periodes-et-mise-a-niveau.md](./abonnements-periodes-et-mise-a-niveau.md)
+**💳 Règles de période et de facturation des abonnements**
+
+**Contenu :**
+- Les trois cas : renouvellement, rétrogradation, mise à niveau
+- Crédit de mise à niveau (jours restants convertis en déduction)
+- Activation immédiate quand le crédit couvre tout le prix (sans demande en attente)
+- Chemin d'activation unique (`AbonnementActivationService`) et effets de bord
+- Tests associés
+
+**Quand l'utiliser :**
+- ✅ Modifier un calcul de date, de prorata ou de crédit
+- ✅ Comprendre pourquoi un client est activé directement
+- ✅ Toucher aux quotas, à l'option boutique ou aux commissions
+
+---
+
 ### 🆕 Je découvre le projet pour la première fois
 ```
 1. CONTEXTE-PROJET.md (sections "Vue d'ensemble" + "Architecture")

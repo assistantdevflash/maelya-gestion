@@ -523,6 +523,161 @@ class AbonnementController extends Controller
     }
 
     /**
+     * Devis de souscription : prix du plan, option boutique et crédit de mise à
+     * niveau. Source unique pour l'affichage, le transfert et la passerelle.
+     *
+     * @return array<string, mixed>
+     */
+    private function calculerDevis(Request $request, PlanAbonnement $plan, User $user): array
+    {
+        $periode = $request->input('periode', 'mensuel');
+
+        $nbMois = match ($periode) {
+            'trimestre' => 3,
+            'semestre'  => 6,
+            'annuel'    => 12,
+            'triennal'  => 36,
+            default     => 1,
+        };
+
+        $institutIds = collect($request->input('boutiques', []))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        // Ne garder que les établissements du compte (sécurité)
+        $etablissements = $user->mesInstituts()
+            ->whereIn('id', $institutIds)
+            ->pluck('id')
+            ->all();
+
+        $nbBoutiques  = count($etablissements);
+        $prixBoutique = 3900 * $nbMois * $nbBoutiques;
+
+        $credit = $this->creditMiseANiveau($user, $plan);
+
+        $total          = $plan->prixPourPeriode($periode) + $prixBoutique;
+        $creditApplique = min($credit['montant'], $total);
+
+        return [
+            'periode'               => $periode,
+            'nb_mois'               => $nbMois,
+            'nb_boutiques'          => $nbBoutiques,
+            'boutiques_ids'         => $etablissements,
+            'prix_boutique'         => $prixBoutique,
+            'total'                 => $total,
+            'credit_montant'        => $creditApplique,
+            'credit_jours'          => $creditApplique > 0 ? $credit['jours'] : 0,
+            'credit_abonnement_id'  => $credit['abonnement_id'],
+            'credit_plan_source'    => $credit['plan_source'],
+            'net'                   => $total - $creditApplique,
+        ];
+    }
+
+    /**
+     * Crédit accordé lors d'une mise à niveau : valeur des jours déjà payés de
+     * l'abonnement en cours. Nul pour un renouvellement ou une rétrogradation,
+     * qui enchaînent après l'échéance (les jours sont alors reportés).
+     *
+     * @return array{jours: int, montant: int, abonnement_id: ?string, plan_source: ?string}
+     */
+    private function creditMiseANiveau(User $user, PlanAbonnement $plan): array
+    {
+        $aucun = ['jours' => 0, 'montant' => 0, 'abonnement_id' => null, 'plan_source' => null];
+
+        $ancien = $user->abonnementActif;
+        $service = app(\App\Services\AbonnementPeriodeService::class);
+
+        if (! $service->estMiseANiveau($ancien, $plan)) {
+            return $aucun;
+        }
+
+        $credit = $service->creditMiseANiveau($ancien);
+
+        if ($credit['montant'] <= 0) {
+            return $aucun;
+        }
+
+        return $credit + [
+            'abonnement_id' => $ancien->id,
+            'plan_source'   => $ancien->plan?->nom,
+        ];
+    }
+
+    /**
+     * Active tout de suite un abonnement dont le crédit de mise à niveau couvre
+     * l'intégralité du prix.
+     *
+     * Aucune demande en attente n'est laissée derrière : le client a déjà payé
+     * la valeur qu'il convertit, il n'y a rien à vérifier. On garde malgré tout
+     * la trace de l'opération (montant net 0, crédit détaillé en métadonnées)
+     * et l'activation passe par le même service que la validation admin.
+     */
+    private function activerParCredit(PlanAbonnement $plan, array $devis, array $analyseLimites, User $user)
+    {
+        $demandeExistante = Abonnement::where('user_id', $user->id)
+            ->where('statut', 'en_attente')
+            ->exists();
+
+        if ($demandeExistante) {
+            return back()->with('error', 'Vous avez déjà une demande en attente de validation.');
+        }
+
+        try {
+            $abonnement = \DB::transaction(function () use ($plan, $devis, $analyseLimites, $user) {
+                $abonnement = Abonnement::create([
+                    'user_id' => $user->id,
+                    'plan_id' => $plan->id,
+                    // Rien n'a été encaissé : le crédit a payé le prix plein.
+                    'montant' => 0,
+                    'periode' => $devis['periode'],
+                    'statut'  => 'en_attente',
+                    'metadata' => [
+                        'boutique'      => $devis['nb_boutiques'] > 0,
+                        'boutique_prix' => $devis['nb_boutiques'] > 0 ? 3900 : 0,
+                        'nb_boutiques'  => $devis['nb_boutiques'],
+                        'boutiques_ids' => $devis['boutiques_ids'],
+                        'limites'       => [
+                            'instituts_en_sommeil' => $analyseLimites['instituts']['excedent'],
+                            'employes_en_sommeil'  => $analyseLimites['employes']['excedent'],
+                            'features_perdues'     => $analyseLimites['features_perdues'],
+                        ],
+                        'activation_immediate' => true,
+                        'credit_mise_a_niveau' => [
+                            'montant'              => $devis['credit_montant'],
+                            'jours'                => $devis['credit_jours'],
+                            'abonnement_source_id' => $devis['credit_abonnement_id'],
+                            'plan_source'          => $devis['credit_plan_source'],
+                            'prix_brut'            => $devis['total'],
+                        ],
+                    ],
+                ]);
+
+                app(\App\Services\AbonnementActivationService::class)->activer($abonnement);
+
+                return $abonnement->fresh(['plan']);
+            });
+        } catch (\Throwable $e) {
+            \Log::error('[Abonnement] Activation par crédit impossible', [
+                'user_id' => $user->id,
+                'plan_id' => $plan->id,
+                'erreur'  => $e->getMessage(),
+            ]);
+
+            return back()->with('error', "L'activation n'a pas pu aboutir. Contactez le support en précisant votre crédit de mise à niveau.");
+        }
+
+        return redirect()->route('abonnement.plans')->with(
+            'success',
+            'Plan ' . $abonnement->plan->nom . ' activé immédiatement du '
+            . $abonnement->debut_le->format('d/m/Y') . ' au ' . $abonnement->expire_le->format('d/m/Y')
+            . ' — vos ' . \App\Helpers\TexteHelper::pluriel($devis['credit_jours'], 'jour restant', 'jours restants')
+            . ' (' . number_format($devis['credit_montant'], 0, ',', ' ') . ' FCFA) ont couvert l\'intégralité du montant.'
+        );
+    }
+
+    /**
      * Affiche la page de souscription complète pour un plan donné.
      */
     public function showSouscrire(Request $request, PlanAbonnement $plan)
@@ -573,10 +728,14 @@ class AbonnementController extends Controller
         $prixPlan       = $plan->prixEffectif($periode);
         $paymentMethods = PaymentMethod::active()->get();
 
+        // Mise à niveau : les jours déjà payés et non consommés deviennent un
+        // crédit déduit du montant à payer (voir AbonnementPeriodeService).
+        $credit = $this->creditMiseANiveau($user, $plan);
+
         return view('dashboard.abonnement.souscrire', compact(
             'plan', 'periode', 'prixPlan',
             'abonnementActif', 'demandeEnAttente', 'user', 'paymentMethods',
-            'estRenouvellement', 'etablissements', 'analyseLimites'
+            'estRenouvellement', 'etablissements', 'analyseLimites', 'credit'
         ));
     }
 
@@ -605,6 +764,18 @@ class AbonnementController extends Controller
             return back()->withInput()->with('error', $this->messageImpactLimites($analyseLimites));
         }
 
+        $user  = Auth::user();
+        // Prix du plan + option boutique − crédit de mise à niveau éventuel.
+        $devis = $this->calculerDevis($request, $plan, $user);
+
+        // ── Crédit intégral : rien à encaisser ────────────────────────────
+        // Les jours déjà payés de l'abonnement en cours couvrent tout le
+        // montant. Aucun moyen de paiement n'a de sens, et faire attendre une
+        // validation manuelle reviendrait à bloquer un client qui a déjà payé.
+        if ($devis['net'] <= 0) {
+            return $this->activerParCredit($plan, $devis, $analyseLimites, $user);
+        }
+
         $methodCode = $request->input('methode_paiement', 'bank_transfer');
         $method     = PaymentMethod::where('code', $methodCode)->where('is_active', true)->first();
 
@@ -618,15 +789,14 @@ class AbonnementController extends Controller
             // L'analyse des limites est calculée plus haut : elle doit être
             // transmise, sinon la métadonnée « limites » de l'abonnement
             // explose (Undefined variable $analyseLimites → 500).
-            return $this->souscrireViaGeniusPay($request, $plan, $method, $analyseLimites);
+            return $this->souscrireViaGeniusPay($request, $plan, $method, $analyseLimites, $devis);
         }
 
         // ── Flux transfert bancaire (existant inchangé) ─────────────────────
-        if (!$request->reference_transfert && !$request->hasFile('preuve_paiement')) {
+        // Le justificatif n'est exigé que s'il reste quelque chose à payer.
+        if ($devis['net'] > 0 && !$request->reference_transfert && !$request->hasFile('preuve_paiement')) {
             return back()->with('error', 'Veuillez fournir au moins la référence du transfert ou le reçu de paiement.');
         }
-
-        $user = Auth::user();
 
         $demandeExistante = Abonnement::where('user_id', $user->id)
             ->where('statut', 'en_attente')
@@ -639,52 +809,38 @@ class AbonnementController extends Controller
         $preuvePath = $request->hasFile('preuve_paiement')
             ? $request->file('preuve_paiement')->store('preuves-paiement', 'public')
             : null;
-        $montant = $plan->prixPourPeriode($request->periode);
 
-        // Option boutique en ligne (add-on payant, facturation PAR établissement)
-        // L'utilisateur a coché les établissements souhaités (boutiques[]).
-        $nbMois = match ($request->periode) {
-            'mensuel'  => 1,
-            'semestre' => 6,
-            'annuel'   => 12,
-            'triennal' => 36,
-            default    => 1,
-        };
+        $metadata = [
+            'boutique' => $devis['nb_boutiques'] > 0,
+            'boutique_prix' => $devis['nb_boutiques'] > 0 ? 3900 : 0,
+            'nb_boutiques' => $devis['nb_boutiques'],
+            'boutiques_ids' => $devis['boutiques_ids'],
+            'limites' => [
+                'instituts_en_sommeil' => $analyseLimites['instituts']['excedent'],
+                'employes_en_sommeil'  => $analyseLimites['employes']['excedent'],
+                'features_perdues'     => $analyseLimites['features_perdues'],
+            ],
+        ];
 
-        $institutIds = collect($request->input('boutiques', []))
-            ->filter()
-            ->unique()
-            ->values()
-            ->all();
-
-        // Ne garder que les établissements du compte (sécurité)
-        $etablissementsValides = $user->mesInstituts()
-            ->whereIn('id', $institutIds)
-            ->pluck('id')
-            ->all();
-
-        $nbBoutiques = count($etablissementsValides);
-        $prixBoutique = 3900 * $nbMois * $nbBoutiques;
+        if ($devis['credit_montant'] > 0) {
+            $metadata['credit_mise_a_niveau'] = [
+                'montant'              => $devis['credit_montant'],
+                'jours'                => $devis['credit_jours'],
+                'abonnement_source_id' => $devis['credit_abonnement_id'],
+                'plan_source'          => $devis['credit_plan_source'],
+                'prix_brut'            => $devis['total'],
+            ];
+        }
 
         Abonnement::create([
             'user_id' => $user->id,
             'plan_id' => $plan->id,
-            'montant' => $montant + $prixBoutique,
-            'periode' => $request->periode,
+            'montant' => $devis['net'],
+            'periode' => $devis['periode'],
             'statut' => 'en_attente',
             'reference_transfert' => $request->reference_transfert,
             'preuve_paiement' => $preuvePath,
-            'metadata' => [
-                'boutique' => $nbBoutiques > 0,
-                'boutique_prix' => $nbBoutiques > 0 ? 3900 : 0,
-                'nb_boutiques' => $nbBoutiques,
-                'boutiques_ids' => $etablissementsValides,
-                'limites' => [
-                    'instituts_en_sommeil' => $analyseLimites['instituts']['excedent'],
-                    'employes_en_sommeil'  => $analyseLimites['employes']['excedent'],
-                    'features_perdues'     => $analyseLimites['features_perdues'],
-                ],
-            ],
+            'metadata' => $metadata,
         ]);
 
         // Notifier tous les super-admins par email
@@ -829,31 +985,40 @@ class AbonnementController extends Controller
     // Méthodes privées GeniusPay
     // ─────────────────────────────────────────────────────────────────────────
 
-    private function souscrireViaGeniusPay(Request $request, PlanAbonnement $plan, PaymentMethod $method, array $analyseLimites)
-    {
+    private function souscrireViaGeniusPay(
+        Request $request,
+        PlanAbonnement $plan,
+        PaymentMethod $method,
+        array $analyseLimites,
+        array $devis
+    ) {
         $user    = Auth::user();
-        $periode = $request->input('periode', 'mensuel');
-        $montant = $plan->prixPourPeriode($periode);
-        $nbMois  = match ($periode) { 'trimestre' => 3, 'semestre' => 6, 'annuel' => 12, 'triennal' => 36, default => 1 };
+        $periode = $devis['periode'];
+        // Montant réellement encaissé : le crédit de mise à niveau est déduit.
+        $montant = $devis['net'];
+        $nbBoutiques = $devis['nb_boutiques'];
 
-        // ── Option boutique (facturation PAR établissement) ──────────────────
-        // L'utilisateur a coché les établissements souhaités (boutiques[]).
-        // On ne garde que les établissements du compte (sécurité).
-        $institutIds = collect($request->input('boutiques', []))
-            ->filter()
-            ->unique()
-            ->values()
-            ->all();
+        $metadata = [
+            'boutique'       => $nbBoutiques > 0,
+            'boutique_prix'  => $nbBoutiques > 0 ? 3900 : 0,
+            'nb_boutiques'   => $nbBoutiques,
+            'boutiques_ids'  => $devis['boutiques_ids'],
+            'payment_method' => 'geniuspay',
+            'limites'        => [
+                'instituts_en_sommeil' => $analyseLimites['instituts']['excedent'],
+                'employes_en_sommeil'  => $analyseLimites['employes']['excedent'],
+                'features_perdues'     => $analyseLimites['features_perdues'],
+            ],
+        ];
 
-        $etablissementsValides = $user->mesInstituts()
-            ->whereIn('id', $institutIds)
-            ->pluck('id')
-            ->all();
-
-        $nbBoutiques = count($etablissementsValides);
-
-        if ($nbBoutiques > 0) {
-            $montant += 3900 * $nbMois * $nbBoutiques;
+        if ($devis['credit_montant'] > 0) {
+            $metadata['credit_mise_a_niveau'] = [
+                'montant'              => $devis['credit_montant'],
+                'jours'                => $devis['credit_jours'],
+                'abonnement_source_id' => $devis['credit_abonnement_id'],
+                'plan_source'          => $devis['credit_plan_source'],
+                'prix_brut'            => $devis['total'],
+            ];
         }
 
         // Créer l'abonnement en_attente (sera activé auto par le webhook)
@@ -863,18 +1028,7 @@ class AbonnementController extends Controller
             'montant'  => $montant,
             'periode'  => $periode,
             'statut'   => 'en_attente',
-            'metadata' => [
-                'boutique'       => $nbBoutiques > 0,
-                'boutique_prix'  => $nbBoutiques > 0 ? 3900 : 0,
-                'nb_boutiques'   => $nbBoutiques,
-                'boutiques_ids'  => $etablissementsValides,
-                'payment_method' => 'geniuspay',
-                'limites'        => [
-                    'instituts_en_sommeil' => $analyseLimites['instituts']['excedent'],
-                    'employes_en_sommeil'  => $analyseLimites['employes']['excedent'],
-                    'features_perdues'     => $analyseLimites['features_perdues'],
-                ],
-            ],
+            'metadata' => $metadata,
         ]);
 
         // Créer la transaction de paiement
@@ -895,7 +1049,9 @@ class AbonnementController extends Controller
                 'plan_nom'     => $plan->nom,
                 'periode'      => $periode,
                 'nb_boutiques' => $nbBoutiques,
-                'boutiques_ids'=> $etablissementsValides,
+                'boutiques_ids'=> $devis['boutiques_ids'],
+                'credit_mise_a_niveau' => $devis['credit_montant'],
+                'prix_brut'    => $devis['total'],
             ],
         ]);
 
