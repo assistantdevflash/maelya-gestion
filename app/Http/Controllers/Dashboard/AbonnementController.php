@@ -572,6 +572,11 @@ class AbonnementController extends Controller
             'credit_abonnement_id'  => $credit['abonnement_id'],
             'credit_plan_source'    => $credit['plan_source'],
             'net'                   => $total - $creditApplique,
+            // Ce que la période vaut réellement pour le client : le prix payé,
+            // plus le crédit qu'il a sacrifié. Un crédit plus gros que le prix
+            // n'est pas perdu, il reste dans la valeur de la période et sera
+            // repris lors d'une mise à niveau ultérieure.
+            'valeur'                => max($total, $credit['montant']),
         ];
     }
 
@@ -644,6 +649,9 @@ class AbonnementController extends Controller
                             'features_perdues'     => $analyseLimites['features_perdues'],
                         ],
                         'activation_immediate' => true,
+                        // Vaut ce que le crédit a payé : la mise à niveau
+                        // suivante doit pouvoir reprendre ces jours.
+                        'valeur_periode'       => $devis['valeur'],
                         'credit_mise_a_niveau' => [
                             'montant'              => $devis['credit_montant'],
                             'jours'                => $devis['credit_jours'],
@@ -815,6 +823,9 @@ class AbonnementController extends Controller
             'boutique_prix' => $devis['nb_boutiques'] > 0 ? 3900 : 0,
             'nb_boutiques' => $devis['nb_boutiques'],
             'boutiques_ids' => $devis['boutiques_ids'],
+            // Valeur réelle de la période (prix + crédit sacrifié) : sert de
+            // base à un crédit lors d'une mise à niveau ultérieure.
+            'valeur_periode' => $devis['valeur'],
             'limites' => [
                 'instituts_en_sommeil' => $analyseLimites['instituts']['excedent'],
                 'employes_en_sommeil'  => $analyseLimites['employes']['excedent'],
@@ -1004,6 +1015,8 @@ class AbonnementController extends Controller
             'nb_boutiques'   => $nbBoutiques,
             'boutiques_ids'  => $devis['boutiques_ids'],
             'payment_method' => 'geniuspay',
+            // Valeur réelle de la période (prix + crédit sacrifié).
+            'valeur_periode' => $devis['valeur'],
             'limites'        => [
                 'instituts_en_sommeil' => $analyseLimites['instituts']['excedent'],
                 'employes_en_sommeil'  => $analyseLimites['employes']['excedent'],

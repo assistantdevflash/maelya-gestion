@@ -24,6 +24,7 @@ class ActivationParCreditTest extends TestCase
     private User $owner;
     private PlanAbonnement $premium;
     private PlanAbonnement $premiumPlus;
+    private PlanAbonnement $ultra;
 
     protected function setUp(): void
     {
@@ -52,6 +53,14 @@ class ActivationParCreditTest extends TestCase
             'ordre'      => 2,
             'prix'       => 9900,
         ]);
+
+        $this->ultra = $this->creerPlan([
+            'nom'        => 'Ultra',
+            'slug'       => 'ultra',
+            'duree_type' => 'mensuel',
+            'ordre'      => 3,
+            'prix'       => 24900,
+        ]);
     }
 
     /**
@@ -71,11 +80,24 @@ class ActivationParCreditTest extends TestCase
         ]);
     }
 
-    private function souscrire(array $payload = [])
+    /**
+     * `actingAs()` réutilise l'instance de modèle : sa relation `abonnementActif`
+     * resterait celle chargée par la requête précédente. On repart d'un
+     * utilisateur frais avant chaque nouvelle souscription.
+     */
+    private function reauthentifier(): void
     {
+        $this->owner = $this->owner->fresh();
+        $this->actingAs($this->owner);
+    }
+
+    private function souscrire(array $payload = [], ?PlanAbonnement $plan = null)
+    {
+        $plan ??= $this->premiumPlus;
+
         return $this->actingAs($this->owner)
-            ->from(route('abonnement.souscrire.show', $this->premiumPlus))
-            ->post(route('abonnement.souscrire', $this->premiumPlus), array_merge([
+            ->from(route('abonnement.souscrire.show', $plan))
+            ->post(route('abonnement.souscrire', $plan), array_merge([
                 'periode' => 'mensuel',
             ], $payload));
     }
@@ -240,5 +262,133 @@ class ActivationParCreditTest extends TestCase
             ->assertSee('Activer maintenant')
             ->assertSee('14373')
             ->assertSee('88');
+    }
+
+    // ── La valeur de la période survit aux activations par crédit ────────────
+
+    public function test_un_abonnement_active_par_credit_reste_valorisable(): void
+    {
+        // Premium 14 700 F / 88 jours restants : crédit 14 373 F, plus que les
+        // 9 900 F du Premium+ → activation immédiate, montant encaissé nul.
+        $this->abonnementEnCours(90, 88);
+
+        $this->souscrire()->assertRedirect(route('abonnement.plans'));
+
+        $parCredit = Abonnement::withoutGlobalScopes()
+            ->where('user_id', $this->owner->id)
+            ->where('plan_id', $this->premiumPlus->id)
+            ->first();
+
+        $this->assertSame(0, $parCredit->montant);
+        $this->assertSame(
+            14373,
+            $parCredit->metadata['valeur_periode'],
+            'La période vaut le crédit sacrifié, excédent compris.'
+        );
+
+        // Mise à niveau suivante, le lendemain : les 14 373 F doivent être repris.
+        $this->travel(1)->days();
+        $this->reauthentifier();
+
+        $this->souscrire(['reference_transfert' => 'OM-999'], $this->ultra)
+            ->assertRedirect(route('abonnement.plans'));
+
+        $demande = Abonnement::withoutGlobalScopes()
+            ->where('user_id', $this->owner->id)
+            ->where('plan_id', $this->ultra->id)
+            ->where('statut', 'en_attente')
+            ->first();
+
+        $this->assertNotNull($demande);
+        $this->assertSame(13894, $demande->metadata['credit_mise_a_niveau']['montant'], '14 373 / 30 jours × 29 restants.');
+        $this->assertSame(11006, $demande->montant, '24 900 − 13 894 de crédit.');
+    }
+
+    public function test_un_abonnement_paye_en_partie_par_credit_reste_valorisable(): void
+    {
+        // 60 jours restants sur 90 → crédit 9 800 F : 100 F à payer.
+        $this->abonnementEnCours(90, 60);
+
+        $this->souscrire(['reference_transfert' => 'OM-123'])->assertRedirect(route('abonnement.plans'));
+
+        $demande = Abonnement::withoutGlobalScopes()
+            ->where('user_id', $this->owner->id)
+            ->where('statut', 'en_attente')
+            ->first();
+
+        $this->assertSame(100, $demande->montant);
+        $this->assertSame(
+            9900,
+            $demande->metadata['valeur_periode'],
+            'La période vaut son prix plein, pas seulement les 100 F encaissés.'
+        );
+
+        // L'administrateur valide, puis le client monte en Ultra 1 jour après.
+        $superAdmin = User::factory()->create(['role' => 'super_admin', 'actif' => true]);
+        $this->actingAs($superAdmin)
+            ->patch(route('admin.abonnements.valider', $demande))
+            ->assertRedirect();
+
+        $this->travel(1)->days();
+        $this->reauthentifier();
+
+        $this->souscrire(['reference_transfert' => 'OM-456'], $this->ultra);
+
+        $suivante = Abonnement::withoutGlobalScopes()
+            ->where('user_id', $this->owner->id)
+            ->where('plan_id', $this->ultra->id)
+            ->where('statut', 'en_attente')
+            ->first();
+
+        $this->assertNotNull($suivante);
+        $this->assertSame(
+            9570,
+            $suivante->metadata['credit_mise_a_niveau']['montant'],
+            '9 900 / 30 jours × 29 jours restants.'
+        );
+    }
+
+    public function test_un_abonnement_offert_ne_genere_aucun_credit(): void
+    {
+        // Offert par un administrateur : montant 0, aucune valeur de période.
+        Abonnement::create([
+            'user_id'   => $this->owner->id,
+            'plan_id'   => $this->premium->id,
+            'montant'   => 0,
+            'periode'   => 'mensuel',
+            'statut'    => 'actif',
+            'debut_le'  => now()->subDays(10)->toDateString(),
+            'expire_le' => now()->addDays(20)->toDateString(),
+        ]);
+
+        $this->assertSame(
+            0,
+            app(\App\Services\AbonnementPeriodeService::class)->creditMiseANiveau(
+                $this->owner->fresh()->abonnementActif
+            )['montant']
+        );
+
+        $this->souscrire()->assertSessionHas('error');
+
+        $this->assertSame(
+            0,
+            Abonnement::withoutGlobalScopes()
+                ->where('user_id', $this->owner->id)
+                ->where('plan_id', $this->premiumPlus->id)
+                ->count(),
+            'Sans crédit, la mise à niveau reste une demande à payer.'
+        );
+    }
+
+    public function test_un_ancien_abonnement_sans_metadonnee_garde_sa_valeur_encaissee(): void
+    {
+        // Données antérieures au champ `valeur_periode` : on retombe sur le
+        // montant réellement payé.
+        $ancien = $this->abonnementEnCours(90, 88);
+
+        $this->assertSame(
+            14700,
+            app(\App\Services\AbonnementPeriodeService::class)->valeurPeriode($ancien)
+        );
     }
 }

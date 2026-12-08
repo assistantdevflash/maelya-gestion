@@ -463,6 +463,11 @@
                     La nouvelle période démarre aujourd'hui : les jours restants de l'ancien plan sont convertis en
                     crédit, ils ne sont pas reportés.
                 </p>
+                <p class="text-xs font-medium text-emerald-900 dark:text-emerald-200"
+                   x-show="excedent() > 0" x-cloak>
+                    Le surplus de <span x-text="excedentFormate()"></span> FCFA reste acquis à votre nouvelle
+                    période : il sera déduit d'une prochaine mise à niveau.
+                </p>
             </div>
         </div>
 
@@ -571,6 +576,16 @@ function souscrire(prixMensuel, prixTrimestre, prixSemestre, prixAnnuel, prixTri
         // Reste à encaisser : nul quand le crédit paie tout le prix
         netAPayer() {
             return this.sousTotal() - this.creditApplique();
+        },
+
+        // Part du crédit qui dépasse le prix dû : elle est conservée dans la
+        // valeur de la période, pas perdue.
+        excedent() {
+            return Math.max(0, this.creditMiseANiveau - this.sousTotal());
+        },
+
+        excedentFormate() {
+            return new Intl.NumberFormat('fr-FR').format(this.excedent());
         },
 
         totalPrice() {

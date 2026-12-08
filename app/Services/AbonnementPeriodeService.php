@@ -97,7 +97,13 @@ class AbonnementPeriodeService
     {
         $aucun = ['jours' => 0, 'montant' => 0];
 
-        if (! $ancien || ! $ancien->expire_le || (int) $ancien->montant <= 0) {
+        if (! $ancien || ! $ancien->expire_le) {
+            return $aucun;
+        }
+
+        $valeur = $this->valeurPeriode($ancien);
+
+        if ($valeur <= 0) {
             return $aucun;
         }
 
@@ -114,13 +120,42 @@ class AbonnementPeriodeService
         $debut         = $ancien->debut_le?->copy()->startOfDay() ?? $aujourdhui;
         $joursPeriode  = max(1, (int) round(abs($debut->diffInDays($fin))));
 
-        $montant = (int) round(($ancien->montant / $joursPeriode) * $joursRestants);
+        $montant = (int) round(($valeur / $joursPeriode) * $joursRestants);
 
         return [
             'jours' => $joursRestants,
-            // Jamais plus que ce qui a été réellement payé.
-            'montant' => max(0, min($montant, (int) $ancien->montant)),
+            // Jamais plus que la valeur de la période.
+            'montant' => max(0, min($montant, $valeur)),
         ];
+    }
+
+    /**
+     * Valeur à créditer pour un abonnement : ce que le client a réellement
+     * donné pour cette période.
+     *
+     * Le montant encaissé ne suffit pas. Une mise à niveau est souvent réglée
+     * en partie par un crédit (`montant` = reste à payer), parfois en totalité
+     * (`montant` = 0) : dans les deux cas la période vaut plus que le montant
+     * encaissé, et c'est cette valeur-là que la mise à niveau suivante doit
+     * pouvoir reprendre. Elle est figée à la souscription dans
+     * `metadata.valeur_periode`.
+     *
+     * Un abonnement offert (montant 0, sans métadonnée) ne vaut rien : il ne
+     * doit pas alimenter un crédit.
+     */
+    public function valeurPeriode(?Abonnement $abonnement): int
+    {
+        if (! $abonnement) {
+            return 0;
+        }
+
+        $metadata = $abonnement->metadata ?? [];
+
+        if (isset($metadata['valeur_periode'])) {
+            return max(0, (int) $metadata['valeur_periode']);
+        }
+
+        return max(0, (int) $abonnement->montant);
     }
 
     /**
