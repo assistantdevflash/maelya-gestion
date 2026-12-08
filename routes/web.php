@@ -161,6 +161,9 @@ Route::get('/lavage/ticket/{passage}', [\App\Http\Controllers\LavagePublicContro
 Route::get('/lavage/suivi/{passage}', [\App\Http\Controllers\LavagePublicController::class, 'suivi'])
     ->middleware(['signed', 'throttle:60,1'])
     ->name('lavage.suivi.public');
+Route::get('/lavage/carnet/{abonnement}', [\App\Http\Controllers\LavagePublicController::class, 'carnet'])
+    ->middleware(['signed', 'throttle:60,1'])
+    ->name('lavage.carnet.public');
 
 // ─── Inscription personnalisée (remplace Breeze) ─────────────────────────────
 Route::middleware('guest')->group(function () {
@@ -255,6 +258,8 @@ Route::middleware(['auth', 'abonnement.actif', 'email.verifie'])->prefix('dashbo
         Route::patch('carnets/{abonnement}/toggle', [\App\Http\Controllers\Dashboard\Lavage\LavageAbonnementController::class, 'toggle'])->name('abonnements.toggle');
         Route::delete('carnets/{abonnement}', [\App\Http\Controllers\Dashboard\Lavage\LavageAbonnementController::class, 'destroy'])->name('abonnements.destroy');
         Route::post('carnets/{abonnement}/annuler', [\App\Http\Controllers\Dashboard\Lavage\LavageAbonnementController::class, 'annuler'])->name('abonnements.annuler');
+        Route::get('carnets/{abonnement}/fiche', [\App\Http\Controllers\Dashboard\Lavage\LavageAbonnementController::class, 'fiche'])->name('abonnements.fiche');
+        Route::post('carnets/{abonnement}/envoyer-lien', [\App\Http\Controllers\Dashboard\Lavage\LavageAbonnementController::class, 'envoyerLien'])->name('abonnements.envoyer-lien');
 
         Route::middleware('role:admin,gerant')->group(function () {
             Route::post('categories-vehicules/defaut', [\App\Http\Controllers\Dashboard\Lavage\LavageCategorieVehiculeController::class, 'creerParDefaut'])->name('categories-vehicules.defaut');

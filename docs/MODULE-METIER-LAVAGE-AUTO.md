@@ -294,6 +294,40 @@ Règles des actions de ligne :
 | Supprimer | `lavages_utilises = 0` | suppression logique (soft delete). Un carnet déjà consommé doit être **annulé**, pour conserver l'historique. |
 | Annuler (fiche) | statut ≠ `annule` | statut `annule`, aucune consommation possible ensuite. |
 
+#### 5.4.1. Fiche carnet imprimable et lien de suivi client
+
+La **fiche carnet** est un document A4 généré à la demande
+(`LavageCarnetPdfService`, vue `pdf/lavage-carnet.blade.php`) :
+
+- en-tête de l'établissement (logo, nom, coordonnées) et date d'édition ;
+- identité du carnet : formule, client, véhicule, date d'achat, validité,
+  statut ;
+- compte de lavages : restants, utilisés, total, prix payé ;
+- **historique complet de consommation** : date, ticket, formule, laveur,
+  valeur du lavage ;
+- rappel du solde restant en pied de document.
+
+Elle s'imprime depuis la fiche carnet avec le même mécanisme que les tickets
+(`printButton()` → `printPDF()` : iframe sur poste de travail, partage natif
+du PDF sur mobile) : `GET dashboard/lavage/carnets/{abonnement}/fiche`
+(`dashboard.lavage.abonnements.fiche`). Le PDF est régénéré à chaque demande —
+un carnet change à chaque lavage consommé, un cache serait périmé.
+
+Le **lien de suivi** public permet au client de consulter son carnet sans
+compte : `GET /lavage/carnet/{abonnement}` (`lavage.carnet.public`), protégé
+par une **URL signée** et un `throttle:60,1`. La page (`lavage/carnet-suivi`)
+affiche le solde restant, la validité et l'historique des lavages.
+
+Sur la fiche carnet, deux actions :
+
+| Action | Comportement |
+|---|---|
+| **Partager le lien** | feuille de partage native (`navigator.share`) — WhatsApp, SMS, e-mail… — avec repli sur la copie dans le presse-papiers. Le lien est aussi affiché en clair (sélectionnable). |
+| **Envoyer le lien** | `POST dashboard/lavage/carnets/{abonnement}/envoyer-lien` envoie le mailable `LavageCarnetSuivi` à l'adresse saisie. L'adresse est mémorisée sur la fiche client si elle y était vide, pour pré-remplir le prochain envoi. Un échec d'envoi remonte un message d'erreur, jamais une exception. |
+
+Le mail est synchrone : l'hébergement LWS n'exécute pas de worker de queue par
+défaut.
+
 ### 5.5. Véhicules
 
 - La **plaque est la clé métier**, normalisée (majuscules, sans espaces) :
@@ -831,6 +865,8 @@ Tous les modèles d'établissement utilisent `BelongsToInstitut` (multi-tenant).
 `vendreAbonnement`, `consommerAbonnement`, `resoudreClient`,
 `resoudreVehicule`, `genererNumero`, `genererCodeSuivi`, `purgerCaches`.
 `LavageTicketPdfService` : génération, cache disque, invalidation.
+`LavageCarnetPdfService` : fiche A4 du carnet (régénérée à chaque demande).
+`LavageCarnetSuivi` (mailable) : envoi du lien de suivi au client.
 
 ### Étape 5 — Contrôleurs et routes
 
@@ -860,6 +896,8 @@ Groupe `dashboard.lavage.*` protégé par `module:lavage_auto` :
 | PATCH | `carnets/{abonnement}/toggle` | `abonnements.toggle` |
 | DELETE | `carnets/{abonnement}` | `abonnements.destroy` |
 | POST | `carnets/{abonnement}/annuler` | `abonnements.annuler` |
+| GET | `carnets/{abonnement}/fiche` | `abonnements.fiche` |
+| POST | `carnets/{abonnement}/envoyer-lien` | `abonnements.envoyer-lien` |
 | GET/POST/PUT/PATCH/DELETE | `formules…` | `formules*` (`role:admin,gerant`) |
 | POST | `categories-vehicules` | `categories-vehicules.store` (`role:admin,gerant`) |
 | POST | `categories-vehicules/defaut` | `categories-vehicules.defaut` |
@@ -869,7 +907,7 @@ Groupe `dashboard.lavage.*` protégé par `module:lavage_auto` :
 | GET | `statistiques` | `statistiques` (`role:admin,gerant`) |
 
 Routes publiques signées, hors dashboard :
-`lavage.ticket.public`, `lavage.suivi.public`.
+`lavage.ticket.public`, `lavage.suivi.public`, `lavage.carnet.public`.
 
 ### Étape 6 — Vues
 
@@ -881,7 +919,9 @@ Routes publiques signées, hors dashboard :
 - `dashboard/lavage/file.blade.php` ;
 - `dashboard/lavage/abonnements.blade.php`, `abonnement-show.blade.php` ;
 - `dashboard/lavage/formules.blade.php`, `statistiques.blade.php` ;
-- `pdf/lavage-ticket.blade.php`, `lavage/suivi.blade.php` (public).
+- `pdf/lavage-ticket.blade.php`, `lavage/suivi.blade.php` (public) ;
+- `pdf/lavage-carnet.blade.php` (fiche A4), `lavage/carnet-suivi.blade.php`
+  (suivi public du carnet), `emails/lavage-carnet-suivi.blade.php`.
 
 Les composants Alpine sont déclarés dans `@push('scripts')` et enregistrés
 sur `alpine:init`.
@@ -912,8 +952,9 @@ timeline), widget tableau de bord, badge sidebar, `ROUTES_PUBLIQUES`.
 | `tests/Feature/Lavage/LavageVehiculeTest.php` | écran et entrée de menu, création (plaque normalisée, catégorie, client par autocomplétion), refus de plaque déjà existante, correction de fiche (plaque normalisée, catégorie, client), refus d'une plaque déjà prise, archivage / réactivation, suppression d'une fiche vierge, refus de suppression si un lavage existe, droits employé (correction oui, suppression non) |
 | `tests/Feature/Lavage/PlaqueTest.php` | formats ivoiriens (16 cas), normalisation au stockage, affichage formaté, déduplication des saisies équivalentes, recherche avec plaque formatée, présence du masque |
 | `tests/Feature/Lavage/LavageTarifCategorieTest.php` | prix appliqué selon la catégorie, repli sur le prix de base, catégorie de la fiche prioritaire, prix forcé réservé aux admin / gérant, CRUD des catégories (renommage, activation, garde-fou de suppression), création des catégories standard, reprise des anciens libellés, grille exposée sur l'écran Formules |
+| `tests/Feature/Lavage/LavageCarnetFicheTest.php` | fiche PDF (génération, contenu : historique, ticket, plaque, solde), fiche sans consommation, boutons de la page carnet, lien public signé (contenu, refus sans signature), envoi du lien par e-mail (mailable, lien signé, adresse mémorisée, adresse invalide), 404 sans module |
 
-Total livré : **87 tests, 409 assertions** (suite complète : 1093 tests).
+Total livré pour le module : **97 tests, 452 assertions**.
 
 Points explicitement couverts :
 
@@ -923,7 +964,9 @@ Points explicitement couverts :
 - un carnet ne peut pas être réduit sous son nombre de lavages déjà utilisés ;
 - un carnet déjà consommé ne peut pas être supprimé (seulement annulé) ;
 - un lavage prépayé par carnet n'ajoute aucune ligne à la recette ;
-- un établissement sans module ne reçoit aucun résultat de recherche lavage.
+- un établissement sans module ne reçoit aucun résultat de recherche lavage ;
+- la fiche carnet reste imprimable même si aucun lavage n'a été consommé ;
+- le lien de suivi d'un carnet n'est consultable que s'il est signé.
 
 ---
 

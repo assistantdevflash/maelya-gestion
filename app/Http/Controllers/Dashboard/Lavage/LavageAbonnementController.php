@@ -3,13 +3,18 @@
 namespace App\Http\Controllers\Dashboard\Lavage;
 
 use App\Http\Controllers\Controller;
+use App\Mail\LavageCarnetSuivi;
 use App\Models\LavageAbonnement;
 use App\Models\LavageCategorieVehicule;
 use App\Models\LavageVehicule;
 use App\Models\Prestation;
+use App\Services\LavageCarnetPdfService;
 use App\Services\LavageService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\ValidationException;
 
 class LavageAbonnementController extends Controller
@@ -123,9 +128,61 @@ class LavageAbonnementController extends Controller
 
     public function show(LavageAbonnement $abonnement)
     {
-        $abonnement->load(['client', 'vehicule', 'prestation', 'utilisations.user', 'utilisations.passage']);
+        $abonnement->load([
+            'client', 'vehicule', 'prestation',
+            'utilisations.user', 'utilisations.passage',
+        ]);
 
-        return view('dashboard.lavage.abonnement-show', compact('abonnement'));
+        // Lien signé : solde et historique consultables par le client, sans compte.
+        $suiviUrl = URL::signedRoute('lavage.carnet.public', ['abonnement' => $abonnement->id]);
+
+        return view('dashboard.lavage.abonnement-show', compact('abonnement', 'suiviUrl'));
+    }
+
+    /** Fiche PDF du carnet : récapitulatif et historique de consommation. */
+    public function fiche(LavageAbonnement $abonnement, LavageCarnetPdfService $pdf)
+    {
+        return $pdf->reponse($abonnement);
+    }
+
+    /**
+     * Envoie au client le lien de suivi de son carnet.
+     *
+     * L'adresse peut être saisie sur place : beaucoup de clients n'ont pas
+     * d'e-mail enregistré au moment de l'achat du carnet.
+     */
+    public function envoyerLien(Request $request, LavageAbonnement $abonnement)
+    {
+        $data = $request->validate([
+            'email' => ['required', 'email', 'max:150'],
+        ], [
+            'email.required' => "Indiquez l'adresse e-mail du client.",
+            'email.email' => "Cette adresse e-mail n'est pas valide.",
+        ]);
+
+        $lien = URL::signedRoute('lavage.carnet.public', ['abonnement' => $abonnement->id]);
+        $abonnement->loadMissing(['client', 'institut', 'utilisations.passage']);
+
+        try {
+            Mail::to($data['email'])->send(new LavageCarnetSuivi($abonnement, $lien));
+        } catch (\Throwable $e) {
+            Log::warning('Envoi du lien de suivi du carnet impossible', [
+                'abonnement_id' => $abonnement->id,
+                'erreur' => $e->getMessage(),
+            ]);
+
+            return back()->with('error', "L'envoi a échoué : vérifiez l'adresse et réessayez.");
+        }
+
+        // L'adresse est mémorisée sur la fiche client : le prochain envoi
+        // sera pré-rempli. On ne remplace jamais une adresse existante.
+        $client = $abonnement->client;
+
+        if ($client && blank($client->email)) {
+            $client->update(['email' => $data['email']]);
+        }
+
+        return back()->with('success', 'Lien de suivi envoyé à '.$data['email'].'.');
     }
 
     public function annuler(LavageAbonnement $abonnement)
