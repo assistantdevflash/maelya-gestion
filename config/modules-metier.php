@@ -131,5 +131,59 @@ return [
             ],
         ],
     ],
+    'restaurant' => [
+        'libelle' => 'Restaurant',
+        'emoji' => '🍽️',
+        'description' => 'Salle, commandes, envoi en cuisine, menu et encaissement.',
+        'actif' => true,
+        'route_prefix' => 'dashboard.restaurant.',
+        'feature' => null,
+        'categorie_prestation' => 'Restaurant',
+        // Sans ces tables, le module est considéré indisponible : menu masqué
+        // et routes en 404, sans régression pour les autres établissements.
+        'tables' => ['restaurant_commandes', 'restaurant_tables'],
+        'menu' => [
+            [
+                'route' => 'dashboard.restaurant.commandes.index',
+                'match' => 'dashboard.restaurant.commandes.*',
+                'label' => 'Commandes',
+                'label_mobile' => 'Commandes',
+                'roles' => ['admin', 'gerant', 'employe'],
+                'icon' => 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3',
+            ],
+            [
+                'route' => 'dashboard.restaurant.salle',
+                'match' => 'dashboard.restaurant.salle*',
+                'label' => 'Salle',
+                'label_mobile' => 'Salle',
+                'roles' => ['admin', 'gerant', 'employe'],
+                'icon' => 'M3 9h18M4.5 9L6 4h12l1.5 5M6 9v10m12-10v10M4 19h4m8 0h4',
+            ],
+            [
+                'route' => 'dashboard.restaurant.cuisine',
+                'match' => 'dashboard.restaurant.cuisine*',
+                'label' => 'Cuisine',
+                'label_mobile' => 'Cuisine',
+                'roles' => ['admin', 'gerant', 'employe'],
+                'icon' => 'M17.657 18.657A8 8 0 016.343 7.343S7 9 9 10c0-2 .5-5 2.986-7C14 5 16.09 5.777 17.656 7.343A7.975 7.975 0 0120 13a7.975 7.975 0 01-2.343 5.657zM9.879 16.121A3 3 0 1012.015 11L11 14h2.879z',
+            ],
+            [
+                'route' => 'dashboard.restaurant.menu',
+                'match' => 'dashboard.restaurant.menu*',
+                'label' => 'Menu',
+                'label_mobile' => 'Menu',
+                'roles' => ['admin', 'gerant'],
+                'icon' => 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253',
+            ],
+            [
+                'route' => 'dashboard.restaurant.statistiques',
+                'match' => 'dashboard.restaurant.statistiques*',
+                'label' => 'Statistiques',
+                'label_mobile' => 'Stats',
+                'roles' => ['admin', 'gerant'],
+                'icon' => 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z',
+            ],
+        ],
+    ],
 
 ];

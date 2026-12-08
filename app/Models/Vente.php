@@ -42,7 +42,7 @@ class Vente extends Model
     }
 
     protected $fillable = [
-        'institut_id', 'client_id', 'pressing_depot_id', 'lavage_passage_id', 'lavage_abonnement_id', 'user_id', 'numero', 'numero_facture', 'total',
+        'institut_id', 'client_id', 'pressing_depot_id', 'lavage_passage_id', 'lavage_abonnement_id', 'restaurant_commande_id', 'user_id', 'numero', 'numero_facture', 'total',
         'montant_paye', 'remise', 'pourboire', 'code_reduction_id',
         'mode_paiement', 'reference_paiement', 'montant_cash', 'montant_mobile', 'montant_carte',
         'statut', 'credit_statut', 'motif_annulation', 'annulee_le', 'annulee_par', 'notes', 'ip_address',
@@ -87,6 +87,11 @@ class Vente extends Model
     public function lavageAbonnement()
     {
         return $this->belongsTo(LavageAbonnement::class, 'lavage_abonnement_id');
+    }
+
+    public function restaurantCommande()
+    {
+        return $this->belongsTo(RestaurantCommande::class, 'restaurant_commande_id');
     }
 
     public function user()

@@ -438,6 +438,20 @@
                                 : 0
                         );
                     }
+                    $__moduleBadgeCuisine = 0;
+                    if (is_array($__moduleConfig) && ($__moduleConfig['actif'] ?? false) && $__moduleMetier === 'restaurant') {
+                        $__iidRestaurant = session('current_institut_id', auth()->user()->institut_id);
+                        $__moduleBadgeCuisine = \Illuminate\Support\Facades\Cache::remember(
+                            'sidebar_restaurant_cuisine_' . $__iidRestaurant,
+                            now()->addMinute(),
+                            fn () => \Illuminate\Support\Facades\Schema::hasTable('restaurant_commande_lignes')
+                                ? \App\Models\RestaurantCommandeLigne::query()
+                                    ->where('statut', 'en_preparation')
+                                    ->whereHas('commande', fn ($q) => $q->whereIn('statut', ['en_cours', 'servie']))
+                                    ->count()
+                                : 0
+                        );
+                    }
                     $__moduleBadgeLavage = 0;
                     if (is_array($__moduleConfig) && ($__moduleConfig['actif'] ?? false) && $__moduleMetier === 'lavage_auto') {
                         $__iidLavage = session('current_institut_id', auth()->user()->institut_id);
@@ -483,6 +497,9 @@
                                     @endif
                                     @if(($__item['route'] ?? '') === 'dashboard.lavage.file' && $__moduleBadgeLavage > 0)
                                     <span class="ml-auto inline-flex items-center justify-center w-5 h-5 text-[10px] font-bold text-white bg-amber-500 rounded-full">{{ $__moduleBadgeLavage }}</span>
+                                    @endif
+                                    @if(($__item['route'] ?? '') === 'dashboard.restaurant.cuisine' && $__moduleBadgeCuisine > 0)
+                                    <span class="ml-auto inline-flex items-center justify-center w-5 h-5 text-[10px] font-bold text-white bg-amber-500 rounded-full">{{ $__moduleBadgeCuisine }}</span>
                                     @endif
                                 </a>
                                 @endif
@@ -1179,7 +1196,8 @@
             pressings: '<svg class="w-3.5 h-3.5 text-pink-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 4l4 2-2 4-2-1v11H8V9L6 10 4 6l4-2 4 2 4-2z"/></svg>',
             lavages: '<svg class="w-3.5 h-3.5 text-sky-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/></svg>',
             produits: '<svg class="w-3.5 h-3.5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>',
-            codes: '<svg class="w-3.5 h-3.5 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"/></svg>'
+            codes: '<svg class="w-3.5 h-3.5 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"/></svg>',
+            restaurant: '<svg class="w-3.5 h-3.5 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9h18M4.5 9L6 4h12l1.5 5M6 9v10m12-10v10M4 19h4m8 0h4"/></svg>'
         };
 
         function open() {

@@ -277,6 +277,57 @@ Route::middleware(['auth', 'abonnement.actif', 'email.verifie'])->prefix('dashbo
         });
     });
 
+    // ─── Module métier Restaurant ──────────────────────────────────────────
+    // Même principe que le pressing et le lavage : un type non rattaché reçoit
+    // un 404 et conserve tous ses écrans habituels.
+    Route::prefix('restaurant')->name('restaurant.')->middleware('module:restaurant')->group(function () {
+        // Doit précéder les routes à paramètre : "commandes/{commande}".
+        Route::get('commandes/creer', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantCommandeController::class, 'create'])->name('commandes.create');
+        Route::get('commandes', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantCommandeController::class, 'index'])->name('commandes.index');
+        Route::post('commandes', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantCommandeController::class, 'store'])->name('commandes.store');
+        Route::get('commandes/{commande}', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantCommandeController::class, 'show'])->name('commandes.show');
+        Route::post('commandes/{commande}/ligne', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantCommandeController::class, 'ajouterLigne'])->name('commandes.ligne.store');
+        Route::delete('commandes/{commande}/lignes/{ligne}', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantCommandeController::class, 'supprimerLigne'])
+            ->middleware('role:admin,gerant')
+            ->name('commandes.ligne.destroy');
+        Route::post('commandes/{commande}/envoyer-cuisine', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantCommandeController::class, 'envoyerEnCuisine'])->name('commandes.cuisine');
+        Route::post('commandes/{commande}/servie', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantCommandeController::class, 'servie'])->name('commandes.servie');
+        Route::post('commandes/{commande}/paiement', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantCommandeController::class, 'payer'])->name('commandes.paiement');
+        Route::post('commandes/{commande}/annuler', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantCommandeController::class, 'annuler'])
+            ->middleware('role:admin,gerant')
+            ->name('commandes.annuler');
+        Route::get('commandes/{commande}/ticket', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantCommandeController::class, 'ticket'])->name('commandes.ticket');
+
+        Route::get('clients/recherche', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantCommandeController::class, 'rechercheClients'])->name('clients.recherche');
+
+        Route::get('salle', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantTableController::class, 'index'])->name('salle');
+
+        Route::get('cuisine', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantCuisineController::class, 'index'])->name('cuisine');
+        Route::patch('cuisine/lignes/{ligne}', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantCuisineController::class, 'statut'])->name('cuisine.ligne');
+        Route::post('cuisine/commandes/{commande}/prete', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantCuisineController::class, 'commandePrete'])->name('cuisine.commande.prete');
+
+        Route::get('menu', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantMenuController::class, 'index'])->name('menu');
+
+        Route::middleware('role:admin,gerant')->group(function () {
+            Route::post('tables', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantTableController::class, 'store'])->name('tables.store');
+            Route::put('tables/{table}', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantTableController::class, 'update'])->name('tables.update');
+            Route::patch('tables/{table}/toggle', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantTableController::class, 'toggle'])->name('tables.toggle');
+            Route::delete('tables/{table}', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantTableController::class, 'destroy'])->name('tables.destroy');
+
+            Route::post('menu/plats', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantMenuController::class, 'storePlat'])->name('menu.plats.store');
+            Route::put('menu/plats/{plat}', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantMenuController::class, 'updatePlat'])->name('menu.plats.update');
+            Route::patch('menu/plats/{plat}/toggle', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantMenuController::class, 'togglePlat'])->name('menu.plats.toggle');
+            Route::delete('menu/plats/{plat}', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantMenuController::class, 'destroyPlat'])->name('menu.plats.destroy');
+
+            Route::post('menu/sections/defaut', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantMenuController::class, 'sectionsParDefaut'])->name('menu.sections.defaut');
+            Route::post('menu/sections', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantMenuController::class, 'storeSection'])->name('menu.sections.store');
+            Route::put('menu/sections/{section}', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantMenuController::class, 'updateSection'])->name('menu.sections.update');
+            Route::delete('menu/sections/{section}', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantMenuController::class, 'destroySection'])->name('menu.sections.destroy');
+
+            Route::get('statistiques', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantStatistiqueController::class, 'index'])->name('statistiques');
+        });
+    });
+
     // Caisse & Ventes (tous les rôles)
     Route::get('caisse', [VenteController::class, 'caisse'])->name('caisse');
     // La caisse simplifiée repose entièrement sur le scan code-barres : elle est

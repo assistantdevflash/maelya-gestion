@@ -1,0 +1,233 @@
+<x-dashboard-layout>
+    <div class="max-w-5xl mx-auto space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <a href="{{ route('dashboard.restaurant.commandes.index') }}" class="btn-icon text-gray-400 hover:text-gray-600" title="Retour">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+                </a>
+                <div>
+                    <h1 class="text-2xl font-display font-bold text-gray-900 dark:text-white tracking-tight">#{{ $commande->numero }}</h1>
+                    <p class="text-sm text-gray-500 dark:text-slate-400 mt-0.5">
+                        {{ $commande->emplacement_label }} · {{ $commande->couverts }} couvert(s) · {{ $commande->type_service_label }}
+                    </p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 flex-wrap">
+                <div x-data="printButton()">
+                    <button type="button"
+                            @click="print('{{ route('dashboard.restaurant.commandes.ticket', $commande) }}', 'Commande-{{ $commande->numero }}.pdf')"
+                            :disabled="loading"
+                            class="btn-secondary text-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                        <svg x-show="!loading" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4H7v4a2 2 0 002 2zM7 9V5a2 2 0 012-2h6a2 2 0 012 2v4"/></svg>
+                        <svg x-show="loading" x-cloak class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                        <span x-text="loading ? 'Préparation…' : 'Imprimer'"></span>
+                    </button>
+                </div>
+
+                @if($commande->statut === 'en_cours')
+                    <form method="POST" action="{{ route('dashboard.restaurant.commandes.cuisine', $commande) }}">
+                        @csrf
+                        <button type="submit" class="btn-secondary text-sm">Envoyer en cuisine</button>
+                    </form>
+                @endif
+
+                @if($commande->statut === 'en_cours')
+                    <form method="POST" action="{{ route('dashboard.restaurant.commandes.servie', $commande) }}"
+                          data-confirm="Marquer la commande comme servie ?">
+                        @csrf
+                        <button type="submit" class="btn-primary text-sm">Marquer servie</button>
+                    </form>
+                @endif
+
+                @if($commande->est_ouverte && in_array(auth()->user()->role, ['admin', 'gerant'], true))
+                    <form method="POST" action="{{ route('dashboard.restaurant.commandes.annuler', $commande) }}"
+                          data-confirm="Annuler cette commande ? Les encaissements deviendront des avoirs.">
+                        @csrf
+                        <button type="submit" class="btn-ghost text-xs text-red-600 dark:text-red-400">Annuler</button>
+                    </form>
+                @endif
+            </div>
+        </div>
+
+        @if($commande->est_annule)
+            <div class="rounded-xl border border-red-200 bg-red-50 dark:border-red-500/30 dark:bg-red-900/20 px-4 py-3 text-sm text-red-700 dark:text-red-300">
+                Commande annulée{{ $commande->motif_annulation ? ' — '.$commande->motif_annulation : '' }}.
+            </div>
+        @endif
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            {{-- Lignes --}}
+            <div class="lg:col-span-2 space-y-5">
+                <div class="card p-5 space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Articles</h2>
+                        <span class="inline-flex px-2.5 py-1 rounded-full text-[11px] font-semibold
+                            {{ $commande->statut === 'en_cours' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300' : '' }}
+                            {{ $commande->statut === 'servie' ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300' : '' }}
+                            {{ $commande->statut === 'payee' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' : '' }}
+                            {{ $commande->statut === 'annulee' ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300' : '' }}">
+                            {{ $commande->statut_label }}
+                        </span>
+                    </div>
+
+                    <div class="divide-y divide-gray-100 dark:divide-slate-700">
+                        @foreach($commande->lignes as $ligne)
+                            <div class="py-3 flex items-start justify-between gap-3">
+                                <div class="min-w-0">
+                                    <p class="text-sm font-medium text-gray-900 dark:text-white">
+                                        {{ $ligne->quantite }} × {{ $ligne->designation }}
+                                    </p>
+                                    @if($ligne->notes)
+                                        <p class="text-[11px] text-amber-600 dark:text-amber-400">« {{ $ligne->notes }} »</p>
+                                    @endif
+                                    <p class="text-[11px] text-gray-400 dark:text-slate-500">
+                                        {{ $ligne->statut_label }}
+                                        @if($ligne->envoye_le) · envoyé {{ $ligne->envoye_le->format('H:i') }} @endif
+                                    </p>
+                                </div>
+                                <div class="text-right shrink-0 flex items-center gap-3">
+                                    <span class="text-sm font-semibold text-gray-900 dark:text-white">{{ number_format($ligne->sous_total, 0, ',', ' ') }} F</span>
+                                    @if($commande->est_ouverte && in_array(auth()->user()->role, ['admin', 'gerant'], true))
+                                        <form method="POST" action="{{ route('dashboard.restaurant.commandes.ligne.destroy', [$commande, $ligne]) }}"
+                                              data-confirm="Retirer « {{ $ligne->designation }} » de la commande ?">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="text-gray-300 hover:text-red-500" title="Retirer la ligne">
+                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                                            </button>
+                                        </form>
+                                    @endif
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+
+                    <div class="flex items-center justify-between border-t border-gray-100 dark:border-slate-700 pt-3">
+                        <span class="text-sm font-medium text-gray-500 dark:text-slate-400">Total</span>
+                        <span class="text-xl font-bold text-primary-600 dark:text-primary-400">{{ number_format($commande->montant_total, 0, ',', ' ') }} FCFA</span>
+                    </div>
+                </div>
+
+                @if($commande->est_ouverte)
+                    <div class="card p-5 space-y-3">
+                        <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Ajouter un plat</h2>
+                        <form method="POST" action="{{ route('dashboard.restaurant.commandes.ligne.store', $commande) }}"
+                              class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                            @csrf
+                            <div class="sm:col-span-6">
+                                <label class="form-label text-xs">Plat</label>
+                                <select name="prestation_id" required class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                                    <option value="">— Choisir dans le menu —</option>
+                                    @foreach($menuData->groupBy('section') as $section => $plats)
+                                        <optgroup label="{{ $section }}">
+                                            @foreach($plats as $plat)
+                                                <option value="{{ $plat['id'] }}">{{ $plat['nom'] }} — {{ number_format($plat['prix'], 0, ',', ' ') }} F</option>
+                                            @endforeach
+                                        </optgroup>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="sm:col-span-2">
+                                <label class="form-label text-xs">Quantité</label>
+                                <input type="number" name="quantite" value="1" min="1" max="99" required
+                                       class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                            </div>
+                            <div class="sm:col-span-2">
+                                <label class="form-label text-xs">Note</label>
+                                <input type="text" name="notes" maxlength="255" placeholder="Sans oignon…"
+                                       class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                            </div>
+                            <div class="sm:col-span-2">
+                                <button type="submit" class="btn-secondary w-full text-sm">Ajouter</button>
+                            </div>
+                        </form>
+                    </div>
+                @endif
+            </div>
+
+            {{-- Paiement et historique --}}
+            <div class="space-y-5">
+                <div class="card p-5 space-y-3">
+                    <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Paiement</h2>
+
+                    <div class="space-y-1.5 text-sm">
+                        <div class="flex justify-between">
+                            <span class="text-gray-500 dark:text-slate-400">Total</span>
+                            <span class="font-semibold text-gray-900 dark:text-white">{{ number_format($commande->montant_total, 0, ',', ' ') }} F</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-gray-500 dark:text-slate-400">Encaissé</span>
+                            <span class="font-semibold text-emerald-600 dark:text-emerald-400">{{ number_format($commande->montant_paye, 0, ',', ' ') }} F</span>
+                        </div>
+                        <div class="flex justify-between pt-1.5 border-t border-gray-100 dark:border-slate-700">
+                            <span class="text-gray-500 dark:text-slate-400">Reste</span>
+                            <span class="font-bold {{ $commande->est_impaye ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400' }}">{{ number_format($commande->montant_restant, 0, ',', ' ') }} F</span>
+                        </div>
+                    </div>
+
+                    @if($commande->statut !== 'annulee' && $commande->montant_restant > 0)
+                        <form method="POST" action="{{ route('dashboard.restaurant.commandes.paiement', $commande) }}" class="space-y-2 pt-2 border-t border-gray-100 dark:border-slate-700">
+                            @csrf
+                            <div>
+                                <label class="form-label text-xs">Montant à encaisser</label>
+                                <input type="number" name="montant" min="1" max="{{ $commande->montant_restant }}" value="{{ $commande->montant_restant }}" required
+                                       class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                            </div>
+                            <div>
+                                <label class="form-label text-xs">Mode</label>
+                                <select name="mode_paiement" class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                                    <option value="cash">Espèces</option>
+                                    <option value="mobile_money">Mobile money</option>
+                                    <option value="carte">Carte bancaire</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="form-label text-xs">Référence (facultatif)</label>
+                                <input type="text" name="reference_paiement" maxlength="100"
+                                       class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                            </div>
+                            <button type="submit" class="btn-primary w-full text-sm">Encaisser</button>
+                        </form>
+                    @endif
+                </div>
+
+                <div class="card p-5 space-y-3">
+                    <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Informations</h2>
+                    <div class="space-y-1.5 text-sm text-gray-600 dark:text-slate-300">
+                        <p>Ouverte le <strong>{{ $commande->ouverte_le?->format('d/m/Y à H:i') }}</strong></p>
+                        <p>Par <strong>{{ $commande->user?->nom_complet ?? '—' }}</strong></p>
+                        @if($commande->servie_le)
+                            <p>Servie le <strong>{{ $commande->servie_le->format('d/m/Y à H:i') }}</strong></p>
+                        @endif
+                        @if($commande->encaissee_le)
+                            <p>Encaissée le <strong>{{ $commande->encaissee_le->format('d/m/Y à H:i') }}</strong></p>
+                        @endif
+                        @if($commande->client)
+                            <p>Client : <strong>{{ $commande->client->nom_affichage }}</strong></p>
+                        @endif
+                        @if($commande->notes)
+                            <p class="text-xs text-gray-500 dark:text-slate-400">Note : {{ $commande->notes }}</p>
+                        @endif
+                    </div>
+
+                    @if($commande->ventes->isNotEmpty())
+                        <div class="pt-2 border-t border-gray-100 dark:border-slate-700 space-y-1">
+                            <p class="text-[11px] uppercase tracking-wider text-gray-400 dark:text-slate-500 font-semibold">Encaissements</p>
+                            @foreach($commande->ventes as $vente)
+                                <a href="{{ route('dashboard.ventes.show', $vente) }}"
+                                   class="flex items-center justify-between text-xs text-gray-600 dark:text-slate-300 hover:text-primary-600">
+                                    <span>{{ $vente->created_at?->format('d/m/Y H:i') }}</span>
+                                    <span class="font-semibold">{{ number_format($vente->total, 0, ',', ' ') }} F</span>
+                                </a>
+                            @endforeach
+                        </div>
+                    @endif
+                </div>
+            </div>
+        </div>
+    </div>
+</x-dashboard-layout>

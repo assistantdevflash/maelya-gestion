@@ -297,13 +297,34 @@ class DashboardController extends Controller
             ];
         }
 
+        // Indicateurs du module restaurant (uniquement si le type est rattaché).
+        $restaurantStats = null;
+        if ($user->aModule('restaurant') && \Illuminate\Support\Facades\Schema::hasTable('restaurant_commandes')) {
+            $restaurantStats = [
+                'en_cours'       => \App\Models\RestaurantCommande::enCours()->count(),
+                'en_cuisine'     => \App\Models\RestaurantCommandeLigne::query()
+                    ->where('statut', 'en_preparation')
+                    ->count(),
+                'a_encaisser'    => \App\Models\RestaurantCommande::servies()->count(),
+                'tables_occupees' => \App\Models\RestaurantCommande::ouvertes()
+                    ->whereNotNull('table_id')
+                    ->distinct()
+                    ->count('table_id'),
+                'recette_jour'   => (int) Vente::query()
+                    ->whereNotNull('restaurant_commande_id')
+                    ->whereDate('created_at', $today)
+                    ->where('statut', 'validee')
+                    ->sum('total'),
+            ];
+        }
+
         return view('dashboard.index', compact(
             'caJour', 'caMois', 'creditMois', 'nbClients', 'ventesJour', 'ventesMois',
             'nouveauxClientsJour', 'depensesMois', 'resultatMois', 'resultatMoisPrec',
             'paiementsCash', 'paiementsMobile', 'paiementsCarte', 'paiementsMixte', 'paiementsCredit',
             'labels', 'data', 'chartData', 'dernieresVentes', 'alertesStock', 'nbAlertesStock',
             'abonnement', 'joursRestants', 'anniversairesAujourdhui', 'abonnementSursis', 'sursisJours',
-            'rdvsAvenir', 'pressingStats', 'lavageStats',
+            'rdvsAvenir', 'pressingStats', 'lavageStats', 'restaurantStats',
             'caJourPrec', 'caMoisPrec', 'ventesJourPrec', 'ventesMoisPrec',
             'evolutionCa', 'evolutionCaJour', 'evolutionCaMois',
             'evolutionVentesJour', 'evolutionVentesMois', 'evolutionClientsJour',

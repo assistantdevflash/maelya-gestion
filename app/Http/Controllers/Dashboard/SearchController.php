@@ -11,6 +11,7 @@ use App\Models\Facture;
 use App\Models\LavagePassage;
 use App\Models\Prestation;
 use App\Models\PressingDepot;
+use App\Models\RestaurantCommande;
 use App\Models\Produit;
 use App\Models\RendezVous;
 use App\Models\Vente;
@@ -129,6 +130,35 @@ class SearchController extends Controller
                         . ' · ' . $l->date_passage?->format('d/m/Y H:i'),
                     'url'        => route('dashboard.lavage.passages.show', $l),
                     'icone'      => 'lavage',
+                ]);
+        }
+
+        // ── Commandes restaurant (module métier actif) ──
+        $commandesRestaurant = collect();
+        if (auth()->user()->aModule('restaurant')) {
+            $commandesRestaurant = RestaurantCommande::where('institut_id', $institutId)
+                ->where(function ($sql) use ($q) {
+                    $sql->where('numero', 'like', "%{$q}%")
+                        ->orWhereHas('tableSalle', fn ($q2) => $q2->where('nom', 'like', "%{$q}%"))
+                        ->orWhereHas('client', function ($q2) use ($q) {
+                            $q2->where('prenom', 'like', "%{$q}%")
+                                ->orWhere('nom', 'like', "%{$q}%")
+                                ->orWhere('raison_sociale', 'like', "%{$q}%")
+                                ->orWhere('telephone', 'like', "%{$q}%");
+                        });
+                })
+                ->with(['client:id,prenom,nom,type_client,raison_sociale,telephone', 'tableSalle:id,nom'])
+                ->latest('ouverte_le')
+                ->limit($limit)
+                ->get(['id', 'numero', 'statut', 'statut_paiement', 'montant_total', 'couverts', 'client_id', 'table_id', 'type_service', 'ouverte_le'])
+                ->map(fn ($c) => [
+                    'id'         => $c->id,
+                    'label'      => 'Commande #' . $c->numero . ($c->tableSalle ? ' — ' . $c->tableSalle->nom : ''),
+                    'sous_label' => ($c->client?->nom_complet ?? 'Client de passage')
+                        . ' · ' . $c->statut_label
+                        . ' · ' . $c->ouverte_le?->format('d/m/Y H:i'),
+                    'url'        => route('dashboard.restaurant.commandes.show', $c),
+                    'icone'      => 'restaurant',
                 ]);
         }
 
@@ -261,6 +291,7 @@ class SearchController extends Controller
             ['cle' => 'ventes',     'titre' => 'Ventes',          'icone' => 'vente',      'resultats' => $ventes],
             ['cle' => 'pressings',  'titre' => 'Dépôts pressing', 'icone' => 'pressing',   'resultats' => $depotsPressing],
             ['cle' => 'lavages',    'titre' => 'Lavages',          'icone' => 'lavage',     'resultats' => $lavages],
+            ['cle' => 'restaurant', 'titre' => 'Commandes restaurant', 'icone' => 'restaurant', 'resultats' => $commandesRestaurant],
             ['cle' => 'devis',      'titre' => 'Devis',           'icone' => 'devis',      'resultats' => $devis],
             ['cle' => 'factures',   'titre' => 'Factures',        'icone' => 'facture',    'resultats' => $factures],
             ['cle' => 'commandes',  'titre' => 'Commandes boutique', 'icone' => 'commande', 'resultats' => $commandes],

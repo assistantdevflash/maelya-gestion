@@ -180,6 +180,39 @@
         </div>
         @endif
 
+        {{-- ═══ MODULE MÉTIER : RESTAURANT ═══ --}}
+        @if(!empty($restaurantStats))
+        <div class="card p-5">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+                <div>
+                    <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">🍽️ Restaurant</h2>
+                    <p class="text-xs text-gray-500 dark:text-slate-400 mt-0.5">Service en salle et recette du jour.</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <a href="{{ route('dashboard.restaurant.commandes.create') }}" class="btn-primary text-xs py-1.5 px-3">Nouvelle commande</a>
+                    <a href="{{ route('dashboard.restaurant.cuisine') }}" class="btn-secondary text-xs py-1.5 px-3">Cuisine</a>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+                @php
+                    $restaurantCartes = [
+                        ['label' => 'En cours', 'valeur' => $restaurantStats['en_cours'], 'suffixe' => ''],
+                        ['label' => 'En cuisine', 'valeur' => $restaurantStats['en_cuisine'], 'suffixe' => ''],
+                        ['label' => 'À encaisser', 'valeur' => $restaurantStats['a_encaisser'], 'suffixe' => ''],
+                        ['label' => 'Tables occupées', 'valeur' => $restaurantStats['tables_occupees'], 'suffixe' => ''],
+                        ['label' => 'Recette du jour', 'valeur' => $restaurantStats['recette_jour'], 'suffixe' => ' F'],
+                    ];
+                @endphp
+                @foreach($restaurantCartes as $carte)
+                <a href="{{ route('dashboard.restaurant.commandes.index') }}" class="rounded-xl bg-gray-50 dark:bg-slate-800/60 px-3 py-2.5 hover:bg-gray-100 dark:hover:bg-slate-800 transition">
+                    <p class="text-[11px] font-medium text-gray-500 dark:text-slate-400 truncate">{{ $carte['label'] }}</p>
+                    <p class="text-lg font-bold text-gray-900 dark:text-white leading-tight">{{ number_format($carte['valeur'], 0, ',', ' ') }}{{ $carte['suffixe'] }}</p>
+                </a>
+                @endforeach
+            </div>
+        </div>
+        @endif
+
         {{-- ═══ KPI CARDS ═══ --}}
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
             {{-- CA du jour --}}

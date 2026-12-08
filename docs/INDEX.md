@@ -127,6 +127,28 @@
 
 ---
 
+### 7. [MODULE-METIER-RESTAURANT.md](./MODULE-METIER-RESTAURANT.md)
+**🍽️ Troisième module métier : Restaurant**
+
+**Contenu :**
+- Fonctionnement de la couche : type d'établissement → module, middleware,
+  menu sidebar et barre mobile, widget du tableau de bord
+- Fonctionnalités : salle et tables (occupation déduite), commandes, envoi en
+  cuisine, écran Cuisine (KDS), menu par sections, encaissement, ticket PDF,
+  statistiques
+- Modèle de données (`restaurant_tables`, `restaurant_commandes`,
+  `restaurant_commande_lignes`, `restaurant_commande_statuts`) et flux
+  techniques
+- Procédure technique d'implémentation en 9 étapes
+- Tests, exploitation et déploiement LWS
+
+**Quand l'utiliser :**
+- ✅ Exploiter ou faire évoluer le module restaurant
+- ✅ Comprendre le cycle commande → cuisine → service → encaissement
+- ✅ Ajouter un quatrième module métier en suivant le même canevas
+
+---
+
 ### 🆕 Je découvre le projet pour la première fois
 ```
 1. CONTEXTE-PROJET.md (sections "Vue d'ensemble" + "Architecture")
