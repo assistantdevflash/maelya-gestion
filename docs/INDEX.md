@@ -127,6 +127,25 @@
 
 ---
 
+### 6 bis. [FICHE-PRODUIT.md](./FICHE-PRODUIT.md)
+**📦 Création et édition d'un produit**
+
+**Contenu :**
+- Champs du formulaire et règles de validation (catégorie obligatoire,
+  code-barres unique par établissement, prix promo, unité, stock)
+- Description longue en éditeur riche : Quill, assainissement HTML à
+  l'enregistrement, rendu sûr côté boutique
+- Images : fichier ou URL (photo principale et galerie), colonnes `TEXT`,
+  priorité du téléversement
+- Visibilité boutique / bar (module restaurant)
+- Points d'attention : `@push` dans le layout, scanner de code-barres local
+
+**Quand l'utiliser :**
+- ✅ Modifier le formulaire produit ou ses règles
+- ✅ Diagnostiquer un visuel ou une description qui ne s'affiche pas
+
+---
+
 ### 7. [MODULE-METIER-RESTAURANT.md](./MODULE-METIER-RESTAURANT.md)
 **🍽️ Troisième module métier : Restaurant**
 

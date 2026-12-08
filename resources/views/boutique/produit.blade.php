@@ -12,7 +12,7 @@
     <meta property="og:type" content="product">
     <meta property="og:url" content="{{ $ogUrl }}">
     <meta property="og:title" content="{{ $ogTitle ?? $produit->nom . ' — ' . $institut->nom }}">
-    <meta property="og:description" content="{{ $ogDescription ?? ($produit->description_courte ?? $produit->description ?? 'Commandez en ligne avec livraison à domicile') }}">
+    <meta property="og:description" content="{{ $ogDescription ?? ($produit->description_courte ?: (\App\Support\HtmlRiche::texte($produit->description) ?: 'Commandez en ligne avec livraison à domicile')) }}">
     @php
         $ogImageBoutique = $ogImage ?? \App\Helpers\SeoHelper::imagePourProduit($produit->photo ?? null, $institut);
     @endphp
@@ -278,8 +278,8 @@
 
                 {{-- Description --}}
                 @if($produit->description)
-                <div class="prose prose-sm max-w-none text-gray-600 dark:text-slate-300">
-                    {!! nl2br(e($produit->description)) !!}
+                <div class="contenu-riche text-gray-600 dark:text-slate-300">
+                    {!! \App\Support\HtmlRiche::rendre($produit->description) !!}
                 </div>
                 @endif
 
@@ -390,7 +390,7 @@
             '@type'       => 'Product',
             'name'        => $produit->nom,
             'description' => $produit->description_courte
-                ?: \Illuminate\Support\Str::limit(strip_tags((string) $produit->description), 300)
+                ?: \Illuminate\Support\Str::limit(\App\Support\HtmlRiche::texte($produit->description), 300)
                 ?: $produit->nom,
             'sku'         => $produit->reference ?: $produit->id,
             'url'         => $ogUrl,

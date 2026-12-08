@@ -5,9 +5,13 @@ namespace App\Http\Controllers\Dashboard;
 use App\Http\Controllers\Controller;
 use App\Models\CategorieProduit;
 use App\Models\Produit;
+use App\Models\ProduitImage;
+use App\Support\HtmlRiche;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class ProduitController extends Controller
 {
@@ -262,36 +266,16 @@ class ProduitController extends Controller
 
     public function store(Request $request)
     {
-        $data = $request->validate([
-            'nom' => ['required', 'string', 'max:150'],
-            'categorie_id' => ['nullable', 'uuid'],
-            'fournisseur_id' => ['nullable', 'uuid', 'exists:fournisseurs,id'],
-            'reference' => ['nullable', 'string', 'max:50'],
-            'code_barre' => ['nullable', 'string', 'max:50'],
-            'prix_achat' => ['nullable', 'integer', 'min:0'],
-            'prix_vente' => ['required', 'integer', 'min:0'],
-            'prix_promo' => ['nullable', 'integer', 'min:0', 'lt:prix_vente'],
-            'stock' => ['required', 'integer', 'min:0'],
-            'seuil_alerte' => ['required', 'integer', 'min:0'],
-            'unite' => ['required', 'string', 'max:30'],
-            'description' => ['nullable', 'string', 'max:500'],
-            'description_courte' => ['nullable', 'string', 'max:255'],
-            'photo' => ['nullable', 'image', 'max:2048'],
-            'photo_url' => ['nullable', 'url:http,https', 'max:2048'],
-        ], [
-            'photo_url.url' => 'L\'adresse de l\'image doit commencer par http:// ou https://.',
-        ]);
+        $institutId = Auth::user()->currentInstitutId();
 
-        // Prix promo ne doit pas dépasser le prix de vente
-        if (!empty($data['prix_promo']) && $data['prix_promo'] >= $data['prix_vente']) {
-            return back()->withInput()->withErrors(['prix_promo' => 'Le prix promo doit être inférieur au prix de vente.']);
-        }
+        $data = $this->valider($request, $institutId);
 
         if (isset($data['prix_achat']) && $data['prix_vente'] < $data['prix_achat']) {
             return back()->withErrors(['prix_vente' => 'Le prix de vente ne peut pas être inférieur au prix d\'achat.'])->withInput();
         }
 
         $data['prix_achat'] = $data['prix_achat'] ?? 0;
+        $data['unite'] = filled($data['unite'] ?? null) ? $data['unite'] : 'pièce';
         $data['featured'] = $request->boolean('featured', false);
         $data['visible_restaurant'] = $request->boolean('visible_restaurant', true);
 
@@ -302,7 +286,7 @@ class ProduitController extends Controller
             $data['photo'] = trim($data['photo_url']);
         }
 
-        unset($data['photo_url']);
+        unset($data['photo_url'], $data['photos'], $data['image_urls']);
 
         // Un produit sans visuel ne s'affiche pas en boutique : la vitrine
         // montrerait un pictogramme gris à la place de la photo.
@@ -312,9 +296,19 @@ class ProduitController extends Controller
 
         $produit = Produit::create($data);
 
-        // Vider le cache de la caisse ET de la boutique
-        Cache::forget('caisse_catalog_' . $produit->institut_id);
-        Cache::forget('boutique_' . $produit->institut_id . '_produits');
+        // Galerie fournie dès la création (fichiers et/ou adresses).
+        $imagesCreees = $this->creerGalerie(
+            $produit,
+            $request->file('photos', []) ?: [],
+            (string) $request->input('image_urls', '')
+        );
+
+        // Sans photo principale, la première image de la galerie fait couverture.
+        if (! filled($produit->photo) && $imagesCreees > 0) {
+            $produit->images()->orderBy('ordre')->first()?->update(['is_principale' => true]);
+        }
+
+        $this->viderCaches($produit->institut_id);
 
         $redirection = redirect()->route('dashboard.produits.index')
             ->with('success', 'Produit ajouté.');
@@ -336,28 +330,7 @@ class ProduitController extends Controller
 
     public function update(Request $request, Produit $produit)
     {
-        $data = $request->validate([
-            'nom' => ['required', 'string', 'max:150'],
-            'categorie_id' => ['nullable', 'uuid'],
-            'fournisseur_id' => ['nullable', 'uuid', 'exists:fournisseurs,id'],
-            'reference' => ['nullable', 'string', 'max:50'],
-            'code_barre' => ['nullable', 'string', 'max:50'],
-            'prix_achat' => ['nullable', 'integer', 'min:0'],
-            'prix_vente' => ['required', 'integer', 'min:0'],
-            'prix_promo' => ['nullable', 'integer', 'min:0', 'lt:prix_vente'],
-            'seuil_alerte' => ['required', 'integer', 'min:0'],
-            'unite' => ['required', 'string', 'max:30'],
-            'description' => ['nullable', 'string', 'max:500'],
-            'description_courte' => ['nullable', 'string', 'max:255'],
-            'photo' => ['nullable', 'image', 'max:2048'],
-            'photo_url' => ['nullable', 'url:http,https', 'max:2048'],
-        ], [
-            'photo_url.url' => 'L\'adresse de l\'image doit commencer par http:// ou https://.',
-        ]);
-
-        if (!empty($data['prix_promo']) && $data['prix_promo'] >= $data['prix_vente']) {
-            return back()->withInput()->withErrors(['prix_promo' => 'Le prix promo doit être inférieur au prix de vente.']);
-        }
+        $data = $this->valider($request, $produit->institut_id, $produit);
 
         if (isset($data['prix_achat']) && $data['prix_vente'] < $data['prix_achat']) {
             return back()->withErrors(['prix_vente' => 'Le prix de vente ne peut pas être inférieur au prix d\'achat.'])->withInput();
@@ -390,18 +363,134 @@ class ProduitController extends Controller
 
         $produit->update($data);
 
-        // Vider le cache de la caisse ET de la boutique
-        Cache::forget('caisse_catalog_' . $produit->institut_id);
-        Cache::forget('boutique_' . $produit->institut_id . '_produits');
+        $this->viderCaches($produit->institut_id);
 
         $redirection = redirect()->route('dashboard.produits.index')
             ->with('success', 'Produit mis à jour.');
 
-        if (! empty($sansImage)) {
+        if ($sansImage) {
             $redirection->with('warning', 'Ajoutez une image au produit pour l\'afficher dans la boutique.');
         }
 
         return $redirection;
+    }
+
+    /**
+     * Règles communes à la création et à la modification.
+     *
+     * La catégorie est obligatoire (le formulaire, les filtres et la boutique
+     * la supposent) et le code-barres doit rester unique par établissement :
+     * deux produits partageant un code rendraient le scan de la caisse ambigu.
+     */
+    private function valider(Request $request, ?string $institutId, ?Produit $produit = null): array
+    {
+        $ignore = $produit?->id;
+
+        $data = $request->validate([
+            'nom' => ['required', 'string', 'max:150'],
+            'categorie_id' => ['required', 'uuid'],
+            'fournisseur_id' => ['nullable', 'uuid', 'exists:fournisseurs,id'],
+            'reference' => ['nullable', 'string', 'max:50'],
+            'code_barre' => [
+                'nullable', 'string', 'max:50',
+                Rule::unique('produits', 'code_barre')
+                    ->where('institut_id', $institutId)
+                    ->whereNull('deleted_at')
+                    ->ignore($ignore),
+            ],
+            'prix_achat' => ['nullable', 'integer', 'min:0'],
+            'prix_vente' => ['required', 'integer', 'min:0'],
+            'prix_promo' => ['nullable', 'integer', 'min:0', 'lt:prix_vente'],
+            'stock' => [$produit ? 'nullable' : 'required', 'integer', 'min:0'],
+            'seuil_alerte' => ['required', 'integer', 'min:0'],
+            'unite' => ['nullable', 'string', 'max:30'],
+            // Description riche : le HTML pèse plus lourd qu'un texte simple.
+            'description' => ['nullable', 'string', 'max:20000'],
+            'description_courte' => ['nullable', 'string', 'max:255'],
+            'photo' => ['nullable', 'image', 'max:5120'],
+            'photo_url' => ['nullable', 'url:http,https', 'max:2048'],
+            'photos' => ['nullable', 'array', 'max:5'],
+            'photos.*' => ['image', 'max:5120'],
+            'image_urls' => ['nullable', 'string', 'max:5000'],
+        ], [
+            'photo_url.url' => 'L\'adresse de l\'image doit commencer par http:// ou https://.',
+            'categorie_id.required' => 'Choisissez une catégorie.',
+            'code_barre.unique' => 'Ce code-barres est déjà utilisé par un autre produit.',
+        ]);
+
+        // La catégorie doit appartenir à l'établissement courant.
+        $categorieValide = CategorieProduit::query()->whereKey($data['categorie_id'])->exists();
+        if (! $categorieValide) {
+            throw ValidationException::withMessages(['categorie_id' => 'Cette catégorie est introuvable.']);
+        }
+
+        if (array_key_exists('description', $data)) {
+            $data['description'] = HtmlRiche::nettoyer($data['description']);
+        }
+
+        // Sur une modification, le stock ne se change pas ici (Entrée / Correction).
+        if ($produit) {
+            unset($data['stock']);
+        }
+
+        return $data;
+    }
+
+    /**
+     * Crée les images de galerie fournies à la création (fichiers + adresses).
+     */
+    private function creerGalerie(Produit $produit, array $fichiers, string $adresses): int
+    {
+        $urls = collect(preg_split('/\r\n|\r|\n/', $adresses) ?: [])
+            ->map(fn ($url) => trim((string) $url))
+            ->filter(fn ($url) => $url !== '')
+            ->filter(fn ($url) => filter_var($url, FILTER_VALIDATE_URL) !== false
+                && preg_match('#^https?://#i', $url) === 1)
+            ->values();
+
+        $placeRestante = 5;
+        $ordre = 1;
+        $creees = 0;
+
+        foreach ($fichiers as $fichier) {
+            if ($placeRestante <= 0) {
+                break;
+            }
+
+            ProduitImage::create([
+                'produit_id' => $produit->id,
+                'chemin' => $fichier->store('produits/galerie', 'public'),
+                'ordre' => $ordre++,
+                'is_principale' => false,
+            ]);
+
+            $placeRestante--;
+            $creees++;
+        }
+
+        foreach ($urls as $url) {
+            if ($placeRestante <= 0) {
+                break;
+            }
+
+            ProduitImage::create([
+                'produit_id' => $produit->id,
+                'chemin' => $url,
+                'ordre' => $ordre++,
+                'is_principale' => false,
+            ]);
+
+            $placeRestante--;
+            $creees++;
+        }
+
+        return $creees;
+    }
+
+    private function viderCaches(string $institutId): void
+    {
+        Cache::forget('caisse_catalog_'.$institutId);
+        Cache::forget('boutique_'.$institutId.'_produits');
     }
 
     /** Supprime le fichier local d'un visuel — jamais une URL distante. */

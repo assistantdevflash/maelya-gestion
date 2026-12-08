@@ -106,11 +106,8 @@
                                     <div class="relative flex-1">
                                         <input type="text" name="code_barre" maxlength="50" id="code_barre_input"
                                                x-ref="codeInput"
-                                               x-model="saisieExterne"
                                                value="{{ old('code_barre', $produit->code_barre ?? '') }}"
-                                               @keydown.enter.prevent="resoudreExterne()"
-                                               @focus="scanExterneFocus = true"
-                                               @blur="scanExterneFocus = false"
+                                               @keydown.enter.prevent="normaliser()"
                                                class="form-input flex-1" placeholder="EAN-13">
                                     </div>
                                     <button type="button" @click="ouvrir()"
@@ -223,18 +220,60 @@
                                        class="form-input @error('seuil_alerte') border-red-400 @enderror">
                                 @error('seuil_alerte') <p class="form-error">{{ $message }}</p> @enderror
                             </div>
+                            @php
+                                $unitesStandard = ['pièce', 'bouteille', 'flacon', 'boîte', 'sachet', 'carton', 'tube', 'kg', 'litre', 'cl', 'mètre', 'paquet'];
+                                $uniteCourante = old('unite', $produit->unite ?? 'pièce');
+                                // Une unité importée hors liste doit rester sélectionnable,
+                                // sinon l'enregistrement l'écraserait par « pièce ».
+                                $unites = in_array($uniteCourante, $unitesStandard, true)
+                                    ? $unitesStandard
+                                    : array_merge([$uniteCourante], $unitesStandard);
+                            @endphp
                             <div class="form-group">
                                 <label class="form-label">Unité</label>
                                 <select name="unite" class="form-select">
-                                    @foreach(['pièce', 'flacon', 'tube', 'kg', 'litre', 'boîte', 'sachet', 'carton'] as $u)
-                                        <option value="{{ $u }}" {{ old('unite', $produit->unite ?? 'pièce') === $u ? 'selected' : '' }}>{{ $u }}</option>
+                                    @foreach($unites as $u)
+                                        <option value="{{ $u }}" {{ $uniteCourante === $u ? 'selected' : '' }}>{{ $u }}</option>
                                     @endforeach
                                 </select>
+                                @error('unite') <p class="form-error">{{ $message }}</p> @enderror
                             </div>
                         </div>
 
                     </div>
                 </div>
+
+                @unless($isEdit)
+                    {{-- À la création, le produit n'existe pas encore : les images
+                         de galerie sont envoyées avec le formulaire principal. --}}
+                    <div class="card">
+                        <div class="card-header">
+                            <h2 class="text-base font-semibold text-gray-900 dark:text-white">
+                                Galerie photos <span class="text-gray-400 font-normal text-xs">(facultatif)</span>
+                            </h2>
+                        </div>
+                        <div class="card-body space-y-4">
+                            <div class="form-group">
+                                <label class="form-label">Fichiers (5 au maximum)</label>
+                                <input type="file" name="photos[]" accept="image/jpeg,image/png,image/webp,image/gif"
+                                       multiple class="form-input text-sm">
+                                <p class="text-xs text-gray-400 mt-1">JPG, PNG, WebP · Max 5 Mo par image</p>
+                                @error('photos') <p class="form-error">{{ $message }}</p> @enderror
+                                @error('photos.*') <p class="form-error">{{ $message }}</p> @enderror
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">… ou des adresses d'images</label>
+                                <textarea name="image_urls" rows="2" class="form-textarea"
+                                          placeholder="https://exemple.com/photo-1.jpg&#10;https://exemple.com/photo-2.jpg">{{ old('image_urls') }}</textarea>
+                                <p class="text-xs text-gray-400 mt-1">
+                                    Une adresse par ligne (http:// ou https://). Sans photo principale, la première
+                                    image de la galerie devient la couverture.
+                                </p>
+                                @error('image_urls') <p class="form-error">{{ $message }}</p> @enderror
+                            </div>
+                        </div>
+                    </div>
+                @endunless
 
             </div>
 
@@ -246,13 +285,17 @@
                         <h2 class="text-base font-semibold text-gray-900 dark:text-white">Photo principale</h2>
                     </div>
                     <div class="card-body space-y-3">
-                        @if($isEdit && $produit->photo)
-                            <img src="{{ \App\Models\Produit::urlImage($produit->photo) }}" alt="{{ $produit->nom }}"
+                        @if($isEdit && $produit->photo_url)
+                            <img src="{{ $produit->photo_url }}" alt="{{ $produit->nom }}"
                                  class="w-full aspect-square object-cover rounded-xl border border-gray-200 dark:border-slate-700">
-                            <label class="flex items-center gap-2 text-sm text-red-500 hover:text-red-700 cursor-pointer">
-                                <input type="checkbox" name="supprimer_photo" value="1" class="rounded">
-                                Supprimer cette photo
-                            </label>
+                            @if($produit->photo)
+                                <label class="flex items-center gap-2 text-sm text-red-500 hover:text-red-700 cursor-pointer">
+                                    <input type="checkbox" name="supprimer_photo" value="1" class="rounded">
+                                    Supprimer cette photo
+                                </label>
+                            @else
+                                <p class="text-xs text-gray-400">Couverture issue de la galerie (modifiable dans la galerie).</p>
+                            @endif
                         @elseif($isEdit)
                             <div class="aspect-square bg-gray-100 dark:bg-slate-800 rounded-xl flex items-center justify-center">
                                 <svg class="w-12 h-12 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
@@ -261,7 +304,7 @@
                         <div>
                             <label class="form-label text-xs">{{ ($isEdit && $produit->photo) ? 'Remplacer la photo' : 'Ajouter une photo' }}</label>
                             <input type="file" name="photo" accept="image/*" class="form-input text-sm">
-                            <p class="text-xs text-gray-400 mt-1">JPG, PNG, WebP · Max 2 Mo</p>
+                            <p class="text-xs text-gray-400 mt-1">JPG, PNG, WebP · Max 5 Mo</p>
                         </div>
                         <div class="border-t border-gray-100 dark:border-slate-700 pt-3">
                             <label class="form-label text-xs">… ou une adresse d'image</label>
@@ -302,6 +345,14 @@
                             </button>
                             <input type="hidden" name="visible_boutique" :value="visibleBoutique ? '1' : '0'">
                         </div>
+
+                        @php $aUnVisuel = $isEdit ? $produit->aUneImage() : false; @endphp
+                        @unless($aUnVisuel)
+                            <p class="text-xs text-amber-600 dark:text-amber-400">
+                                Aucun visuel enregistré : la publication restera désactivée tant qu'aucune image
+                                (fichier ou adresse) n'est fournie.
+                            </p>
+                        @endunless
 
                         <hr class="border-gray-100 dark:border-slate-700">
 
@@ -700,8 +751,6 @@
                 modalOuvert: false,
                 hasCamera: false,
                 saisie: '',
-                saisieExterne: @js(old('code_barre', $produit->code_barre ?? '')),
-                scanExterneFocus: false,
                 stream: null,
                 detector: null,
                 intervalScan: null,
@@ -736,15 +785,16 @@
                     if (this.stream) { this.stream.getTracks().forEach(t => t.stop()); this.stream = null; }
                 },
 
-                resoudreExterne() {
-                    this.resoudre(this.saisieExterne);
-                    this.saisieExterne = '';
+                /** Entrée dans le champ : on nettoie la saisie, sans soumettre le formulaire. */
+                normaliser() {
+                    const champ = this.$refs.codeInput;
+                    if (champ) champ.value = (champ.value || '').trim();
                 },
 
+                /** Un scan (caméra ou modale) remplit le champ code-barres. */
                 resoudre(code) {
                     code = (code || '').trim();
                     if (!code) return;
-                    this.saisieExterne = code;
                     this.$refs.codeInput.value = code;
                     this.fermer();
                 }
@@ -753,8 +803,7 @@
     })();
     </script>
 
-</div>
-</x-dashboard-layout>
+
 
 @push('styles')
 <style>
@@ -790,33 +839,59 @@
 {{-- Éditeur riche : chargé uniquement ici (et non plus dans le bundle global) --}}
 @vite('resources/js/quill-editor.js')
 <script>
-document.addEventListener('DOMContentLoaded', function () {
-    const textarea = document.getElementById('desc-textarea');
-    if (!textarea || typeof window.Quill === 'undefined') return;
+(function () {
+    function initialiserEditeur() {
+        const textarea = document.getElementById('desc-textarea');
+        if (!textarea || typeof window.Quill === 'undefined' || textarea.dataset.editeur === '1') return;
 
-    // Remplacer le textarea par un conteneur Quill
-    const wrapper = document.createElement('div');
-    wrapper.id = 'desc-editor';
-    textarea.parentNode.insertBefore(wrapper, textarea);
-    textarea.style.display = 'none';
+        const wrapper = document.createElement('div');
+        wrapper.id = 'desc-editor';
+        textarea.parentNode.insertBefore(wrapper, textarea);
+        textarea.style.display = 'none';
+        textarea.dataset.editeur = '1';
 
-    const quill = new window.Quill('#desc-editor', {
-        theme: 'snow',
-        placeholder: 'Composition, utilisation, conseils…',
-        modules: {
-            toolbar: [
-                ['bold', 'italic', 'underline'],
-                [{ list: 'ordered' }, { list: 'bullet' }],
-                ['clean']
-            ]
+        const quill = new window.Quill('#desc-editor', {
+            theme: 'snow',
+            placeholder: 'Composition, utilisation, conseils…',
+            modules: {
+                toolbar: [
+                    [{ header: [2, 3, false] }],
+                    ['bold', 'italic', 'underline', 'strike'],
+                    [{ list: 'ordered' }, { list: 'bullet' }],
+                    [{ align: [] }],
+                    ['blockquote', 'link'],
+                    ['clean']
+                ]
+            }
+        });
+
+        // Contenu existant : HTML déjà nettoyé côté serveur, ou texte brut
+        // des anciennes fiches (les retours à la ligne sont conservés).
+        if (textarea.value) {
+            if (/<[a-z][^>]*>/i.test(textarea.value)) {
+                quill.clipboard.dangerouslyPasteHTML(textarea.value);
+            } else {
+                quill.setText(textarea.value);
+            }
         }
-    });
 
-    if (textarea.value) quill.clipboard.dangerouslyPasteHTML(textarea.value);
+        const form = document.getElementById('produit-form');
+        if (form) {
+            // `capture` : on écrit avant que le navigateur ne sérialise le formulaire.
+            form.addEventListener('submit', function () {
+                textarea.value = quill.root.innerHTML;
+            }, true);
+        }
+    }
 
-    document.getElementById('produit-form').addEventListener('submit', function () {
-        textarea.value = quill.root.innerHTML;
-    });
-});
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initialiserEditeur);
+    } else {
+        initialiserEditeur();
+    }
+})();
 </script>
 @endpush
+
+</div>
+</x-dashboard-layout>

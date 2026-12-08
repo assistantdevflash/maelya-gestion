@@ -37,6 +37,11 @@ class ProduitImageBoutiqueTest extends TestCase
         $admin = $this->creerAdmin(['role' => 'admin']);
         $institut = Institut::find($admin->institut_id);
 
+        \App\Models\CategorieProduit::create([
+            'institut_id' => $institut->id,
+            'nom' => 'Soins',
+        ]);
+
         return [$admin, $institut];
     }
 
@@ -44,6 +49,7 @@ class ProduitImageBoutiqueTest extends TestCase
     {
         return array_merge([
             'nom'        => 'Huile de ricin',
+            'categorie_id' => \App\Models\CategorieProduit::where('nom', 'Soins')->value('id'),
             'prix_vente' => 4500,
             'prix_achat' => 2500,
             'stock'      => 10,

@@ -1162,3 +1162,18 @@ form.is-submitting button.btn-submit {
         width: 100%;
     }
 }
+
+/* ─── Description riche d'un produit ────────────────────────────────────────
+   HTML produit par l'éditeur Quill puis assaini côté serveur (HtmlRiche).
+   Tailwind Preflight neutralise les styles natifs : on les rétablit ici. */
+.contenu-riche { @apply text-sm leading-relaxed; }
+.contenu-riche > *:last-child { @apply mb-0; }
+.contenu-riche p { @apply mb-2; }
+.contenu-riche ul { @apply list-disc pl-5 mb-2; }
+.contenu-riche ol { @apply list-decimal pl-5 mb-2; }
+.contenu-riche li { @apply mb-0.5; }
+.contenu-riche h2 { @apply text-base font-semibold mt-3 mb-1; }
+.contenu-riche h3 { @apply text-sm font-semibold mt-3 mb-1; }
+.contenu-riche blockquote { @apply border-l-4 border-gray-200 dark:border-slate-600 pl-3 italic mb-2; }
+.contenu-riche a { @apply underline break-words; }
+.contenu-riche strong { @apply font-semibold; }

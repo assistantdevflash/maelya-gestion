@@ -226,7 +226,9 @@ class BoutiqueController extends Controller
             'produit' => $produit,
             'produitsSimilaires' => $produitsSimilaires,
             'ogTitle' => $produit->nom . ' - ' . $institut->nom,
-            'ogDescription' => $produit->description ?? 'Commandez ce produit en ligne',
+            // Meta description : texte brut, jamais de balisage.
+            'ogDescription' => \App\Support\HtmlRiche::texte($produit->description_courte ?: $produit->description)
+                ?: 'Commandez ce produit en ligne',
             'ogImage' => \App\Helpers\SeoHelper::imagePourProduit($produit->photo, $institut),
         ]);
     }

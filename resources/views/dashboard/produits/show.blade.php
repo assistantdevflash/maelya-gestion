@@ -120,7 +120,9 @@
                 </dl>
 
                 @if($produit->description)
-                <p class="mt-4 text-sm text-gray-600 dark:text-slate-300 leading-relaxed">{{ $produit->description }}</p>
+                <div class="contenu-riche mt-4 text-gray-600 dark:text-slate-300">
+                    {!! \App\Support\HtmlRiche::rendre($produit->description) !!}
+                </div>
                 @endif
             </div>
 

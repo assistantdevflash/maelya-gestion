@@ -43,6 +43,7 @@ class ProduitControllerTest extends TestCase
         $this->actingAs($user)
             ->post(route('dashboard.produits.store'), [
                 'nom'          => 'Shampoing Premium',
+                'categorie_id' => $this->creerCategorie()->id,
                 'prix_vente'   => 5000,
                 'prix_achat'   => 2000,
                 'stock'        => 15,
@@ -65,7 +66,8 @@ class ProduitControllerTest extends TestCase
 
         $this->actingAs($user)
             ->post(route('dashboard.produits.store'), [])
-            ->assertSessionHasErrors(['nom', 'prix_vente', 'stock', 'seuil_alerte', 'unite']);
+            // `unite` est facultative (repli « pièce »), `categorie_id` ne l'est pas.
+            ->assertSessionHasErrors(['nom', 'categorie_id', 'prix_vente', 'stock', 'seuil_alerte']);
     }
 
     public function test_store_echoue_si_prix_vente_inferieur_au_prix_achat(): void
@@ -75,6 +77,7 @@ class ProduitControllerTest extends TestCase
         $this->actingAs($user)
             ->post(route('dashboard.produits.store'), [
                 'nom'          => 'Produit Test',
+                'categorie_id' => $this->creerCategorie()->id,
                 'prix_vente'   => 1000,
                 'prix_achat'   => 3000, // achat > vente
                 'stock'        => 5,
@@ -91,6 +94,7 @@ class ProduitControllerTest extends TestCase
         $this->actingAs($user)
             ->post(route('dashboard.produits.store'), [
                 'nom'          => 'Cadeau',
+                'categorie_id' => $this->creerCategorie()->id,
                 'prix_vente'   => 0,
                 'stock'        => 1,
                 'seuil_alerte' => 0,
@@ -108,14 +112,18 @@ class ProduitControllerTest extends TestCase
         $user = $this->creerAdmin();
         $this->actingAs($user);
 
+        $categorie = $this->creerCategorie();
+
         $produit = Produit::create([
             'nom' => 'Ancien Nom', 'prix_vente' => 3000, 'prix_achat' => 0,
+            'categorie_id' => $categorie->id,
             'stock' => 5, 'seuil_alerte' => 1, 'unite' => 'u', 'actif' => true,
         ]);
 
         $this->actingAs($user)
             ->put(route('dashboard.produits.update', $produit), [
                 'nom'          => 'Nouveau Nom',
+                'categorie_id' => $categorie->id,
                 'prix_vente'   => 4000,
                 'seuil_alerte' => 2,
                 'unite'        => 'u',

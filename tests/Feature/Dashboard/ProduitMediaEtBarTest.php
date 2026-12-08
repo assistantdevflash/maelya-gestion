@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Dashboard;
 
+use App\Models\CategorieProduit;
 use App\Models\EtablissementType;
 use App\Models\Produit;
 use App\Models\ProduitImage;
@@ -39,8 +40,14 @@ class ProduitMediaEtBarTest extends TestCase
 
     private function donnees(array $surcharge = []): array
     {
+        $categorie = CategorieProduit::firstOrCreate([
+            'institut_id' => $this->admin->institut_id,
+            'nom' => 'Vins',
+        ]);
+
         return array_merge([
             'institut_id' => $this->admin->institut_id,
+            'categorie_id' => $categorie->id,
             'nom' => 'Beaujolais',
             'prix_vente' => 40000,
             'prix_achat' => 25000,
