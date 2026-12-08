@@ -140,7 +140,36 @@ L'écran **Menu** reprend l'ergonomie des pages Formules / Tarifs :
   lisible sur les commandes passées (le libellé et le prix sont figés sur la
   ligne).
 
-### 3.5. Encaissement
+### 3.5. Bar et produits (vente avec stock)
+
+Un restaurant ne vend pas que des plats : le vin, la bière, le soda sont des
+**produits du catalogue** (`produits`), avec un stock à suivre. Le module les
+rend vendables dans la commande, sans créer un second catalogue.
+
+- Une ligne de commande est **soit un plat, soit un produit** :
+  `prestation_id` **ou** `produit_id` (jamais les deux).
+- Prix relu **en base** : `prix_promo ?: prix_vente`, comme en caisse et en
+  boutique. Un prix posté par le navigateur est ignoré.
+- Un produit **ne part pas en cuisine** : la ligne naît `servi` (il n'y a rien
+  à préparer), donc elle n'apparaît jamais sur l'écran Cuisine et ne retarde
+  pas le bouton « Plats remis au client ». Un badge `Bar` la distingue sur la
+  fiche commande.
+- **Le stock sort à l'ajout**, pas au paiement : le serveur enregistre « 1
+  Beaujolais », `StockService::sortir()` décrémente et trace le mouvement. La
+  rupture est donc connue au moment de la commande — pas après que le client a
+  bu la bouteille — et le stock affiché reflète le frigo pendant le service.
+- **Retour en stock** si la ligne est retirée ou la commande annulée
+  (`StockService::entrer()`, type `annulation_vente`).
+- Les produits en **rupture** sont grisés et non sélectionnables dans le
+  formulaire. Seul le réglage `stock_negatif_autorise` de l'établissement
+  autorise la vente à découvert, exactement comme en caisse.
+- L'**encaissement ne change pas** : il reste un item de vente agrégé. Les
+  produits sont tracés par `mouvements_stock` et par les lignes de commande.
+
+L'écran **Menu** reste celui de la carte (plats) ; les produits se gèrent dans
+**Produits** (catalogue, stock, seuil d'alerte), qui existait déjà.
+
+### 3.6. Encaissement
 
 L'encaissement réutilise `Vente` (comme le pressing et le lavage) : le chiffre
 d'affaires, l'historique, les tickets et les rapports existants restent
@@ -153,14 +182,14 @@ cohérents, sans second système de paiement.
   (`AvoirService`), la commande passe `annulee`. Une commande déjà payée ne
   peut plus être annulée : il faut passer par un avoir manuel.
 
-### 3.6. Ticket
+### 3.7. Ticket
 
 Ticket PDF au format rouleau 80 mm, identique aux autres modules : en-tête de
 l'établissement, numéro, table ou type de service, couverts, lignes, total,
 payé / reste à payer. Impression via `printButton()` (iframe sur poste de
 travail, partage natif du PDF sur mobile).
 
-### 3.7. Statistiques
+### 3.8. Statistiques
 
 - commandes du jour, couverts servis, ticket moyen ;
 - répartition sur place / à emporter / livraison ;
@@ -168,7 +197,7 @@ travail, partage natif du PDF sur mobile).
 - recette du jour et du mois ;
 - tables les plus utilisées.
 
-### 3.8. Intégrations transverses
+### 3.9. Intégrations transverses
 
 - **Tableau de bord** : widget « 🍽️ Restaurant » (commandes en cours, en
   cuisine, servies non payées, tables occupées, recette du jour) ;
@@ -185,7 +214,7 @@ travail, partage natif du PDF sur mobile).
 |---|---|
 | Plan de salle graphique (glisser-déposer) | la grille par zone suffit à un service ; un éditeur visuel est un chantier à part |
 | Impression automatique en cuisine | dépend d'une imprimante thermique réseau ; l'écran Cuisine le remplace |
-| Gestion des recettes et du coût matière | relève des stocks ; première évolution naturelle |
+| Gestion des recettes et du coût matière | la vente de produits avec stock est là (§3.5) ; la fiche technique d'un plat (ingrédients, coût matière) est un chantier à part |
 | Commandes en ligne / QR code de table | la boutique en ligne existante couvre déjà la vente à emporter |
 | Pourboire par serveur | le pourboire est déjà encaissé par la caisse |
 
@@ -204,6 +233,13 @@ travail, partage natif du PDF sur mobile).
    un type sans module garde exactement le menu actuel.
 5. **Dashboard** : le widget n'est calculé que si `aModule('restaurant')` **et**
    `Schema::hasTable('restaurant_commandes')`.
+6. **`restaurant_commande_lignes`** : une seule colonne nullable ajoutée,
+   `produit_id` (index, `nullOnDelete`). Les lignes existantes restent des
+   plats : `produit_id` NULL.
+7. **`produits` / `mouvements_stock`** : aucune modification de schéma. Toute
+   sortie et toute entrée de stock passent par `StockService`, déjà utilisé par
+   la caisse, la boutique et les factures : les règles (verrou, refus si
+   insuffisant, traçabilité avant/après) sont identiques.
 
 ---
 
@@ -256,7 +292,8 @@ Index : `(institut_id, statut)`, `(institut_id, ouverte_le)`, `(table_id)`,
 |---|---|---|
 | `id` | uuid | clé primaire |
 | `commande_id` | uuid | commande |
-| `prestation_id` | uuid nullable | plat du menu |
+| `prestation_id` | uuid nullable | plat du menu (NULL si produit) |
+| `produit_id` | uuid nullable | produit du bar (NULL si plat) |
 | `designation` | string(150) | libellé figé |
 | `quantite` | integer | quantité |
 | `prix_unitaire` | integer | prix figé |
@@ -265,6 +302,11 @@ Index : `(institut_id, statut)`, `(institut_id, ouverte_le)`, `(table_id)`,
 | `notes` | string(255) nullable | « sans oignon », « bien cuit » |
 | `envoye_le` | timestamp nullable | envoi en cuisine |
 | `timestamps` | | |
+
+Contraintes : index `(commande_id, statut)`, index `produit_id`. Une ligne est
+**soit** un plat (`prestation_id`), **soit** un produit (`produit_id`), **soit**
+une désignation libre (les deux NULL, réservé aux admin / gérant). Une ligne
+produit est créée directement `servi` : elle n'a rien à faire en cuisine.
 
 ### 6.4. `restaurant_commande_statuts`
 
@@ -312,6 +354,33 @@ la commande, comme pour le pressing et le lavage.
 
 Possible tant que la commande est `en_cours` ou `servie` et non payée. La ligne
 naît `en_attente` : elle apparaît dans le bouton « Envoyer en cuisine ».
+
+### 7.2.1. Ajouter un produit (bar) et sortir le stock
+
+`POST dashboard.restaurant.commandes.ligne.store` accepte un troisième mode :
+`produit_id` + `quantite`. Il est traité comme un plat pour le prix (relu en
+base), mais différemment pour le reste :
+
+1. le produit est chargé dans l'établissement (`withoutGlobalScopes` + filtre
+   `institut_id`) ; un identifiant d'un autre établissement est refusé ;
+2. prix retenu : `prix_promo ?: prix_vente` ;
+3. `StockService::sortir()` est appelé **dans la transaction** de création de
+   la ligne, avec le motif `commande_restaurant` et la note
+   `Commande R-YYMMDD-0001`. Un stock insuffisant lève
+   `StockInsuffisantException`, convertie en message lisible (« Stock
+   insuffisant pour Beaujolais (disponible : 0, demandé : 1). ») : la ligne
+   n'est pas créée ;
+4. la ligne est créée avec `statut = 'servi'` — elle n'apparaît donc jamais
+   dans « Envoyer en cuisine » ni sur l'écran Cuisine, et ne bloque pas
+   `lignesPretes()`.
+
+En cas d'échec du stock, rien n'est écrit : la transaction est annulée.
+
+**Retour en stock.** `supprimerLigne()` et `annuler()` rendent les quantités
+des lignes produits (`StockService::entrer()`, type `annulation_vente`, note
+`Retrait ligne commande …` / `Annulation commande …`). L'annulation d'une
+commande déjà payée reste impossible (avoir obligatoire), donc aucun produit
+n'est rendu en stock après encaissement complet.
 
 ### 7.3. Envoi en cuisine
 
@@ -370,6 +439,10 @@ doit jamais être silencieux.
 `montant_paye` et `statut_paiement`. À `paye`, la commande passe `payee` et
 `encaissee_le` est renseigné. La table redevient libre.
 
+**Aucun mouvement de stock ici** : les produits ont déjà été sortis à l'ajout
+de la ligne (§7.2.1). Encaisser une seconde fois ne doit pas décrémenter deux
+fois le même stock.
+
 ### 7.6. Annulation
 
 `annuler()` refuse une commande déjà payée ou déjà annulée. Les ventes
@@ -413,6 +486,22 @@ transitions autorisées, les scopes (`enCours`, `servies`, `payees`, `duJour`,
 `RestaurantService` : `ouvrirCommande`, `ajouterLigne`, `supprimerLigne`,
 `envoyerEnCuisine`, `changerStatutLigne`, `marquerServie`, `encaisser`,
 `annuler`, `resoudreClient`, `genererNumero`, `purgerCaches`.
+
+### Étape 4 bis — Couche bar : produits et stock
+
+1. Migration `add_produit_to_restaurant_commande_lignes` (idempotente) :
+   `produit_id` nullable + index + clé étrangère `nullOnDelete`.
+2. `RestaurantCommandeLigne` : `produit_id` dans `$fillable`, relation
+   `produit()`, accessor `est_produit`.
+3. `RestaurantService::creerLigne()` : branche produit (prix en base, statut
+   `servi`, `StockService::sortir()` dans la transaction).
+4. `supprimerLigne()` / `annuler()` : retour en stock via `StockService`.
+5. `RestaurantCommandeController` : `menu()` renvoie aussi les produits vendables
+   (id, nom, prix, section = catégorie produit, stock), validation
+   `produit_id` en plus de `prestation_id`.
+6. Vues `create` et `show` : le sélecteur propose deux groupes (`carte`, `bar`),
+   avec le stock restant ; les produits à 0 sont désactivés.
+7. Aucune route nouvelle : la couche réutilise `commandes.ligne.store`.
 
 ### Étape 5 — Services PDF et recherche
 
@@ -479,8 +568,9 @@ dans la sidebar.
 | `tests/Feature/Restaurant/RestaurantCommandeTest.php` | ouverture (numéro, calcul du total, couverts), prix relus en base (prix falsifié ignoré), table occupée refusée, table obligatoire sur place, envoi en cuisine, ligne prête → commande `servie`, **ajout d'un plat après envoi en cuisine**, **ajout d'un plat hors carte**, **refus si ni plat ni désignation**, encaissement total / partiel, dépassement refusé, annulation avec avoir, refus d'annulation si payée, droits employé, ticket PDF (`%PDF`), ajout refusé après paiement, menu dans le formulaire, recherche client |
 | `tests/Feature/Restaurant/RestaurantSalleMenuTest.php` | salle par zone, unicité du nom (insensible à la casse), renommage / désactivation, suppression refusée si commande liée, occupation déduite, sections standard en un clic, CRUD plat, garde-fous de suppression (section non vide, plat commandé), plat désactivé absent du formulaire mais lisible sur la commande, droits employé |
 | `tests/Feature/Restaurant/RestaurantStatistiqueRechercheTest.php` | recette / ticket moyen / plats, exclusion des annulées, statistiques réservées admin-gérant, recherche globale par numéro et par table, aucun résultat sans module |
+| `tests/Feature/Restaurant/RestaurantProduitTest.php` | vente d'un produit dans la commande (ligne `servi`, prix en base, prix promo), prix falsifié ignoré, sortie de stock tracée (`mouvements_stock`), refus si stock insuffisant sans créer de ligne, produit d'un autre établissement refusé, produit absent de l'écran Cuisine et du bouton d'envoi, retour en stock au retrait de la ligne et à l'annulation, produits en rupture grisés dans le formulaire |
 
-Total livré : **48 tests, 223 assertions** (suite complète : 1179 tests).
+Total livré : **60 tests, 301 assertions** (suite complète : 1191 tests).
 
 Points explicitement couverts :
 
@@ -489,7 +579,9 @@ Points explicitement couverts :
 - une table occupée ne peut pas recevoir une seconde commande sur place ;
 - une commande payée ne peut plus être annulée ;
 - un établissement sans module ne voit ni menu, ni widget, ni résultat de
-  recherche.
+  recherche ;
+- un produit vendu une fois ne sort qu'une fois du stock (pas de double
+  décrément à l'encaissement) et revient en stock si la ligne est retirée.
 
 ---
 
@@ -505,6 +597,17 @@ Points explicitement couverts :
 La migration rattache automatiquement les types dont le code correspond ; le
 passage par l'administration reste la voie normale pour un type au libellé
 inhabituel.
+
+### Vendre des produits (bar)
+
+1. **Produits** → créer le produit (prix de vente, stock initial, seuil
+   d'alerte), le ranger dans une catégorie (`Vins`, `Bières`, `Sodas`…).
+2. Il apparaît immédiatement dans le sélecteur de la commande, groupe **Bar**,
+   avec son stock restant.
+3. Une vente décrémente le stock et laisse un mouvement
+   `sortie_vente` / motif `commande_restaurant` dans **Mouvements de stock**.
+4. À 0, le produit est grisé : il faut réapprovisionner
+   (**Produits** → entrée de stock) avant de le revendre.
 
 ### Désactiver le module
 
@@ -523,6 +626,7 @@ réactivant le module.
 | QR code de table | commande par le client, sans passer par le serveur |
 | Multi-services (midi / soir) | comparaison des deux services |
 | Impression cuisine automatique | bon de préparation papier |
+| Produits composés / cocktails | consommer plusieurs produits du stock pour une seule ligne (nécessite les fiches techniques) |
 
 ---
 

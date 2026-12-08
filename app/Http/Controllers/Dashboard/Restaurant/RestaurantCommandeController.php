@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Dashboard\Restaurant;
 use App\Http\Controllers\Controller;
 use App\Models\Client;
 use App\Models\Prestation;
+use App\Models\Produit;
 use App\Models\RestaurantCommande;
 use App\Models\RestaurantCommandeLigne;
 use App\Models\RestaurantTable;
@@ -68,6 +69,7 @@ class RestaurantCommandeController extends Controller
 
         return view('dashboard.restaurant.commandes.create', [
             'menuData' => $menuData,
+            'produitsData' => $this->produits(),
             'tablesData' => $tablesData,
             'tablePreselectionnee' => $request->input('table_id'),
         ]);
@@ -95,6 +97,7 @@ class RestaurantCommandeController extends Controller
         return view('dashboard.restaurant.commandes.show', [
             'commande' => $commande,
             'menuData' => $this->menu(),
+            'produitsData' => $this->produits(),
         ]);
     }
 
@@ -108,14 +111,16 @@ class RestaurantCommandeController extends Controller
     public function ajouterLigne(Request $request, RestaurantCommande $commande)
     {
         $data = $request->validate([
-            'prestation_id' => ['nullable', 'uuid', 'required_without:designation'],
-            'designation' => ['nullable', 'string', 'max:150', 'required_without:prestation_id'],
+            'prestation_id' => ['nullable', 'uuid', 'required_without_all:produit_id,designation'],
+            'produit_id' => ['nullable', 'uuid', 'required_without_all:prestation_id,designation'],
+            'designation' => ['nullable', 'string', 'max:150', 'required_without_all:prestation_id,produit_id'],
             'prix_unitaire' => ['nullable', 'integer', 'min:0'],
             'quantite' => ['required', 'integer', 'min:1', 'max:99'],
             'notes' => ['nullable', 'string', 'max:255'],
         ], [
-            'prestation_id.required_without' => 'Choisissez un plat ou saisissez une désignation.',
-            'designation.required_without' => 'Choisissez un plat ou saisissez une désignation.',
+            'prestation_id.required_without_all' => 'Choisissez un plat, un produit ou saisissez une désignation.',
+            'produit_id.required_without_all' => 'Choisissez un plat, un produit ou saisissez une désignation.',
+            'designation.required_without_all' => 'Choisissez un plat, un produit ou saisissez une désignation.',
         ]);
 
         try {
@@ -134,7 +139,7 @@ class RestaurantCommandeController extends Controller
 
         return redirect()
             ->to(route('dashboard.restaurant.commandes.show', $commande).'#articles')
-            ->with('success', 'Plat ajouté à la commande.');
+            ->with('success', 'Ligne ajoutée à la commande.');
     }
 
     public function supprimerLigne(RestaurantCommande $commande, RestaurantCommandeLigne $ligne)
@@ -285,6 +290,27 @@ class RestaurantCommandeController extends Controller
             ->values();
     }
 
+    /**
+     * Produits vendables au bar : le catalogue existant, groupé par catégorie
+     * produit, avec le stock restant pour que le serveur voie la rupture.
+     */
+    private function produits()
+    {
+        return Produit::query()
+            ->with('categorie')
+            ->where('actif', true)
+            ->orderBy('nom')
+            ->get(['id', 'nom', 'prix_vente', 'prix_promo', 'stock', 'categorie_id'])
+            ->map(fn (Produit $produit) => [
+                'id' => $produit->id,
+                'nom' => $produit->nom,
+                'prix' => (int) ($produit->prix_promo ?: $produit->prix_vente),
+                'section' => $produit->categorie?->nom ?? 'Bar',
+                'stock' => (int) $produit->stock,
+            ])
+            ->values();
+    }
+
     private function tables()
     {
         $occupees = RestaurantCommande::query()
@@ -318,7 +344,8 @@ class RestaurantCommandeController extends Controller
             'client_telephone' => ['nullable', 'string', 'max:30'],
             'notes' => ['nullable', 'string', 'max:1000'],
             'lignes' => ['required', 'array', 'min:1'],
-            'lignes.*.prestation_id' => ['required', 'uuid'],
+            'lignes.*.prestation_id' => ['nullable', 'uuid'],
+            'lignes.*.produit_id' => ['nullable', 'uuid'],
             'lignes.*.quantite' => ['required', 'integer', 'min:1', 'max:99'],
             'lignes.*.notes' => ['nullable', 'string', 'max:255'],
         ]);
@@ -329,10 +356,20 @@ class RestaurantCommandeController extends Controller
             ]);
         }
 
-        $prestationIds = collect($data['lignes'])->pluck('prestation_id')->unique();
+        $institutId = Auth::user()->currentInstitutId();
+
+        foreach ($data['lignes'] as $index => $ligne) {
+            if (empty($ligne['prestation_id']) && empty($ligne['produit_id'])) {
+                throw ValidationException::withMessages([
+                    "lignes.$index.prestation_id" => 'Choisissez un plat ou un produit.',
+                ]);
+            }
+        }
+
+        $prestationIds = collect($data['lignes'])->pluck('prestation_id')->filter()->unique();
 
         $valides = Prestation::withoutGlobalScopes()
-            ->where('institut_id', Auth::user()->currentInstitutId())
+            ->where('institut_id', $institutId)
             ->whereIn('id', $prestationIds)
             ->pluck('id');
 
@@ -340,6 +377,21 @@ class RestaurantCommandeController extends Controller
             throw ValidationException::withMessages([
                 'lignes' => 'Un plat sélectionné est introuvable dans le menu.',
             ]);
+        }
+
+        $produitIds = collect($data['lignes'])->pluck('produit_id')->filter()->unique();
+
+        if ($produitIds->isNotEmpty()) {
+            $produitsValides = Produit::withoutGlobalScopes()
+                ->where('institut_id', $institutId)
+                ->whereIn('id', $produitIds)
+                ->pluck('id');
+
+            if ($produitsValides->count() !== $produitIds->count()) {
+                throw ValidationException::withMessages([
+                    'lignes' => 'Un produit sélectionné est introuvable dans le catalogue.',
+                ]);
+            }
         }
 
         return $data;

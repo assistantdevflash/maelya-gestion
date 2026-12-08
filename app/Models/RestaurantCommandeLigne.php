@@ -19,7 +19,7 @@ class RestaurantCommandeLigne extends Model
     protected $table = 'restaurant_commande_lignes';
 
     protected $fillable = [
-        'commande_id', 'prestation_id', 'designation', 'quantite',
+        'commande_id', 'prestation_id', 'produit_id', 'designation', 'quantite',
         'prix_unitaire', 'sous_total', 'statut', 'notes', 'envoye_le',
     ];
 
@@ -45,6 +45,17 @@ class RestaurantCommandeLigne extends Model
     public function prestation()
     {
         return $this->belongsTo(Prestation::class, 'prestation_id');
+    }
+
+    public function produit()
+    {
+        return $this->belongsTo(Produit::class, 'produit_id');
+    }
+
+    /** Une ligne produit (bar) ne passe jamais par la cuisine. */
+    public function getEstProduitAttribute(): bool
+    {
+        return $this->produit_id !== null;
     }
 
     public function getStatutLabelAttribute(): string

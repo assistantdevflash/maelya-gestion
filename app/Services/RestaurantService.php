@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Http\Controllers\Dashboard\DashboardController;
 use App\Models\Client;
 use App\Models\Prestation;
+use App\Models\Produit;
 use App\Models\RestaurantCommande;
 use App\Models\RestaurantCommandeLigne;
 use App\Models\RestaurantCommandeStatut;
@@ -114,6 +115,7 @@ class RestaurantService
         }
 
         DB::transaction(function () use ($ligne, $commande) {
+            $this->remettreEnStock($ligne, 'Retrait ligne commande '.$commande->numero);
             $ligne->delete();
             $commande->recalculerTotal();
             $this->purgerCaches($commande->institut_id);
@@ -376,6 +378,11 @@ class RestaurantService
                 ]);
             }
 
+            // Les produits déjà sortis du stock reviennent au frigo.
+            foreach ($commande->lignes()->whereNotNull('produit_id')->get() as $ligne) {
+                $this->remettreEnStock($ligne, 'Annulation commande '.$commande->numero);
+            }
+
             $commande->statut = 'annulee';
             $commande->annule_le = now();
             $commande->annule_par = $user->id;
@@ -406,6 +413,10 @@ class RestaurantService
         string $institutId,
         User $user
     ): RestaurantCommandeLigne {
+        if (! empty($donnees['produit_id'])) {
+            return $this->creerLigneProduit($commande, $donnees, $institutId);
+        }
+
         $prestation = null;
 
         if (! empty($donnees['prestation_id'])) {
@@ -441,6 +452,76 @@ class RestaurantService
             'prix_unitaire' => $prix,
             'statut' => 'en_attente',
             'notes' => $donnees['notes'] ?? null,
+        ]);
+    }
+
+    /**
+     * Ligne « bar » : un produit du catalogue (vin, bière, soda…).
+     *
+     * Le stock sort à la saisie : une rupture se voit tout de suite, pas au
+     * moment de l'addition, et le stock affiché reste le reflet du frigo. Rien
+     * n'est à préparer, donc la ligne naît `servi` et ne part jamais en cuisine.
+     */
+    private function creerLigneProduit(
+        RestaurantCommande $commande,
+        array $donnees,
+        string $institutId
+    ): RestaurantCommandeLigne {
+        $produit = Produit::withoutGlobalScopes()
+            ->where('institut_id', $institutId)
+            ->where('id', $donnees['produit_id'])
+            ->first();
+
+        if (! $produit) {
+            throw new \InvalidArgumentException('Ce produit est introuvable dans le catalogue.');
+        }
+
+        if (! $produit->actif) {
+            throw new \InvalidArgumentException('« '.$produit->nom.' » est désactivé du catalogue.');
+        }
+
+        $quantite = max(1, (int) ($donnees['quantite'] ?? 1));
+
+        try {
+            app(StockService::class)->sortir($produit, $quantite, [
+                'type' => StockService::SORTIE_VENTE,
+                'motif' => StockService::MOTIF_COMMANDE,
+                'note' => 'Commande '.$commande->numero,
+                'prix_unitaire' => $produit->cout_unitaire,
+            ]);
+        } catch (StockInsuffisantException $e) {
+            // Message du service : « Stock insuffisant pour X (disponible : 0…) ».
+            throw new \InvalidArgumentException($e->getMessage());
+        }
+
+        return $commande->lignes()->create([
+            'produit_id' => $produit->id,
+            'designation' => $produit->nom,
+            'quantite' => $quantite,
+            'prix_unitaire' => (int) ($produit->prix_promo ?: $produit->prix_vente),
+            'statut' => 'servi',
+            'notes' => $donnees['notes'] ?? null,
+        ]);
+    }
+
+    /**
+     * Rend au stock la quantité d'une ligne produit (retrait, annulation).
+     */
+    private function remettreEnStock(RestaurantCommandeLigne $ligne, string $note): void
+    {
+        if (! $ligne->produit_id) {
+            return;
+        }
+
+        $produit = Produit::withoutGlobalScopes()->find($ligne->produit_id);
+
+        if (! $produit) {
+            return;
+        }
+
+        app(StockService::class)->entrer($produit, (int) $ligne->quantite, [
+            'type' => StockService::ANNULATION_VENTE,
+            'note' => $note,
         ]);
     }
 

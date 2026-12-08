@@ -83,6 +83,9 @@
                                 <div class="min-w-0">
                                     <p class="text-sm font-medium text-gray-900 dark:text-white">
                                         {{ $ligne->quantite }} × {{ $ligne->designation }}
+                                        @if($ligne->est_produit)
+                                            <span class="ml-1 text-[10px] font-semibold uppercase tracking-wide text-amber-600 dark:text-amber-400">Bar</span>
+                                        @endif
                                     </p>
                                     @if($ligne->notes)
                                         <p class="text-[11px] text-amber-600 dark:text-amber-400">« {{ $ligne->notes }} »</p>
@@ -126,8 +129,10 @@
                 @if($commande->est_ouverte)
                     <div id="ajouter-plat" class="card p-5 space-y-3">
                         <div>
-                            <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Ajouter un plat</h2>
-                            <p class="text-xs text-gray-500 dark:text-slate-400 mt-0.5">La ligne ajoutée est « en attente » : pensez à renvoyer en cuisine.</p>
+                            <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Ajouter un article</h2>
+                            <p class="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
+                                Un plat naît « en attente » (pensez à renvoyer en cuisine) ; un produit du bar est servi d'office et sort du stock.
+                            </p>
                         </div>
 
                         @if($errors->any() || session('error'))
@@ -144,16 +149,32 @@
                         @endif
 
                         <form method="POST" action="{{ route('dashboard.restaurant.commandes.ligne.store', $commande) }}"
-                              class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                              class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end"
+                              x-data="{ plat: @js((string) old('prestation_id', '')), produit: @js((string) old('produit_id', '')) }">
                             @csrf
-                            <div class="sm:col-span-5">
-                                <label class="form-label text-xs">Plat du menu</label>
-                                <select name="prestation_id" class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                                    <option value="">— Choisir dans le menu —</option>
+                            <div class="sm:col-span-3">
+                                <label class="form-label text-xs">Plat de la carte</label>
+                                <select name="prestation_id" x-model="plat" @change="produit = ''"
+                                        class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                                    <option value="">— Aucun —</option>
                                     @foreach($menuData->groupBy('section') as $section => $plats)
                                         <optgroup label="{{ $section }}">
                                             @foreach($plats as $plat)
                                                 <option value="{{ $plat['id'] }}" @selected(old('prestation_id') === $plat['id'])>{{ $plat['nom'] }} — {{ number_format($plat['prix'], 0, ',', ' ') }} F</option>
+                                            @endforeach
+                                        </optgroup>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="sm:col-span-3">
+                                <label class="form-label text-xs">Produit du bar</label>
+                                <select name="produit_id" x-model="produit" @change="plat = ''"
+                                        class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                                    <option value="">— Aucun —</option>
+                                    @foreach($produitsData->groupBy('section') as $section => $produits)
+                                        <optgroup label="{{ $section }}">
+                                            @foreach($produits as $produit)
+                                                <option value="{{ $produit['id'] }}" @disabled($produit['stock'] <= 0) @selected(old('produit_id') === $produit['id'])>{{ $produit['nom'] }} — {{ number_format($produit['prix'], 0, ',', ' ') }} F · {{ $produit['stock'] > 0 ? $produit['stock'].' en stock' : 'rupture' }}</option>
                                             @endforeach
                                         </optgroup>
                                     @endforeach
@@ -164,7 +185,7 @@
                                 <input type="number" name="quantite" value="{{ old('quantite', 1) }}" min="1" max="99" required
                                        class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
                             </div>
-                            <div class="sm:col-span-3">
+                            <div class="sm:col-span-2">
                                 <label class="form-label text-xs">Note</label>
                                 <input type="text" name="notes" value="{{ old('notes') }}" maxlength="255" placeholder="Sans oignon…"
                                        class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">

@@ -1,6 +1,6 @@
 <x-dashboard-layout>
     <div class="max-w-4xl mx-auto space-y-5"
-         x-data="restaurantCommandeForm(@js($menuData), @js($tablesData), @js($tablePreselectionnee))"
+         x-data="restaurantCommandeForm(@js($menuData), @js($produitsData), @js($tablesData), @js($tablePreselectionnee))"
          x-init="init()">
         <div class="flex items-center gap-3">
             <a href="{{ route('dashboard.restaurant.commandes.index') }}" class="btn-icon text-gray-400 hover:text-gray-600" title="Retour">
@@ -144,19 +144,29 @@
                         <div class="rounded-xl border border-gray-200 dark:border-slate-600 p-3 space-y-3 bg-gray-50/40 dark:bg-slate-800/30">
                             <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
                                 <div class="sm:col-span-6">
-                                    <label class="form-label text-xs">Plat</label>
-                                    <select :name="`lignes[${index}][prestation_id]`" x-model="ligne.prestation_id"
-                                            @change="choisirPlat(index)" required
+                                    <label class="form-label text-xs">Article</label>
+                                    <select x-model="ligne.selection" @change="choisirArticle(index)"
                                             class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                                        <option value="">— Choisir dans le menu —</option>
-                                        <template x-for="section in sections" :key="section">
+                                        <option value="">— Choisir dans la carte ou au bar —</option>
+                                        <template x-for="section in sections" :key="'carte-'+section">
                                             <optgroup :label="section">
                                                 <template x-for="plat in platsDe(section)" :key="plat.id">
-                                                    <option :value="plat.id" x-text="plat.nom + ' — ' + format(plat.prix) + ' F'"></option>
+                                                    <option :value="'plat:'+plat.id" x-text="plat.nom + ' — ' + format(plat.prix) + ' F'"></option>
+                                                </template>
+                                            </optgroup>
+                                        </template>
+                                        <template x-for="section in barSections" :key="'bar-'+section">
+                                            <optgroup :label="'Bar — ' + section">
+                                                <template x-for="produit in produitsDe(section)" :key="produit.id">
+                                                    <option :value="'bar:'+produit.id" :disabled="produit.stock <= 0"
+                                                            x-text="produit.nom + ' — ' + format(produit.prix) + ' F · ' + (produit.stock > 0 ? produit.stock + ' en stock' : 'rupture')"></option>
                                                 </template>
                                             </optgroup>
                                         </template>
                                     </select>
+                                    {{-- Le serveur reçoit le type et l'identifiant séparément. --}}
+                                    <input type="hidden" :name="`lignes[${index}][prestation_id]`" :value="ligne.prestation_id">
+                                    <input type="hidden" :name="`lignes[${index}][produit_id]`" :value="ligne.produit_id">
                                 </div>
                                 <div class="sm:col-span-2">
                                     <label class="form-label text-xs">Quantité</label>
@@ -174,7 +184,7 @@
                                             class="text-red-500 hover:text-red-600 text-xs font-medium">Supprimer</button>
                                 </div>
                             </div>
-                            <div>
+                            <div x-show="!ligne.produit_id">
                                 <label class="form-label text-xs">Note pour la cuisine</label>
                                 <input type="text" :name="`lignes[${index}][notes]`" x-model="ligne.notes" maxlength="255"
                                        placeholder="Sans oignon, bien cuit, à partager…"
@@ -185,10 +195,10 @@
                 </div>
 
                 <div class="flex items-center justify-between">
-                    <p class="text-xs text-gray-400 dark:text-slate-500">Les prix sont relus dans le menu à l'enregistrement.</p>
+                    <p class="text-xs text-gray-400 dark:text-slate-500">Les prix sont relus en base à l'enregistrement ; un produit vendu sort du stock immédiatement.</p>
                     <button type="button" @click="ajouterLigne()" class="btn-secondary text-xs py-1.5 px-3">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v12m6-6H6"/></svg>
-                        Ajouter un plat
+                        Ajouter un article
                     </button>
                 </div>
             </div>
@@ -206,13 +216,16 @@
     @push('scripts')
     <script>
         document.addEventListener('alpine:init', () => {
-            Alpine.data('restaurantCommandeForm', (menu, tables, tablePreselectionnee) => ({
+            Alpine.data('restaurantCommandeForm', (menu, produits, tables, tablePreselectionnee) => ({
                 menu: menu || [],
+                produits: produits || [],
                 tables: tables || [],
                 typeService: 'sur_place',
                 tableId: tablePreselectionnee || '',
                 lignes: [{
+                    selection: '',
                     prestation_id: '',
+                    produit_id: '',
                     quantite: 1,
                     prix_unitaire: 0,
                     notes: '',
@@ -236,6 +249,14 @@
                     return this.menu.filter((plat) => plat.section === section);
                 },
 
+                get barSections() {
+                    return [...new Set(this.produits.map((produit) => produit.section))];
+                },
+
+                produitsDe(section) {
+                    return this.produits.filter((produit) => produit.section === section);
+                },
+
                 get total() {
                     return this.lignes.reduce(
                         (total, ligne) => total + ((parseInt(ligne.quantite) || 0) * (parseInt(ligne.prix_unitaire) || 0)),
@@ -243,19 +264,45 @@
                     );
                 },
 
-                choisirPlat(index) {
-                    const plat = this.menu.find((p) => p.id === this.lignes[index].prestation_id);
-                    this.lignes[index].prix_unitaire = plat ? plat.prix : 0;
+                /* La sélection porte le type : « plat:<id> » ou « bar:<id> ». */
+                choisirArticle(index) {
+                    const ligne = this.lignes[index];
+                    const [type, id] = (ligne.selection || '').split(':');
+
+                    ligne.prestation_id = type === 'plat' ? id : '';
+                    ligne.produit_id = type === 'bar' ? id : '';
+                    ligne.prix_unitaire = this.prixDe(type, id);
+
+                    // Une note pour la cuisine n'a pas de sens sur une bouteille.
+                    if (ligne.produit_id) {
+                        ligne.notes = '';
+                    }
+                },
+
+                prixDe(type, id) {
+                    const liste = type === 'bar' ? this.produits : this.menu;
+                    const article = liste.find((a) => a.id === id);
+
+                    return article ? article.prix : 0;
                 },
 
                 recalculer(index) {
                     const ligne = this.lignes[index];
-                    const plat = this.menu.find((p) => p.id === ligne.prestation_id);
-                    if (plat) ligne.prix_unitaire = plat.prix;
+                    const type = ligne.produit_id ? 'bar' : 'plat';
+                    const id = ligne.produit_id || ligne.prestation_id;
+                    const prix = this.prixDe(type, id);
+                    if (prix) ligne.prix_unitaire = prix;
                 },
 
                 ajouterLigne() {
-                    this.lignes.push({ prestation_id: '', quantite: 1, prix_unitaire: 0, notes: '' });
+                    this.lignes.push({
+                        selection: '',
+                        prestation_id: '',
+                        produit_id: '',
+                        quantite: 1,
+                        prix_unitaire: 0,
+                        notes: '',
+                    });
                 },
 
                 supprimerLigne(index) {

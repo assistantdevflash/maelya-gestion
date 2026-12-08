@@ -38,6 +38,7 @@ class StockService
     public const MOTIF_FACTURE     = 'facture';
     public const MOTIF_BON_COMMANDE = 'bon_commande';
     public const MOTIF_INVENTAIRE  = 'inventaire';
+    public const MOTIF_COMMANDE    = 'commande_restaurant';
 
     /** Réglage lu une seule fois par requête (évite un N+1 par ligne vendue). */
     private array $cacheNegatifAutorise = [];
