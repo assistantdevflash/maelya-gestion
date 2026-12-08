@@ -62,7 +62,7 @@
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
             {{-- Lignes --}}
             <div class="lg:col-span-2 space-y-5">
-                <div class="card p-5 space-y-4">
+                <div id="articles" class="card p-5 space-y-4">
                     <div class="flex items-center justify-between">
                         <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Articles</h2>
                         <span class="inline-flex px-2.5 py-1 rounded-full text-[11px] font-semibold
@@ -113,19 +113,36 @@
                 </div>
 
                 @if($commande->est_ouverte)
-                    <div class="card p-5 space-y-3">
-                        <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Ajouter un plat</h2>
+                    <div id="ajouter-plat" class="card p-5 space-y-3">
+                        <div>
+                            <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Ajouter un plat</h2>
+                            <p class="text-xs text-gray-500 dark:text-slate-400 mt-0.5">La ligne ajoutée est « en attente » : pensez à renvoyer en cuisine.</p>
+                        </div>
+
+                        @if($errors->any() || session('error'))
+                            <div class="alert-error">
+                                <ul class="list-disc list-inside text-sm space-y-1">
+                                    @foreach($errors->all() as $error)
+                                        <li>{{ $error }}</li>
+                                    @endforeach
+                                    @if(session('error'))
+                                        <li>{{ session('error') }}</li>
+                                    @endif
+                                </ul>
+                            </div>
+                        @endif
+
                         <form method="POST" action="{{ route('dashboard.restaurant.commandes.ligne.store', $commande) }}"
                               class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
                             @csrf
-                            <div class="sm:col-span-6">
-                                <label class="form-label text-xs">Plat</label>
-                                <select name="prestation_id" required class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                            <div class="sm:col-span-5">
+                                <label class="form-label text-xs">Plat du menu</label>
+                                <select name="prestation_id" class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
                                     <option value="">— Choisir dans le menu —</option>
                                     @foreach($menuData->groupBy('section') as $section => $plats)
                                         <optgroup label="{{ $section }}">
                                             @foreach($plats as $plat)
-                                                <option value="{{ $plat['id'] }}">{{ $plat['nom'] }} — {{ number_format($plat['prix'], 0, ',', ' ') }} F</option>
+                                                <option value="{{ $plat['id'] }}" @selected(old('prestation_id') === $plat['id'])>{{ $plat['nom'] }} — {{ number_format($plat['prix'], 0, ',', ' ') }} F</option>
                                             @endforeach
                                         </optgroup>
                                     @endforeach
@@ -133,18 +150,47 @@
                             </div>
                             <div class="sm:col-span-2">
                                 <label class="form-label text-xs">Quantité</label>
-                                <input type="number" name="quantite" value="1" min="1" max="99" required
+                                <input type="number" name="quantite" value="{{ old('quantite', 1) }}" min="1" max="99" required
                                        class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
                             </div>
-                            <div class="sm:col-span-2">
+                            <div class="sm:col-span-3">
                                 <label class="form-label text-xs">Note</label>
-                                <input type="text" name="notes" maxlength="255" placeholder="Sans oignon…"
+                                <input type="text" name="notes" value="{{ old('notes') }}" maxlength="255" placeholder="Sans oignon…"
                                        class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
                             </div>
                             <div class="sm:col-span-2">
                                 <button type="submit" class="btn-secondary w-full text-sm">Ajouter</button>
                             </div>
                         </form>
+
+                        @if(in_array(auth()->user()->role, ['admin', 'gerant'], true))
+                            <details class="pt-1">
+                                <summary class="cursor-pointer text-xs font-medium text-primary-600 dark:text-primary-400">Plat hors carte (saisie libre)</summary>
+                                <form method="POST" action="{{ route('dashboard.restaurant.commandes.ligne.store', $commande) }}"
+                                      class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end pt-2">
+                                    @csrf
+                                    <div class="sm:col-span-5">
+                                        <label class="form-label text-xs">Désignation *</label>
+                                        <input type="text" name="designation" value="{{ old('designation') }}" maxlength="150"
+                                               placeholder="Plat du jour, extra…"
+                                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                                    </div>
+                                    <div class="sm:col-span-2">
+                                        <label class="form-label text-xs">Quantité</label>
+                                        <input type="number" name="quantite" value="{{ old('quantite', 1) }}" min="1" max="99" required
+                                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                                    </div>
+                                    <div class="sm:col-span-3">
+                                        <label class="form-label text-xs">Prix unitaire (F)</label>
+                                        <input type="number" name="prix_unitaire" value="{{ old('prix_unitaire', 0) }}" min="0" required
+                                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                                    </div>
+                                    <div class="sm:col-span-2">
+                                        <button type="submit" class="btn-secondary w-full text-sm">Ajouter</button>
+                                    </div>
+                                </form>
+                            </details>
+                        @endif
                     </div>
                 @endif
             </div>

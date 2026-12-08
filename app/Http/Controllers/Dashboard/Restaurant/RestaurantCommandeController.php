@@ -13,6 +13,7 @@ use App\Services\RestaurantService;
 use App\Services\RestaurantTicketPdfService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
 class RestaurantCommandeController extends Controller
@@ -97,21 +98,43 @@ class RestaurantCommandeController extends Controller
         ]);
     }
 
+    /**
+     * Ajoute un plat à une commande encore ouverte.
+     *
+     * Deux modes : un plat du menu (`prestation_id`) ou une saisie libre
+     * (`designation` + `prix_unitaire`), réservée aux admin / gérant — un plat
+     * du jour ou un extra ne figure pas toujours dans la carte.
+     */
     public function ajouterLigne(Request $request, RestaurantCommande $commande)
     {
         $data = $request->validate([
-            'prestation_id' => ['required', 'uuid'],
+            'prestation_id' => ['nullable', 'uuid', 'required_without:designation'],
+            'designation' => ['nullable', 'string', 'max:150', 'required_without:prestation_id'],
+            'prix_unitaire' => ['nullable', 'integer', 'min:0'],
             'quantite' => ['required', 'integer', 'min:1', 'max:99'],
             'notes' => ['nullable', 'string', 'max:255'],
+        ], [
+            'prestation_id.required_without' => 'Choisissez un plat ou saisissez une désignation.',
+            'designation.required_without' => 'Choisissez un plat ou saisissez une désignation.',
         ]);
 
         try {
             $this->service->ajouterLigne($commande, $data, Auth::user());
         } catch (\InvalidArgumentException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->withInput()->with('error', $e->getMessage());
+        } catch (\Throwable $e) {
+            // Un imprévu ne doit pas rester muet : on journalise et on informe.
+            Log::error('Ajout de plat impossible', [
+                'commande_id' => $commande->id,
+                'erreur' => $e->getMessage(),
+            ]);
+
+            return back()->withInput()->with('error', "L'ajout a échoué. Réessayez ou vérifiez le menu.");
         }
 
-        return back()->with('success', 'Plat ajouté à la commande.');
+        return redirect()
+            ->to(route('dashboard.restaurant.commandes.show', $commande).'#articles')
+            ->with('success', 'Plat ajouté à la commande.');
     }
 
     public function supprimerLigne(RestaurantCommande $commande, RestaurantCommandeLigne $ligne)

@@ -319,6 +319,26 @@ elle repasse `en_cours`.
 ou `servi`, la commande passe automatiquement `servie` et `servie_le` est
 horodaté.
 
+### 7.4.1. Ajout d'un plat à une commande existante
+
+`POST dashboard.restaurant.commandes.ligne.store` accepte **deux modes** :
+
+| Mode | Champs | Qui |
+|---|---|---|
+| Plat du menu | `prestation_id` + `quantite` + `notes` | tous |
+| **Plat hors carte** | `designation` + `prix_unitaire` + `quantite` | admin / gérant |
+
+La ligne ajoutée naît `en_attente` : elle doit être renvoyée en cuisine. Une
+commande déjà `servie` repasse `en_cours`. Le prix d'un plat du menu est relu
+en base (saisie falsifiée ignorée) ; pour un plat hors carte, le prix saisi
+fait foi, mais uniquement pour un admin / gérant.
+
+Après l'ajout, la redirection pointe sur `#articles` : l'utilisateur voit
+immédiatement la ligne ajoutée et le nouveau total. Toute erreur
+(`InvalidArgumentException` ou exception inattendue, journalisée) s'affiche
+**dans le bloc d'ajout**, avec les valeurs saisies conservées — un échec ne
+doit jamais être silencieux.
+
 ### 7.5. Encaissement
 
 `encaisser()` crée une `Vente` (`mode_paiement`, `total`, `montant_paye`,
@@ -431,11 +451,11 @@ dans la sidebar.
 | Fichier | Couverture |
 |---|---|
 | `tests/Feature/Restaurant/RestaurantModuleTest.php` | menu absent sans module, 404 des routes, menu et écrans avec module, widget du tableau de bord, cinq entrées de menu, barre mobile (Accueil + 4 entrées), barre générique sans module, multi-établissements, tables déclarées au registre, rattachement par le super admin |
-| `tests/Feature/Restaurant/RestaurantCommandeTest.php` | ouverture (numéro, calcul du total, couverts), prix relus en base (prix falsifié ignoré), table occupée refusée, table obligatoire sur place, envoi en cuisine, ligne prête → commande `servie`, encaissement total / partiel, dépassement refusé, annulation avec avoir, refus d'annulation si payée, droits employé, ticket PDF (`%PDF`), ajout refusé après paiement, menu dans le formulaire, recherche client |
+| `tests/Feature/Restaurant/RestaurantCommandeTest.php` | ouverture (numéro, calcul du total, couverts), prix relus en base (prix falsifié ignoré), table occupée refusée, table obligatoire sur place, envoi en cuisine, ligne prête → commande `servie`, **ajout d'un plat après envoi en cuisine**, **ajout d'un plat hors carte**, **refus si ni plat ni désignation**, encaissement total / partiel, dépassement refusé, annulation avec avoir, refus d'annulation si payée, droits employé, ticket PDF (`%PDF`), ajout refusé après paiement, menu dans le formulaire, recherche client |
 | `tests/Feature/Restaurant/RestaurantSalleMenuTest.php` | salle par zone, unicité du nom (insensible à la casse), renommage / désactivation, suppression refusée si commande liée, occupation déduite, sections standard en un clic, CRUD plat, garde-fous de suppression (section non vide, plat commandé), plat désactivé absent du formulaire mais lisible sur la commande, droits employé |
 | `tests/Feature/Restaurant/RestaurantStatistiqueRechercheTest.php` | recette / ticket moyen / plats, exclusion des annulées, statistiques réservées admin-gérant, recherche globale par numéro et par table, aucun résultat sans module |
 
-Total livré : **43 tests, 194 assertions** (suite complète : 1174 tests).
+Total livré : **46 tests, 210 assertions** (suite complète : 1177 tests).
 
 Points explicitement couverts :
 

@@ -294,6 +294,67 @@ class RestaurantCommandeTest extends TestCase
         $this->assertStringStartsWith('%PDF', $contenu);
     }
 
+    public function test_un_plat_peut_etre_ajoute_apres_l_envoi_en_cuisine(): void
+    {
+        $this->ouvrir()->assertRedirect();
+        $commande = RestaurantCommande::latest('created_at')->firstOrFail();
+
+        // Les lignes existantes partent en cuisine : la commande reste ouverte.
+        $this->actingAs($this->admin)->post(route('dashboard.restaurant.commandes.cuisine', $commande));
+
+        $nouveau = $this->plat('Attiéké poisson', 2500);
+
+        $this->actingAs($this->admin)
+            ->post(route('dashboard.restaurant.commandes.ligne.store', $commande), [
+                'prestation_id' => $nouveau->id,
+                'quantite' => 2,
+                'notes' => 'Bien pimenté',
+            ])
+            ->assertSessionHas('success');
+
+        $commande->refresh();
+
+        $this->assertSame(2, $commande->lignes()->count());
+        $this->assertSame(11000, (int) $commande->montant_total); // 6 000 + 2 × 2 500
+
+        $ligne = $commande->lignes()->where('prestation_id', $nouveau->id)->firstOrFail();
+        $this->assertSame('en_attente', $ligne->statut);
+        $this->assertSame('Bien pimenté', $ligne->notes);
+        $this->assertSame(5000, (int) $ligne->sous_total);
+    }
+
+    public function test_un_admin_peut_ajouter_un_plat_hors_carte(): void
+    {
+        $this->ouvrir()->assertRedirect();
+        $commande = RestaurantCommande::latest('created_at')->firstOrFail();
+
+        $this->actingAs($this->admin)
+            ->post(route('dashboard.restaurant.commandes.ligne.store', $commande), [
+                'designation' => 'Plat du jour',
+                'prix_unitaire' => 1500,
+                'quantite' => 1,
+            ])
+            ->assertSessionHas('success');
+
+        $ligne = $commande->lignes()->where('designation', 'Plat du jour')->firstOrFail();
+
+        $this->assertNull($ligne->prestation_id);
+        $this->assertSame(1500, (int) $ligne->prix_unitaire);
+        $this->assertSame(7500, (int) $commande->fresh()->montant_total);
+    }
+
+    public function test_l_ajout_exige_un_plat_ou_une_designation(): void
+    {
+        $this->ouvrir()->assertRedirect();
+        $commande = RestaurantCommande::latest('created_at')->firstOrFail();
+
+        $this->actingAs($this->admin)
+            ->post(route('dashboard.restaurant.commandes.ligne.store', $commande), ['quantite' => 1])
+            ->assertSessionHasErrors(['prestation_id']);
+
+        $this->assertSame(1, $commande->lignes()->count());
+    }
+
     public function test_l_ajout_d_un_plat_est_refuse_sur_une_commande_payee(): void
     {
         $this->ouvrir()->assertRedirect();

@@ -387,6 +387,12 @@ class RestaurantService
         $prix = (int) ($prestation->prix ?? 0);
         $prixForce = $donnees['prix_unitaire'] ?? null;
 
+        // Pas de plat au catalogue : la désignation libre fait foi, avec son
+        // prix pour un admin / gérant (plat du jour, extra).
+        if (! $prestation && ! in_array($user->role, ['admin', 'gerant'], true)) {
+            throw new \InvalidArgumentException('Choisissez un plat du menu.');
+        }
+
         if (in_array($user->role, ['admin', 'gerant'], true)
             && $prixForce !== null && $prixForce !== ''
             && (int) $prixForce !== $prix) {
