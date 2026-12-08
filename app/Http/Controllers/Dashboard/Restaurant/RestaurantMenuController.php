@@ -23,15 +23,38 @@ class RestaurantMenuController extends Controller
 {
     public const SECTIONS_DEFAUT = ['Entrées', 'Plats', 'Grillades', 'Boissons', 'Desserts'];
 
+    public const MODULE = 'restaurant';
+
     public function index()
     {
         $sections = CategoriePrestation::query()
+            ->duModule(self::MODULE)
             ->with(['prestations' => fn ($q) => $q->orderBy('nom')])
             ->orderBy('ordre')
             ->orderBy('nom')
             ->get();
 
-        return view('dashboard.restaurant.menu', compact('sections'));
+        // Aucune section marquée : la carte est « non cadrée ». On affiche tout
+        // le catalogue (comme avant la mise à jour) et on invite à rattacher
+        // les bonnes sections — un plat reste donc toujours créable.
+        $carteCadree = $sections->isNotEmpty();
+
+        if (! $carteCadree) {
+            $sections = CategoriePrestation::query()
+                ->with(['prestations' => fn ($q) => $q->orderBy('nom')])
+                ->orderBy('ordre')
+                ->orderBy('nom')
+                ->get();
+        }
+
+        // Sections du catalogue qui ne sont pas encore rattachées à la carte :
+        // on les propose au rattachement plutôt que d'en créer des doublons.
+        $sectionsDisponibles = CategoriePrestation::query()
+            ->where(fn ($q) => $q->whereNull('module_metier')->orWhere('module_metier', '!=', self::MODULE))
+            ->orderBy('nom')
+            ->get(['id', 'nom', 'module_metier']);
+
+        return view('dashboard.restaurant.menu', compact('sections', 'sectionsDisponibles', 'carteCadree'));
     }
 
     public function storePlat(Request $request)
@@ -126,10 +149,39 @@ class RestaurantMenuController extends Controller
 
         CategoriePrestation::create([
             'nom' => $data['nom'],
+            'module_metier' => self::MODULE,
             'ordre' => (int) CategoriePrestation::query()->max('ordre') + 1,
         ]);
 
         return back()->with('success', 'Section ajoutée.');
+    }
+
+    /** Rattache une catégorie existante à la carte du restaurant. */
+    public function rattacherSection(Request $request)
+    {
+        $data = $request->validate([
+            'categorie_id' => ['required', 'uuid'],
+        ], [
+            'categorie_id.required' => 'Choisissez une section à rattacher.',
+        ]);
+
+        $section = CategoriePrestation::query()->find($data['categorie_id']);
+
+        if (! $section) {
+            return back()->with('error', 'Cette section est introuvable.');
+        }
+
+        $section->update(['module_metier' => self::MODULE]);
+
+        return back()->with('success', '« '.$section->nom.' » fait maintenant partie de la carte.');
+    }
+
+    /** Retire une section de la carte sans toucher à la catégorie ni aux plats. */
+    public function detacherSection(CategoriePrestation $section)
+    {
+        $section->update(['module_metier' => null]);
+
+        return back()->with('success', '« '.$section->nom.' » a été retirée de la carte.');
     }
 
     public function updateSection(Request $request, CategoriePrestation $section)
@@ -174,7 +226,7 @@ class RestaurantMenuController extends Controller
                 continue;
             }
 
-            CategoriePrestation::create(['nom' => $nom, 'ordre' => $index + 1]);
+            CategoriePrestation::create(['nom' => $nom, 'module_metier' => self::MODULE, 'ordre' => $index + 1]);
             $creees++;
         }
 

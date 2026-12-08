@@ -39,11 +39,27 @@
                 <p class="text-xs text-gray-500 dark:text-slate-400 mt-0.5">Entrées, plats, grillades, boissons, desserts…</p>
             </div>
 
+            @unless($carteCadree)
+                <div class="rounded-xl border border-amber-200 dark:border-amber-700/50 bg-amber-50/60 dark:bg-amber-900/20 px-3 py-2">
+                    <p class="text-xs text-amber-700 dark:text-amber-300">
+                        La carte n'est pas encore cadrée : la commande propose <strong>tout</strong> le catalogue de
+                        l'établissement. Rattachez les sections ci-dessous pour ne garder que celles du restaurant.
+                    </p>
+                </div>
+            @endunless
+
             <div class="flex flex-wrap gap-2">
                 @foreach($sections as $section)
                     <div class="inline-flex items-center gap-1 rounded-full border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-800 pl-3 pr-1 py-1 text-xs">
                         <span class="font-medium text-gray-700 dark:text-slate-200">{{ $section->nom }}</span>
                         <span class="text-gray-400 dark:text-slate-500">{{ $section->prestations->count() }}</span>
+                        @if($section->module_metier === \App\Http\Controllers\Dashboard\Restaurant\RestaurantMenuController::MODULE)
+                            <form method="POST" action="{{ route('dashboard.restaurant.menu.sections.detacher', $section) }}"
+                                  data-confirm="Retirer « {{ $section->nom }} » de la carte ? Les plats et la catégorie sont conservés.">
+                                @csrf
+                                <button type="submit" class="text-gray-400 hover:text-amber-600 px-1" title="Retirer de la carte">⤺</button>
+                            </form>
+                        @endif
                         <form method="POST" action="{{ route('dashboard.restaurant.menu.sections.destroy', $section) }}"
                               data-confirm="Supprimer la section « {{ $section->nom }} » ?">
                             @csrf
@@ -63,6 +79,26 @@
                 </div>
                 <button type="submit" class="btn-secondary text-sm">Ajouter</button>
             </form>
+
+            @if($sectionsDisponibles->isNotEmpty())
+                <form method="POST" action="{{ route('dashboard.restaurant.menu.sections.rattacher') }}"
+                      class="flex flex-wrap items-end gap-2 pt-3 border-t border-gray-100 dark:border-slate-700">
+                    @csrf
+                    <div class="flex-1 min-w-[220px]">
+                        <label class="form-label text-xs">Rattacher une section existante</label>
+                        <select name="categorie_id" required
+                                class="form-input text-sm dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                            <option value="">— Choisir dans le catalogue —</option>
+                            @foreach($sectionsDisponibles as $disponible)
+                                <option value="{{ $disponible->id }}">
+                                    {{ $disponible->nom }}{{ $disponible->module_metier ? ' (' . $disponible->module_metier . ')' : '' }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <button type="submit" class="btn-secondary text-sm">Rattacher à la carte</button>
+                </form>
+            @endif
         </div>
 
         {{-- Nouveau plat --}}

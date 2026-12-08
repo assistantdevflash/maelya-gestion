@@ -321,6 +321,8 @@ Route::middleware(['auth', 'abonnement.actif', 'email.verifie'])->prefix('dashbo
             Route::delete('menu/plats/{plat}', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantMenuController::class, 'destroyPlat'])->name('menu.plats.destroy');
 
             Route::post('menu/sections/defaut', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantMenuController::class, 'sectionsParDefaut'])->name('menu.sections.defaut');
+            Route::post('menu/sections/rattacher', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantMenuController::class, 'rattacherSection'])->name('menu.sections.rattacher');
+            Route::post('menu/sections/{section}/detacher', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantMenuController::class, 'detacherSection'])->name('menu.sections.detacher');
             Route::post('menu/sections', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantMenuController::class, 'storeSection'])->name('menu.sections.store');
             Route::put('menu/sections/{section}', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantMenuController::class, 'updateSection'])->name('menu.sections.update');
             Route::delete('menu/sections/{section}', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantMenuController::class, 'destroySection'])->name('menu.sections.destroy');

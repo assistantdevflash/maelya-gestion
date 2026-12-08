@@ -140,6 +140,24 @@ L'écran **Menu** reprend l'ergonomie des pages Formules / Tarifs :
   lisible sur les commandes passées (le libellé et le prix sont figés sur la
   ligne).
 
+**Cadrage de la carte.** Un établissement peut exercer plusieurs activités
+(salon + pressing + restaurant) : son catalogue de prestations contient alors
+des lignes qui n'ont rien à faire sur une carte. La colonne
+`categories_prestations.module_metier` désigne donc les sections qui
+appartiennent à un module :
+
+- une section créée depuis l'écran **Menu** est automatiquement marquée
+  `restaurant` ;
+- l'écran **Menu** propose de **rattacher une section existante** (`Entrées`
+  déjà créée côté Prestations, par exemple) plutôt que de la recréer ;
+- la commande et l'écran Menu ne listent que les sections du module ;
+- **repli de compatibilité** : si aucune section n'est encore marquée, tout le
+  catalogue reste proposé, exactement comme avant la mise à jour. Un
+  établissement existant ne perd donc aucun plat en déployant.
+
+Les autres modules peuvent utiliser la même colonne (`pressing`,
+`lavage_auto`) : elle n'est ni propre au restaurant, ni exclusive.
+
 ### 3.5. Bar et produits (vente avec stock)
 
 Un restaurant ne vend pas que des plats : le vin, la bière, le soda sont des
@@ -197,7 +215,36 @@ travail, partage natif du PDF sur mobile).
 - recette du jour et du mois ;
 - tables les plus utilisées.
 
-### 3.9. Intégrations transverses
+### 3.9. Poste de prise de commande (sélection des articles)
+
+Une liste déroulante ne tient pas devant une carte de 80 lignes : au service,
+le serveur doit voir les plats, pas les faire défiler. L'écran **Nouvelle
+commande** reprend donc le langage visuel de la caisse (catalogue POS déjà
+utilisé pour la vente) :
+
+- **Recherche instantanée** en haut (nom de plat, de produit, nom de section),
+  100 % côté navigateur : aucune requête pendant le service ;
+- **Onglets « Carte » / « Bar »** : la carte part en cuisine, le bar sort du
+  stock ;
+- **Puces de section** (Entrées, Plats, Grillades / Vins, Bières, Sodas) pour
+  restreindre la grille d'un geste ;
+- **Tuiles** : nom, prix, section, et pour le bar le **stock restant** ;
+  une tuile en rupture est grisée, désactivée, avec l'infobulle « rupture » ;
+- **Un clic = une unité** : cliquer une tuile ajoute l'article ; recliquer sur
+  la même tuile **incrémente la ligne existante** au lieu de créer un doublon ;
+- la tuile déjà commandée porte un **badge de quantité** (repère immédiat) ;
+- à droite (en bas sur mobile) : les lignes avec `−` / `+` / corbeille, le badge
+  `Bar` sur les produits, la note pour la cuisine réservée aux plats, et le
+  total recalculé en direct ;
+- **clavier** : la recherche est le premier champ, `Entrée` ajoute le premier
+  résultat — un serveur tape « pou » puis valide ;
+- **« Plat hors carte »** reste un lien discret, réservé aux admin / gérant.
+
+Sur la **fiche commande** (ajout en cours de service), le même principe est
+appliqué en plus compact : un champ de recherche, une liste de résultats
+(plat ou produit, avec prix et stock), un clic ajoute la ligne.
+
+### 3.10. Intégrations transverses
 
 - **Tableau de bord** : widget « 🍽️ Restaurant » (commandes en cours, en
   cuisine, servies non payées, tables occupées, recette du jour) ;
@@ -244,6 +291,17 @@ travail, partage natif du PDF sur mobile).
 ---
 
 ## 6. Modèle de données
+
+### 6.0. `categories_prestations.module_metier`
+
+| Colonne | Type | Description |
+|---|---|---|
+| `module_metier` | string(30) nullable | module auquel la section appartient (`restaurant`, `pressing`, `lavage_auto`…) |
+
+Nullable : une section « générique » (utilisée par la caisse) reste valable.
+Index sur la colonne. Le **repli** est la clé de la non-régression : tant
+qu'aucune section n'est marquée pour un module, la commande continue de
+proposer tout le catalogue.
 
 ### 6.1. `restaurant_tables`
 
@@ -381,6 +439,30 @@ des lignes produits (`StockService::entrer()`, type `annulation_vente`, note
 `Retrait ligne commande …` / `Annulation commande …`). L'annulation d'une
 commande déjà payée reste impossible (avoir obligatoire), donc aucun produit
 n'est rendu en stock après encaissement complet.
+
+### 7.2.2. Cadrage du catalogue proposé
+
+`RestaurantCommandeController::menu()` ne renvoie que les prestations des
+sections marquées `module_metier = restaurant`. Si l'établissement n'a encore
+marqué aucune section, la requête est celle d'avant (tout le catalogue actif) :
+c'est ce repli qui garantit qu'aucune commande ne devient impossible après la
+mise à jour.
+
+Le **rattachement** se fait depuis l'écran Menu : un sélecteur liste les
+sections non marquées de l'établissement et les rattache au module en un clic.
+Une section déjà utilisée par la caisse n'est pas dupliquée.
+
+### 7.2.3. Sélecteur d'articles (client)
+
+Le sélecteur est **entièrement côté navigateur** (Alpine) : le serveur envoie
+une fois pour toutes la carte et le bar (`@js()`), puis la recherche, les
+onglets, les puces de section et les compteurs de quantité travaillent en
+mémoire. Aucune route supplémentaire, aucun aller-retour réseau.
+
+Les champs réellement soumis restent ceux du formulaire classique
+(`lignes[i][prestation_id]`, `lignes[i][produit_id]`, `lignes[i][quantite]`,
+`lignes[i][notes]`) : le contrat HTTP et la validation serveur sont inchangés,
+donc les tests de commande existants restent valables.
 
 ### 7.3. Envoi en cuisine
 
@@ -536,6 +618,21 @@ Groupe `dashboard.restaurant.*` protégé par `module:restaurant`.
 | GET | `statistiques` | `statistiques` | admin, gérant |
 | GET | `clients/recherche` | `clients.recherche` | tous |
 
+### Étape 6 bis — Sélecteur d'articles et cadrage de la carte
+
+1. Migration `add_module_metier_to_categories_prestations` (idempotente) :
+   colonne nullable + index.
+2. `CategoriePrestation` : `module_metier` dans `$fillable`, scope `duModule()`.
+3. `RestaurantMenuController` : `index()` ne liste que les sections du module,
+   expose les sections à rattacher ; `storeSection()` marque `restaurant` ;
+   nouvelle action `rattacherSection()`.
+4. `RestaurantCommandeController::menu()` : prestations des sections du module,
+   avec repli sur tout le catalogue si aucune section n'est marquée.
+5. Vue `commandes/create` : grille POS (recherche, onglets, puces, tuiles)
+   à gauche, lignes et total à droite ; champs soumis inchangés.
+6. Vue `commandes/show` : ajout par recherche + liste de résultats (plat ou
+   produit), quantité et note conservées.
+
 ### Étape 7 — Vues
 
 `dashboard/restaurant/commandes/{index,create,show}.blade.php`, `salle`,
@@ -568,9 +665,10 @@ dans la sidebar.
 | `tests/Feature/Restaurant/RestaurantCommandeTest.php` | ouverture (numéro, calcul du total, couverts), prix relus en base (prix falsifié ignoré), table occupée refusée, table obligatoire sur place, envoi en cuisine, ligne prête → commande `servie`, **ajout d'un plat après envoi en cuisine**, **ajout d'un plat hors carte**, **refus si ni plat ni désignation**, encaissement total / partiel, dépassement refusé, annulation avec avoir, refus d'annulation si payée, droits employé, ticket PDF (`%PDF`), ajout refusé après paiement, menu dans le formulaire, recherche client |
 | `tests/Feature/Restaurant/RestaurantSalleMenuTest.php` | salle par zone, unicité du nom (insensible à la casse), renommage / désactivation, suppression refusée si commande liée, occupation déduite, sections standard en un clic, CRUD plat, garde-fous de suppression (section non vide, plat commandé), plat désactivé absent du formulaire mais lisible sur la commande, droits employé |
 | `tests/Feature/Restaurant/RestaurantStatistiqueRechercheTest.php` | recette / ticket moyen / plats, exclusion des annulées, statistiques réservées admin-gérant, recherche globale par numéro et par table, aucun résultat sans module |
+| `tests/Feature/Restaurant/RestaurantSelecteurTest.php` | sections marquées `restaurant` seules proposées, repli sur tout le catalogue si aucune section n'est marquée, création de section marquée, rattachement d'une catégorie existante, grille (tuiles, stock, rupture désactivée) à la place de la liste déroulante, ajout depuis la fiche par recherche, champs soumis toujours valides |
 | `tests/Feature/Restaurant/RestaurantProduitTest.php` | vente d'un produit dans la commande (ligne `servi`, prix en base, prix promo), prix falsifié ignoré, sortie de stock tracée (`mouvements_stock`), refus si stock insuffisant sans créer de ligne, produit d'un autre établissement refusé, produit absent de l'écran Cuisine et du bouton d'envoi, retour en stock au retrait de la ligne et à l'annulation, produits en rupture grisés dans le formulaire |
 
-Total livré : **60 tests, 301 assertions** (suite complète : 1191 tests).
+Total livré : **69 tests, 329 assertions** (suite complète : 1200 tests).
 
 Points explicitement couverts :
 
@@ -597,6 +695,15 @@ Points explicitement couverts :
 La migration rattache automatiquement les types dont le code correspond ; le
 passage par l'administration reste la voie normale pour un type au libellé
 inhabituel.
+
+### Délimiter la carte
+
+1. **Menu** → bouton **« Rattacher une section »**.
+2. Choisir une catégorie de prestation existante (`Entrées`, `Plats`…) : elle
+   rejoint la carte du restaurant, sans duplication.
+3. Tant qu'aucune section n'est rattachée, la commande propose tout le
+   catalogue (comportement historique). Dès la première section rattachée, la
+   carte est cadrée.
 
 ### Vendre des produits (bar)
 
@@ -626,6 +733,7 @@ réactivant le module.
 | QR code de table | commande par le client, sans passer par le serveur |
 | Multi-services (midi / soir) | comparaison des deux services |
 | Impression cuisine automatique | bon de préparation papier |
+| Photos sur les tuiles de la carte | les produits en ont, les prestations non |
 | Produits composés / cocktails | consommer plusieurs produits du stock pour une seule ligne (nécessite les fiches techniques) |
 
 ---

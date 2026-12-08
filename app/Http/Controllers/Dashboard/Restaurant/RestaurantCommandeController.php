@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Dashboard\Restaurant;
 
 use App\Http\Controllers\Controller;
+use App\Models\CategoriePrestation;
 use App\Models\Client;
 use App\Models\Prestation;
 use App\Models\Produit;
@@ -273,12 +274,24 @@ class RestaurantCommandeController extends Controller
         );
     }
 
-    /** Plats actifs du menu, groupés par section côté interface. */
+    /**
+     * Plats actifs de la carte, groupés par section côté interface.
+     *
+     * Seules les sections marquées pour le module sont proposées : sans ce
+     * cadrage, un établissement multi-activités verrait « Balayage » et
+     * « Lavage auto » dans la carte du restaurant. Si aucune section n'est
+     * marquée, on retombe sur tout le catalogue (comportement historique).
+     */
     private function menu()
     {
+        $sectionsCarte = CategoriePrestation::query()
+            ->duModule(RestaurantMenuController::MODULE)
+            ->pluck('id');
+
         return Prestation::query()
             ->with('categorie')
             ->where('actif', true)
+            ->when($sectionsCarte->isNotEmpty(), fn ($q) => $q->whereIn('categorie_id', $sectionsCarte))
             ->orderBy('nom')
             ->get(['id', 'nom', 'prix', 'categorie_id'])
             ->map(fn (Prestation $plat) => [

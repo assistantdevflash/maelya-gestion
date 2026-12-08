@@ -1,5 +1,5 @@
 <x-dashboard-layout>
-    <div class="max-w-4xl mx-auto space-y-5"
+    <div class="max-w-6xl mx-auto space-y-5"
          x-data="restaurantCommandeForm(@js($menuData), @js($produitsData), @js($tablesData), @js($tablePreselectionnee))"
          x-init="init()">
         <div class="flex items-center gap-3">
@@ -132,80 +132,137 @@
                 </div>
             </div>
 
-            {{-- Lignes --}}
-            <div class="card p-5 space-y-4">
-                <div class="flex items-center justify-between">
-                    <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Commande</h2>
-                    <span class="text-sm font-bold text-primary-600 dark:text-primary-400" x-text="format(total) + ' FCFA'"></span>
+            {{-- Poste de prise de commande : catalogue à gauche, commande à droite --}}
+            <div class="grid grid-cols-1 lg:grid-cols-5 gap-5 items-start">
+                <div class="lg:col-span-3 space-y-3">
+                    <div class="card p-4 space-y-3">
+                        <div class="relative">
+                            <svg class="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                            </svg>
+                            <input type="text" x-model="recherche" @keydown.enter.prevent="ajouterPremier()"
+                                   placeholder="Rechercher un plat, une boisson…"
+                                   class="form-input pl-10 dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100"
+                                   autocomplete="off">
+                        </div>
+
+                        <div class="flex gap-1.5 p-1 bg-gray-100/80 dark:bg-slate-700/50 rounded-xl">
+                            <button type="button" @click="changerOnglet('carte')"
+                                    :class="onglet === 'carte' ? 'bg-white dark:bg-slate-800 text-primary-700 dark:text-primary-300 shadow-sm' : 'text-gray-500 hover:text-gray-700 dark:text-slate-400'"
+                                    class="flex-1 py-2 rounded-lg text-sm font-semibold transition">
+                                Carte <span class="text-[11px] opacity-70" x-text="'(' + carte.length + ')'"></span>
+                            </button>
+                            <button type="button" @click="changerOnglet('bar')" x-show="bar.length > 0"
+                                    :class="onglet === 'bar' ? 'bg-white dark:bg-slate-800 text-primary-700 dark:text-primary-300 shadow-sm' : 'text-gray-500 hover:text-gray-700 dark:text-slate-400'"
+                                    class="flex-1 py-2 rounded-lg text-sm font-semibold transition">
+                                Bar <span class="text-[11px] opacity-70" x-text="'(' + bar.length + ')'"></span>
+                            </button>
+                        </div>
+
+                        <div class="flex gap-1.5 overflow-x-auto pb-1" x-show="sections.length > 1">
+                            <button type="button" @click="sectionActive = ''"
+                                    :class="sectionActive === '' ? 'text-white shadow-sm' : 'bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-slate-300 hover:bg-gray-200 dark:hover:bg-slate-600'"
+                                    :style="sectionActive === '' ? 'background: linear-gradient(135deg, #9333ea, #ec4899);' : ''"
+                                    class="px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition">Tout</button>
+                            <template x-for="section in sections" :key="section">
+                                <button type="button" @click="sectionActive = section"
+                                        :class="sectionActive === section ? 'text-white shadow-sm' : 'bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-slate-300 hover:bg-gray-200 dark:hover:bg-slate-600'"
+                                        :style="sectionActive === section ? 'background: linear-gradient(135deg, #9333ea, #ec4899);' : ''"
+                                        class="px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition"
+                                        x-text="section"></button>
+                            </template>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        <template x-for="article in articlesAffiches" :key="article.cle">
+                            <button type="button" @click="ajouter(article)" :disabled="article.rupture"
+                                    :class="[
+                                        quantiteDe(article) > 0 ? 'ring-2 ring-primary-400 bg-primary-50/30' : '',
+                                        article.rupture ? 'opacity-50 cursor-not-allowed grayscale' : 'hover:ring-1 hover:ring-primary-300 active:scale-[0.97]'
+                                    ]"
+                                    :title="article.rupture ? 'Produit en rupture de stock' : ''"
+                                    class="card p-3 text-left transition-all duration-200 min-w-0 overflow-hidden">
+                                <div class="flex items-start justify-between gap-2">
+                                    <p class="text-sm font-semibold text-gray-900 dark:text-white leading-tight line-clamp-2" x-text="article.nom"></p>
+                                    <span x-show="quantiteDe(article) > 0" x-text="quantiteDe(article)"
+                                          class="min-w-[20px] h-5 px-1 rounded-full text-[10px] font-bold text-white flex items-center justify-center flex-shrink-0"
+                                          style="background: linear-gradient(135deg, #9333ea, #ec4899);"></span>
+                                </div>
+                                <p class="text-[11px] text-gray-400 dark:text-slate-500 mt-0.5 truncate" x-text="article.section"></p>
+                                <div class="flex items-center justify-between gap-1 mt-2">
+                                    <span class="text-sm font-bold text-primary-600 dark:text-primary-400 whitespace-nowrap" x-text="format(article.prix) + ' F'"></span>
+                                    <span x-show="article.type === 'bar'" x-text="article.rupture ? 'rupture' : article.stock + ' stk'"
+                                          :class="article.rupture ? 'text-red-500' : 'text-gray-400 dark:text-slate-500'"
+                                          class="text-[10px] whitespace-nowrap"></span>
+                                </div>
+                            </button>
+                        </template>
+                    </div>
+
+                    <div x-show="articlesAffiches.length === 0" class="card p-6 text-center">
+                        <p class="text-sm text-gray-500 dark:text-slate-400">
+                            Aucun article ne correspond à « <span class="font-semibold" x-text="recherche"></span> ».
+                        </p>
+                        <p x-show="carte.length === 0" class="text-xs text-amber-600 dark:text-amber-400 mt-1">
+                            La carte est vide : créez vos plats dans <a href="{{ route('dashboard.restaurant.menu') }}" class="underline">Menu</a>.
+                        </p>
+                    </div>
                 </div>
 
-                <div class="space-y-3">
-                    <template x-for="(ligne, index) in lignes" :key="index">
-                        <div class="rounded-xl border border-gray-200 dark:border-slate-600 p-3 space-y-3 bg-gray-50/40 dark:bg-slate-800/30">
-                            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
-                                <div class="sm:col-span-6">
-                                    <label class="form-label text-xs">Article</label>
-                                    <select x-model="ligne.selection" @change="choisirArticle(index)"
-                                            class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                                        <option value="">— Choisir dans la carte ou au bar —</option>
-                                        <template x-for="section in sections" :key="'carte-'+section">
-                                            <optgroup :label="section">
-                                                <template x-for="plat in platsDe(section)" :key="plat.id">
-                                                    <option :value="'plat:'+plat.id" x-text="plat.nom + ' — ' + format(plat.prix) + ' F'"></option>
-                                                </template>
-                                            </optgroup>
-                                        </template>
-                                        <template x-for="section in barSections" :key="'bar-'+section">
-                                            <optgroup :label="'Bar — ' + section">
-                                                <template x-for="produit in produitsDe(section)" :key="produit.id">
-                                                    <option :value="'bar:'+produit.id" :disabled="produit.stock <= 0"
-                                                            x-text="produit.nom + ' — ' + format(produit.prix) + ' F · ' + (produit.stock > 0 ? produit.stock + ' en stock' : 'rupture')"></option>
-                                                </template>
-                                            </optgroup>
-                                        </template>
-                                    </select>
-                                    {{-- Le serveur reçoit le type et l'identifiant séparément. --}}
+                <div class="lg:col-span-2">
+                    <div class="card p-4 space-y-3 lg:sticky lg:top-4">
+                        <div class="flex items-center justify-between">
+                            <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Commande</h2>
+                            <span class="text-sm font-bold text-primary-600 dark:text-primary-400" x-text="format(total) + ' FCFA'"></span>
+                        </div>
+
+                        <div class="space-y-2">
+                            <template x-for="(ligne, index) in lignes" :key="ligne.cle">
+                                <div class="rounded-xl border border-gray-200 dark:border-slate-600 p-2.5 space-y-2 bg-gray-50/40 dark:bg-slate-800/30">
                                     <input type="hidden" :name="`lignes[${index}][prestation_id]`" :value="ligne.prestation_id">
                                     <input type="hidden" :name="`lignes[${index}][produit_id]`" :value="ligne.produit_id">
-                                </div>
-                                <div class="sm:col-span-2">
-                                    <label class="form-label text-xs">Quantité</label>
-                                    <input type="number" :name="`lignes[${index}][quantite]`" x-model.number="ligne.quantite"
-                                           min="1" max="99" required @input="recalculer(index)"
-                                           class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                                </div>
-                                <div class="sm:col-span-2">
-                                    <label class="form-label text-xs">Sous-total</label>
-                                    <div class="form-input bg-gray-100 dark:bg-slate-800 font-semibold text-gray-600 dark:text-slate-300"
-                                         x-text="format((ligne.quantite || 0) * (ligne.prix_unitaire || 0)) + ' F'"></div>
-                                </div>
-                                <div class="sm:col-span-2 flex justify-end">
-                                    <button type="button" @click="supprimerLigne(index)" x-show="lignes.length > 1"
-                                            class="text-red-500 hover:text-red-600 text-xs font-medium">Supprimer</button>
-                                </div>
-                            </div>
-                            <div x-show="!ligne.produit_id">
-                                <label class="form-label text-xs">Note pour la cuisine</label>
-                                <input type="text" :name="`lignes[${index}][notes]`" x-model="ligne.notes" maxlength="255"
-                                       placeholder="Sans oignon, bien cuit, à partager…"
-                                       class="form-input text-sm dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                            </div>
-                        </div>
-                    </template>
-                </div>
+                                    <input type="hidden" :name="`lignes[${index}][quantite]`" :value="ligne.quantite">
 
-                <div class="flex items-center justify-between">
-                    <p class="text-xs text-gray-400 dark:text-slate-500">Les prix sont relus en base à l'enregistrement ; un produit vendu sort du stock immédiatement.</p>
-                    <button type="button" @click="ajouterLigne()" class="btn-secondary text-xs py-1.5 px-3">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v12m6-6H6"/></svg>
-                        Ajouter un article
-                    </button>
+                                    <div class="flex items-start justify-between gap-2">
+                                        <div class="min-w-0">
+                                            <p class="text-sm font-medium text-gray-900 dark:text-white truncate">
+                                                <span x-text="ligne.nom"></span>
+                                                <span x-show="ligne.produit_id" class="ml-1 text-[10px] font-semibold uppercase tracking-wide text-amber-600 dark:text-amber-400">Bar</span>
+                                            </p>
+                                            <p class="text-[11px] text-gray-400 dark:text-slate-500" x-text="format(ligne.prix_unitaire) + ' F l’unité'"></p>
+                                        </div>
+                                        <span class="text-sm font-semibold text-gray-900 dark:text-white whitespace-nowrap"
+                                              x-text="format(ligne.prix_unitaire * ligne.quantite) + ' F'"></span>
+                                    </div>
+
+                                    <div class="flex items-center gap-1.5">
+                                        <button type="button" @click="decrementer(index)" class="w-7 h-7 rounded-lg border border-gray-200 dark:border-slate-600 text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 flex items-center justify-center" title="Retirer un">−</button>
+                                        <span class="min-w-[24px] text-center text-sm font-semibold text-gray-900 dark:text-white" x-text="ligne.quantite"></span>
+                                        <button type="button" @click="incrementer(index)" class="w-7 h-7 rounded-lg border border-gray-200 dark:border-slate-600 text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 flex items-center justify-center" title="Ajouter un">+</button>
+                                        <button type="button" @click="retirer(index)" class="ml-auto text-gray-300 hover:text-red-500" title="Retirer la ligne">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                                        </button>
+                                    </div>
+
+                                    <input type="text" x-show="!ligne.produit_id" :name="`lignes[${index}][notes]`" x-model="ligne.notes"
+                                           maxlength="255" placeholder="Note pour la cuisine…"
+                                           class="form-input text-xs dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                                </div>
+                            </template>
+                        </div>
+
+                        <p x-show="lignes.length === 0" class="text-xs text-gray-400 dark:text-slate-500">
+                            Touchez une tuile pour composer la commande.
+                        </p>
+                    </div>
                 </div>
             </div>
 
             <div class="flex items-center justify-end gap-3">
                 <a href="{{ route('dashboard.restaurant.commandes.index') }}" class="btn-ghost">Annuler</a>
-                <button type="submit" class="btn-primary">
+                <button type="submit" class="btn-primary" :disabled="lignes.length === 0"
+                        :class="lignes.length === 0 ? 'opacity-50 cursor-not-allowed' : ''">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
                     Ouvrir la commande
                 </button>
@@ -222,14 +279,12 @@
                 tables: tables || [],
                 typeService: 'sur_place',
                 tableId: tablePreselectionnee || '',
-                lignes: [{
-                    selection: '',
-                    prestation_id: '',
-                    produit_id: '',
-                    quantite: 1,
-                    prix_unitaire: 0,
-                    notes: '',
-                }],
+                recherche: '',
+                onglet: 'carte',
+                sectionActive: '',
+                // Le panier est la source de vérité : les champs soumis en
+                // découlent (mêmes noms qu'avant, validation serveur inchangée).
+                lignes: [],
 
                 init() {
                     // Une table cliquée depuis la salle arrive par l'URL.
@@ -241,20 +296,51 @@
                     }
                 },
 
+                get carte() {
+                    return this.menu.map((plat) => ({
+                        ...plat,
+                        type: 'carte',
+                        cle: 'plat:' + plat.id,
+                        stock: null,
+                        rupture: false,
+                    }));
+                },
+
+                get bar() {
+                    return this.produits.map((produit) => ({
+                        ...produit,
+                        type: 'bar',
+                        cle: 'bar:' + produit.id,
+                        rupture: produit.stock <= 0,
+                    }));
+                },
+
+                get articles() {
+                    return this.onglet === 'bar' ? this.bar : this.carte;
+                },
+
                 get sections() {
-                    return [...new Set(this.menu.map((plat) => plat.section))];
+                    return [...new Set(this.articles.map((article) => article.section))];
                 },
 
-                platsDe(section) {
-                    return this.menu.filter((plat) => plat.section === section);
-                },
+                get articlesAffiches() {
+                    const q = this.recherche.trim().toLowerCase();
 
-                get barSections() {
-                    return [...new Set(this.produits.map((produit) => produit.section))];
-                },
+                    const correspond = (article) => q === ''
+                        || article.nom.toLowerCase().includes(q)
+                        || article.section.toLowerCase().includes(q);
 
-                produitsDe(section) {
-                    return this.produits.filter((produit) => produit.section === section);
+                    const dansLOnglet = this.articles.filter(
+                        (article) => (this.sectionActive === '' || article.section === this.sectionActive) && correspond(article)
+                    );
+
+                    // Une recherche sans résultat dans l'onglet courant ne doit
+                    // pas être une impasse : on cherche alors aussi dans l'autre.
+                    if (q !== '' && dansLOnglet.length === 0) {
+                        return [...this.carte, ...this.bar].filter(correspond);
+                    }
+
+                    return dansLOnglet;
                 },
 
                 get total() {
@@ -264,51 +350,60 @@
                     );
                 },
 
-                /* La sélection porte le type : « plat:<id> » ou « bar:<id> ». */
-                choisirArticle(index) {
-                    const ligne = this.lignes[index];
-                    const [type, id] = (ligne.selection || '').split(':');
+                quantiteDe(article) {
+                    const ligne = this.lignes.find((l) => l.cle === article.cle);
 
-                    ligne.prestation_id = type === 'plat' ? id : '';
-                    ligne.produit_id = type === 'bar' ? id : '';
-                    ligne.prix_unitaire = this.prixDe(type, id);
+                    return ligne ? ligne.quantite : 0;
+                },
 
-                    // Une note pour la cuisine n'a pas de sens sur une bouteille.
-                    if (ligne.produit_id) {
-                        ligne.notes = '';
+                /* Un clic = une unité ; recliquer incrémente au lieu de dupliquer. */
+                ajouter(article) {
+                    if (article.rupture) return;
+
+                    const ligne = this.lignes.find((l) => l.cle === article.cle);
+
+                    if (ligne) {
+                        ligne.quantite++;
+                        return;
                     }
-                },
 
-                prixDe(type, id) {
-                    const liste = type === 'bar' ? this.produits : this.menu;
-                    const article = liste.find((a) => a.id === id);
-
-                    return article ? article.prix : 0;
-                },
-
-                recalculer(index) {
-                    const ligne = this.lignes[index];
-                    const type = ligne.produit_id ? 'bar' : 'plat';
-                    const id = ligne.produit_id || ligne.prestation_id;
-                    const prix = this.prixDe(type, id);
-                    if (prix) ligne.prix_unitaire = prix;
-                },
-
-                ajouterLigne() {
                     this.lignes.push({
-                        selection: '',
-                        prestation_id: '',
-                        produit_id: '',
+                        cle: article.cle,
+                        prestation_id: article.type === 'carte' ? article.id : '',
+                        produit_id: article.type === 'bar' ? article.id : '',
+                        nom: article.nom,
+                        prix_unitaire: article.prix,
                         quantite: 1,
-                        prix_unitaire: 0,
                         notes: '',
                     });
                 },
 
-                supprimerLigne(index) {
-                    if (this.lignes.length > 1) {
-                        this.lignes.splice(index, 1);
+                /* Entrée dans la recherche = premier résultat disponible. */
+                ajouterPremier() {
+                    const premier = this.articlesAffiches.find((article) => ! article.rupture);
+
+                    if (premier) this.ajouter(premier);
+                },
+
+                incrementer(index) {
+                    this.lignes[index].quantite++;
+                },
+
+                decrementer(index) {
+                    if (this.lignes[index].quantite > 1) {
+                        this.lignes[index].quantite--;
+                    } else {
+                        this.retirer(index);
                     }
+                },
+
+                retirer(index) {
+                    this.lignes.splice(index, 1);
+                },
+
+                changerOnglet(onglet) {
+                    this.onglet = onglet;
+                    this.sectionActive = '';
                 },
 
                 format(montant) {

@@ -148,52 +148,80 @@
                             </div>
                         @endif
 
-                        <form method="POST" action="{{ route('dashboard.restaurant.commandes.ligne.store', $commande) }}"
-                              class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end"
-                              x-data="{ plat: @js((string) old('prestation_id', '')), produit: @js((string) old('produit_id', '')) }">
-                            @csrf
-                            <div class="sm:col-span-3">
-                                <label class="form-label text-xs">Plat de la carte</label>
-                                <select name="prestation_id" x-model="plat" @change="produit = ''"
-                                        class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                                    <option value="">— Aucun —</option>
-                                    @foreach($menuData->groupBy('section') as $section => $plats)
-                                        <optgroup label="{{ $section }}">
-                                            @foreach($plats as $plat)
-                                                <option value="{{ $plat['id'] }}" @selected(old('prestation_id') === $plat['id'])>{{ $plat['nom'] }} — {{ number_format($plat['prix'], 0, ',', ' ') }} F</option>
-                                            @endforeach
-                                        </optgroup>
-                                    @endforeach
-                                </select>
+                        <div x-data="restaurantAjoutArticle(@js($menuData), @js($produitsData), @js((string) old('prestation_id', '')), @js((string) old('produit_id', '')))"
+                             class="space-y-3">
+                            {{-- Recherche : on tape « pou » ou « coca », on touche le résultat. --}}
+                            <div class="relative">
+                                <svg class="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                                </svg>
+                                <input type="text" x-model="recherche" autocomplete="off"
+                                       placeholder="Rechercher un plat ou une boisson…"
+                                       class="form-input pl-10 dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
                             </div>
-                            <div class="sm:col-span-3">
-                                <label class="form-label text-xs">Produit du bar</label>
-                                <select name="produit_id" x-model="produit" @change="plat = ''"
-                                        class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                                    <option value="">— Aucun —</option>
-                                    @foreach($produitsData->groupBy('section') as $section => $produits)
-                                        <optgroup label="{{ $section }}">
-                                            @foreach($produits as $produit)
-                                                <option value="{{ $produit['id'] }}" @disabled($produit['stock'] <= 0) @selected(old('produit_id') === $produit['id'])>{{ $produit['nom'] }} — {{ number_format($produit['prix'], 0, ',', ' ') }} F · {{ $produit['stock'] > 0 ? $produit['stock'].' en stock' : 'rupture' }}</option>
-                                            @endforeach
-                                        </optgroup>
-                                    @endforeach
-                                </select>
+
+                            <div x-show="resultats.length > 0" x-cloak
+                                 class="max-h-56 overflow-y-auto rounded-xl border border-gray-200 dark:border-slate-600 divide-y divide-gray-100 dark:divide-slate-700">
+                                <template x-for="article in resultats" :key="article.type + article.id">
+                                    <button type="button" @click="choisir(article)" :disabled="article.rupture"
+                                            :class="article.rupture ? 'opacity-50 cursor-not-allowed' : 'hover:bg-primary-50/60 dark:hover:bg-slate-700/50'"
+                                            class="w-full flex items-center gap-3 px-3 py-2 text-left transition">
+                                        <div class="flex-1 min-w-0">
+                                            <p class="text-sm font-medium text-gray-900 dark:text-white truncate">
+                                                <span x-text="article.nom"></span>
+                                                <span x-show="article.type === 'bar'" class="ml-1 text-[10px] font-semibold uppercase tracking-wide text-amber-600 dark:text-amber-400">Bar</span>
+                                            </p>
+                                            <p class="text-[11px] text-gray-400 dark:text-slate-500">
+                                                <span x-text="article.section"></span>
+                                                <template x-if="article.type === 'bar'">
+                                                    <span x-text="article.rupture ? ' · rupture' : ' · ' + article.stock + ' en stock'"></span>
+                                                </template>
+                                            </p>
+                                        </div>
+                                        <span class="text-sm font-semibold text-gray-900 dark:text-white whitespace-nowrap" x-text="format(article.prix) + ' F'"></span>
+                                        <svg class="w-4 h-4 text-gray-300 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
+                                    </button>
+                                </template>
                             </div>
-                            <div class="sm:col-span-2">
-                                <label class="form-label text-xs">Quantité</label>
-                                <input type="number" name="quantite" value="{{ old('quantite', 1) }}" min="1" max="99" required
-                                       class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                            </div>
-                            <div class="sm:col-span-2">
-                                <label class="form-label text-xs">Note</label>
-                                <input type="text" name="notes" value="{{ old('notes') }}" maxlength="255" placeholder="Sans oignon…"
-                                       class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                            </div>
-                            <div class="sm:col-span-2">
-                                <button type="submit" class="btn-secondary w-full text-sm">Ajouter</button>
-                            </div>
-                        </form>
+
+                            <p x-show="recherche.trim() !== '' && resultats.length === 0" x-cloak class="text-xs text-gray-400 dark:text-slate-500">
+                                Aucun article ne correspond à cette recherche.
+                            </p>
+
+                            <form method="POST" action="{{ route('dashboard.restaurant.commandes.ligne.store', $commande) }}"
+                                  class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                                @csrf
+                                <input type="hidden" name="prestation_id" :value="selection && selection.type === 'carte' ? selection.id : ''">
+                                <input type="hidden" name="produit_id" :value="selection && selection.type === 'bar' ? selection.id : ''">
+
+                                <div class="sm:col-span-4 min-w-0">
+                                    <label class="form-label text-xs">Article sélectionné</label>
+                                    <div class="form-input flex items-center gap-2 bg-gray-50 dark:bg-slate-800/60 min-h-[42px]">
+                                        <span x-show="! selection" class="text-sm text-gray-400">— Tapez une recherche —</span>
+                                        <span x-show="selection" class="text-sm font-medium text-gray-900 dark:text-white truncate"
+                                              x-text="selection ? selection.nom + ' · ' + format(selection.prix) + ' F' : ''"></span>
+                                        <button type="button" x-show="selection" @click="effacer()"
+                                                class="ml-auto text-gray-400 hover:text-gray-600 flex-shrink-0" title="Changer d'article">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="sm:col-span-2">
+                                    <label class="form-label text-xs">Quantité</label>
+                                    <input type="number" name="quantite" value="{{ old('quantite', 1) }}" min="1" max="99" required
+                                           class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                                </div>
+                                <div class="sm:col-span-3" x-show="! selection || selection.type === 'carte'">
+                                    <label class="form-label text-xs">Note cuisine</label>
+                                    <input type="text" name="notes" value="{{ old('notes') }}" maxlength="255" placeholder="Sans oignon…"
+                                           class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                                </div>
+                                <div class="sm:col-span-3">
+                                    <button type="submit" class="btn-secondary w-full text-sm" :disabled="! selection"
+                                            :class="! selection ? 'opacity-50 cursor-not-allowed' : ''">Ajouter</button>
+                                </div>
+                            </form>
+                        </div>
 
                         @if(in_array(auth()->user()->role, ['admin', 'gerant'], true))
                             <details class="pt-1">
@@ -308,4 +336,53 @@
             </div>
         </div>
     </div>
+
+    @push('scripts')
+    <script>
+        document.addEventListener('alpine:init', () => {
+            Alpine.data('restaurantAjoutArticle', (menu, produits, oldPrestation, oldProduit) => ({
+                menu: menu || [],
+                produits: produits || [],
+                recherche: '',
+                selection: null,
+
+                init() {
+                    // Après une erreur de validation, on remet l'article choisi.
+                    const id = oldProduit || oldPrestation;
+                    if (id) this.selection = this.tous.find((a) => a.id === id) ?? null;
+                },
+
+                get tous() {
+                    return [
+                        ...this.menu.map((plat) => ({ ...plat, type: 'carte', rupture: false })),
+                        ...this.produits.map((produit) => ({ ...produit, type: 'bar', rupture: produit.stock <= 0 })),
+                    ];
+                },
+
+                get resultats() {
+                    const q = this.recherche.trim().toLowerCase();
+                    if (q === '') return [];
+
+                    return this.tous
+                        .filter((a) => a.nom.toLowerCase().includes(q) || a.section.toLowerCase().includes(q))
+                        .slice(0, 8);
+                },
+
+                choisir(article) {
+                    if (article.rupture) return;
+                    this.selection = article;
+                    this.recherche = '';
+                },
+
+                effacer() {
+                    this.selection = null;
+                },
+
+                format(montant) {
+                    return new Intl.NumberFormat('fr-FR').format(parseInt(montant) || 0);
+                },
+            }));
+        });
+    </script>
+    @endpush
 </x-dashboard-layout>

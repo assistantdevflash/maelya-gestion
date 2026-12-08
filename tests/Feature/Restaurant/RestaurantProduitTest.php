@@ -301,16 +301,16 @@ class RestaurantProduitTest extends TestCase
         // @js() encode les guillemets (JSON_HEX_QUOT) : \u0022 au lieu de ".
         $this->assertStringContainsString('\u0022stock\u0022:0', $create);
 
+        // La fiche commande propose la recherche d'article, avec les mêmes
+        // données de catalogue (le produit épuisé y est marqué rupture).
         $html = $this->actingAs($this->admin)
             ->get(route('dashboard.restaurant.commandes.show', $this->commande()))
             ->assertOk()
-            ->assertSee('Produit du bar')
-            ->assertSee('rupture')
+            ->assertSee('Rechercher un plat ou une boisson…')
             ->getContent();
 
-        // Le produit épuisé est présent mais désactivé.
         $this->assertStringContainsString('Pinot Noir', $html);
-        $this->assertMatchesRegularExpression('/<option value="[^"]+"\s+disabled[^>]*>Pinot Noir/', $html);
+        $this->assertStringContainsString('\u0022stock\u0022:0', $html);
     }
 
     public function test_ouvrir_une_commande_avec_un_produit_sort_le_stock(): void
