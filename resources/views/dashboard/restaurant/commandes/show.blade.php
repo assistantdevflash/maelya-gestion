@@ -1,12 +1,12 @@
 <x-dashboard-layout>
     <div class="max-w-5xl mx-auto space-y-5">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div class="flex items-center gap-3">
-                <a href="{{ route('dashboard.restaurant.commandes.index') }}" class="btn-icon text-gray-400 hover:text-gray-600" title="Retour">
+            <div class="flex items-center gap-3 min-w-0">
+                <a href="{{ route('dashboard.restaurant.commandes.index') }}" class="btn-icon text-gray-400 hover:text-gray-600 shrink-0" title="Retour">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
                 </a>
-                <div>
-                    <h1 class="text-2xl font-display font-bold text-gray-900 dark:text-white tracking-tight">#{{ $commande->numero }}</h1>
+                <div class="min-w-0">
+                    <h1 class="truncate text-2xl font-display font-bold text-gray-900 dark:text-white tracking-tight">#{{ $commande->numero }}</h1>
                     <p class="text-sm text-gray-500 dark:text-slate-400 mt-0.5">
                         {{ $commande->emplacement_label }} · {{ $commande->couverts }} couvert(s) · {{ $commande->type_service_label }}
                     </p>
@@ -28,10 +28,13 @@
                     </button>
                 </div>
 
-                @if($commande->statut === 'en_cours')
+                @if($commande->est_ouverte && $commande->lignes->contains('statut', 'en_attente'))
                     <form method="POST" action="{{ route('dashboard.restaurant.commandes.cuisine', $commande) }}">
                         @csrf
-                        <button type="submit" class="btn-secondary text-sm">Envoyer en cuisine</button>
+                        <button type="submit" class="btn-secondary text-sm">
+                            Envoyer en cuisine
+                            <span class="ml-1 text-[11px] opacity-80">({{ $commande->lignes->where('statut', 'en_attente')->count() }})</span>
+                        </button>
                     </form>
                 @endif
 
@@ -90,6 +93,14 @@
                                     </p>
                                 </div>
                                 <div class="text-right shrink-0 flex items-center gap-3">
+                                    @if($ligne->statut === 'en_attente' && $commande->est_ouverte)
+                                        <form method="POST" action="{{ route('dashboard.restaurant.commandes.ligne.cuisine', [$commande, $ligne]) }}">
+                                            @csrf
+                                            <button type="submit" class="btn-secondary text-[11px] py-1 px-2" title="Envoyer ce plat en cuisine">
+                                                Envoyer en cuisine
+                                            </button>
+                                        </form>
+                                    @endif
                                     <span class="text-sm font-semibold text-gray-900 dark:text-white">{{ number_format($ligne->sous_total, 0, ',', ' ') }} F</span>
                                     @if($commande->est_ouverte && in_array(auth()->user()->role, ['admin', 'gerant'], true))
                                         <form method="POST" action="{{ route('dashboard.restaurant.commandes.ligne.destroy', [$commande, $ligne]) }}"

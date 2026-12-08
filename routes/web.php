@@ -291,6 +291,7 @@ Route::middleware(['auth', 'abonnement.actif', 'email.verifie'])->prefix('dashbo
             ->middleware('role:admin,gerant')
             ->name('commandes.ligne.destroy');
         Route::post('commandes/{commande}/envoyer-cuisine', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantCommandeController::class, 'envoyerEnCuisine'])->name('commandes.cuisine');
+        Route::post('commandes/{commande}/lignes/{ligne}/envoyer-cuisine', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantCommandeController::class, 'envoyerLigne'])->name('commandes.ligne.cuisine');
         Route::post('commandes/{commande}/servie', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantCommandeController::class, 'servie'])->name('commandes.servie');
         Route::post('commandes/{commande}/paiement', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantCommandeController::class, 'payer'])->name('commandes.paiement');
         Route::post('commandes/{commande}/annuler', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantCommandeController::class, 'annuler'])

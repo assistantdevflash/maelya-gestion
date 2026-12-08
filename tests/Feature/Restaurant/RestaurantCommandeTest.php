@@ -147,6 +147,57 @@ class RestaurantCommandeTest extends TestCase
         $this->assertSame('en_cours', $commande->fresh()->statut);
     }
 
+    public function test_un_plat_peut_etre_envoye_seul_en_cuisine(): void
+    {
+        $this->ouvrir()->assertRedirect();
+        $commande = RestaurantCommande::latest('created_at')->firstOrFail();
+
+        // Deuxième plat, encore en attente.
+        $this->actingAs($this->admin)->post(route('dashboard.restaurant.commandes.ligne.store', $commande), [
+            'prestation_id' => $this->plat('Attiéké poisson', 2500)->id,
+            'quantite' => 1,
+        ])->assertSessionHas('success');
+
+        $ligne = $commande->lignes()->where('statut', 'en_attente')->firstOrFail();
+
+        $this->actingAs($this->admin)
+            ->post(route('dashboard.restaurant.commandes.ligne.cuisine', [$commande, $ligne]))
+            ->assertSessionHas('success');
+
+        $this->assertSame('en_preparation', $ligne->fresh()->statut);
+        $this->assertNotNull($ligne->fresh()->envoye_le);
+
+        // L'autre ligne n'a pas bougé.
+        $this->assertSame(1, $commande->lignes()->where('statut', 'en_attente')->count());
+    }
+
+    public function test_le_bouton_global_disparait_quand_tout_est_envoye(): void
+    {
+        $this->ouvrir()->assertRedirect();
+        $commande = RestaurantCommande::latest('created_at')->firstOrFail();
+
+        // Tout est encore en attente : bouton global + bouton par ligne.
+        $html = $this->actingAs($this->admin)
+            ->get(route('dashboard.restaurant.commandes.show', $commande))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString(route('dashboard.restaurant.commandes.cuisine', $commande), $html);
+        $this->assertStringContainsString(route('dashboard.restaurant.commandes.ligne.cuisine', [$commande, $commande->lignes->first()]), $html);
+
+        // Tout part en cuisine : plus aucun bouton d'envoi, ni global ni par ligne.
+        $ligne = $commande->lignes->first();
+        $this->actingAs($this->admin)->post(route('dashboard.restaurant.commandes.cuisine', $commande));
+
+        $html = $this->actingAs($this->admin)
+            ->get(route('dashboard.restaurant.commandes.show', $commande))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringNotContainsString(route('dashboard.restaurant.commandes.cuisine', $commande), $html);
+        $this->assertStringNotContainsString(route('dashboard.restaurant.commandes.ligne.cuisine', [$commande, $ligne]), $html);
+    }
+
     public function test_la_commande_passe_servie_quand_toutes_les_lignes_sont_pretes(): void
     {
         $this->ouvrir()->assertRedirect();

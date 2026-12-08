@@ -319,6 +319,23 @@ elle repasse `en_cours`.
 ou `servi`, la commande passe automatiquement `servie` et `servie_le` est
 horodaté.
 
+### 7.3.1. Envoi en cuisine, plat par plat
+
+Le serveur n'envoie pas nécessairement toute la commande d'un coup : les
+entrées peuvent partir pendant que le client choisit son dessert.
+
+- **Bouton global « Envoyer en cuisine (n) »** dans l'en-tête : il n'apparaît
+  que s'il reste au moins une ligne `en_attente`, et indique combien. Quand
+  tout est parti, le bouton disparaît.
+- **Bouton sur chaque ligne `en_attente`** (« Envoyer en cuisine ») :
+  `POST dashboard.restaurant.commandes.lignes/{ligne}/envoyer-cuisine`
+  (`commandes.ligne.cuisine`) envoie ce plat seul.
+
+Les deux chemins passent par le service (`envoyerEnCuisine()` en lot,
+`envoyerLigneEnCuisine()` à l'unité), qui horodate `envoye_le`, purge le cache
+du ticket et remet une commande `servie` en `en_cours` si un plat arrive
+après coup.
+
 ### 7.4.1. Ajout d'un plat à une commande existante
 
 `POST dashboard.restaurant.commandes.ligne.store` accepte **deux modes** :
@@ -405,6 +422,7 @@ Groupe `dashboard.restaurant.*` protégé par `module:restaurant`.
 | GET | `commandes/creer` | `commandes.create` | tous |
 | POST | `commandes` | `commandes.store` | tous |
 | GET | `commandes/{commande}` | `commandes.show` | tous |
+| POST | `commandes/{commande}/lignes/{ligne}/envoyer-cuisine` | `commandes.ligne.cuisine` | tous |
 | POST | `commandes/{commande}/ligne` | `commandes.ligne.store` | tous |
 | DELETE | `commandes/{commande}/lignes/{ligne}` | `commandes.ligne.destroy` | admin, gérant |
 | POST | `commandes/{commande}/envoyer-cuisine` | `commandes.cuisine` | tous |
@@ -455,7 +473,7 @@ dans la sidebar.
 | `tests/Feature/Restaurant/RestaurantSalleMenuTest.php` | salle par zone, unicité du nom (insensible à la casse), renommage / désactivation, suppression refusée si commande liée, occupation déduite, sections standard en un clic, CRUD plat, garde-fous de suppression (section non vide, plat commandé), plat désactivé absent du formulaire mais lisible sur la commande, droits employé |
 | `tests/Feature/Restaurant/RestaurantStatistiqueRechercheTest.php` | recette / ticket moyen / plats, exclusion des annulées, statistiques réservées admin-gérant, recherche globale par numéro et par table, aucun résultat sans module |
 
-Total livré : **46 tests, 210 assertions** (suite complète : 1177 tests).
+Total livré : **48 tests, 223 assertions** (suite complète : 1179 tests).
 
 Points explicitement couverts :
 

@@ -168,6 +168,24 @@ class RestaurantCommandeController extends Controller
         );
     }
 
+    /** Envoie un seul plat en cuisine (bouton sur la ligne). */
+    public function envoyerLigne(RestaurantCommande $commande, RestaurantCommandeLigne $ligne)
+    {
+        if ($ligne->commande_id !== $commande->id) {
+            abort(404);
+        }
+
+        try {
+            $this->service->envoyerLigneEnCuisine($ligne, Auth::user());
+        } catch (\InvalidArgumentException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return redirect()
+            ->to(route('dashboard.restaurant.commandes.show', $commande).'#articles')
+            ->with('success', '« '.$ligne->designation.' » envoyé en cuisine.');
+    }
+
     public function servie(RestaurantCommande $commande)
     {
         try {

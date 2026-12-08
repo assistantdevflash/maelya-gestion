@@ -145,6 +145,41 @@ class RestaurantService
     }
 
     /**
+     * Envoie une seule ligne en cuisine.
+     *
+     * Le serveur peut ainsi lancer les plats au fil de la commande, sans
+     * attendre que tout soit saisi : les entrées partent, le dessert attend.
+     */
+    public function envoyerLigneEnCuisine(RestaurantCommandeLigne $ligne, User $user): RestaurantCommandeLigne
+    {
+        $commande = $ligne->commande;
+
+        if (! $commande || ! $commande->est_ouverte) {
+            throw new \InvalidArgumentException('Cette commande n\'est plus ouverte.');
+        }
+
+        if ($ligne->statut !== 'en_attente') {
+            throw new \InvalidArgumentException('Ce plat a déjà été envoyé en cuisine.');
+        }
+
+        DB::transaction(function () use ($ligne, $commande) {
+            $ligne->update(['statut' => 'en_preparation', 'envoye_le' => now()]);
+
+            // Une commande déjà servie repasse en cours : un nouveau plat arrive.
+            if ($commande->statut === 'servie') {
+                $commande->statut = 'en_cours';
+                $commande->servie_le = null;
+                $commande->save();
+            }
+
+            app(RestaurantTicketPdfService::class)->oublier($commande);
+            $this->purgerCaches($commande->institut_id);
+        });
+
+        return $ligne->fresh();
+    }
+
+    /**
      * Change le statut d'une ligne : en préparation ⇄ prêt.
      *
      * Quand toutes les lignes sont prêtes, la commande passe automatiquement
