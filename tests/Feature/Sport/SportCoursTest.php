@@ -167,6 +167,7 @@ class SportCoursTest extends TestCase
         $user = $this->adminSport();
         $cours = $this->cours($user);
         $membre = $this->membre($user);
+        $this->formuleSeance($user, 2000);
 
         $this->actingAs($user)->post(route('dashboard.sport.cours.inscrire', $cours), [
             'membre_id' => $membre->id,
@@ -413,5 +414,54 @@ class SportCoursTest extends TestCase
             ->assertOk()
             ->assertSee('coursInscription()', false)
             ->assertSee('Membre à inscrire à « Crossfit »');
+    }
+
+    public function test_une_presence_sans_tarif_unitaire_est_signalee_et_non_facturee(): void
+    {
+        $user = $this->adminSport();
+        $cours = $this->cours($user);
+        $membre = $this->membre($user);
+
+        // Aucune formule « Séance à l'unité » : rien à facturer.
+        $this->actingAs($user)->post(route('dashboard.sport.cours.inscrire', $cours), [
+            'membre_id' => $membre->id,
+            'date_seance' => now()->toDateString(),
+        ]);
+
+        $inscription = SportCoursInscription::first();
+
+        $this->actingAs($user)->post(route('dashboard.sport.cours.presence', $inscription), [
+            'statut' => 'present',
+        ])->assertSessionHas('warning', fn ($message) => str_contains($message, 'n’a pas été facturée'));
+
+        $this->actingAs($user)
+            ->get(route('dashboard.sport.cours.index'))
+            ->assertOk()
+            ->assertSee('non facturé')
+            ->assertDontSee('· payé');
+    }
+
+    public function test_une_presence_couverte_annonce_l_abonnement(): void
+    {
+        $user = $this->adminSport();
+        $cours = $this->cours($user);
+        $membre = $this->membre($user);
+        $this->abonnement($user, $membre, $this->formule($user, true));
+
+        $this->actingAs($user)->post(route('dashboard.sport.cours.inscrire', $cours), [
+            'membre_id' => $membre->id,
+            'date_seance' => now()->toDateString(),
+        ]);
+
+        $inscription = SportCoursInscription::first();
+
+        $this->actingAs($user)->post(route('dashboard.sport.cours.presence', $inscription), [
+            'statut' => 'present',
+        ])->assertSessionHas('success', fn ($message) => str_contains($message, 'couverte par l’abonnement'));
+
+        $this->actingAs($user)
+            ->get(route('dashboard.sport.cours.index'))
+            ->assertOk()
+            ->assertSee('couvert par l’abonnement');
     }
 }

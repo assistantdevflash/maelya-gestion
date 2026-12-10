@@ -106,13 +106,22 @@
                                     <span class="font-medium text-gray-900 dark:text-white">{{ $ins->membre?->nom_complet }}</span>
                                     <span class="text-[11px] text-gray-400">({{ $ins->membre?->numero }})</span>
                                     @if($ins->statut === 'present' && $ins->passage)
-                                        @if($ins->passage->montant_restant > 0)
+                                        @php $entree = $ins->passage; @endphp
+                                        @if($entree->montant_restant > 0)
                                             <span class="ml-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
-                                                · {{ number_format($ins->passage->montant_restant, 0, ',', ' ') }} F à encaisser
+                                                · {{ number_format($entree->montant_restant, 0, ',', ' ') }} F à encaisser
+                                            </span>
+                                        @elseif($entree->abonnement_id)
+                                            <span class="ml-1 text-[11px] text-emerald-600 dark:text-emerald-400">
+                                                · couvert par l’abonnement
+                                            </span>
+                                        @elseif((int) $entree->montant_paye > 0)
+                                            <span class="ml-1 text-[11px] text-emerald-600 dark:text-emerald-400">
+                                                · payé {{ number_format($entree->montant_paye, 0, ',', ' ') }} F
                                             </span>
                                         @else
-                                            <span class="ml-1 text-[11px] text-emerald-600 dark:text-emerald-400">
-                                                · {{ $ins->passage->abonnement_id ? 'couvert par l’abonnement' : 'payé' }}
+                                            <span class="ml-1 text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                                                · non facturé : aucun tarif « Séance à l’unité »
                                             </span>
                                         @endif
                                     @endif

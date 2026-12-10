@@ -126,13 +126,33 @@ class SportCoursController extends Controller
         $libelle = SportCoursInscription::STATUTS[$data['statut']] ?? $data['statut'];
         $passage = $presence->passage;
 
-        // Séance non couverte par la formule : on annonce le montant restant
-        // pour que le comptoir l'encaisse tout de suite depuis la feuille.
-        if ($data['statut'] === 'present' && $passage && $passage->montant_restant > 0) {
+        // On annonce toujours ce que devient la séance : couverte, à encaisser,
+        // payée, ou non facturée faute de tarif « Séance à l'unité ».
+        if ($data['statut'] === 'present' && $passage) {
+            if ($passage->montant_restant > 0) {
+                return back()->with(
+                    'success',
+                    'Présence enregistrée. Séance à encaisser : '
+                    .number_format($passage->montant_restant, 0, ',', ' ').' F.'
+                );
+            }
+
+            if ($passage->abonnement_id) {
+                return back()->with('success', 'Présence enregistrée. Entrée couverte par l’abonnement.');
+            }
+
+            if ((int) $passage->montant_paye > 0) {
+                return back()->with(
+                    'success',
+                    'Présence enregistrée. Séance encaissée : '
+                    .number_format($passage->montant_paye, 0, ',', ' ').' F.'
+                );
+            }
+
             return back()->with(
-                'success',
-                'Présence enregistrée : '.$libelle.'. Séance à encaisser : '
-                .number_format($passage->montant_restant, 0, ',', ' ').' F.'
+                'warning',
+                'Présence enregistrée, mais la séance n’a pas été facturée : aucun tarif « Séance à l’unité » '
+                .'n’est configuré pour cet établissement.'
             );
         }
 

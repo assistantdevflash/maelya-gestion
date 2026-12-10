@@ -360,11 +360,23 @@ le comptoir peut passer outre avec l'option **« Inscrire malgré la formule »*
 (`forcer`), la séance sera alors facturée à l'unité.
 
 **Présence.** Bouton **Présent** / **Absent** par inscrit. La feuille affiche
-ensuite l'état financier de la séance (« *X* F à encaisser », « payé » ou
-« couvert par l'abonnement ») :
-- **Présent** crée le pointage (`type = cours`) via `pointer()` et le message
-  de confirmation annonce le montant restant le cas échéant :
+ensuite l'état financier exact de la séance, et le message de confirmation
+reprend le même état :
 
+| Situation | Affiché dans la feuille | Message |
+|---|---|---|
+| Abonnement avec accès aux cours | « couvert par l'abonnement » | « Entrée couverte par l'abonnement. » |
+| Sans abonnement, tarif unitaire configuré | « *X* F à encaisser » + formulaire | « Séance à encaisser : *X* F. » |
+| Séance déjà réglée | « payé *X* F » | « Séance encaissée : *X* F. » |
+| Aucun tarif « Séance à l'unité » | « non facturé : aucun tarif » | avertissement (flash `warning`) |
+
+Le dernier cas est un **avertissement**, pas un paiement : sans formule
+« Séance à l'unité » active, la séance d'un membre sans abonnement n'a aucun
+prix et reste donc à 0 F — il faut créer cette formule pour qu'elle soit
+facturée et encaissable.
+
+Détail des règles :
+- **Présent** crée le pointage (`type = cours`) via `pointer()` :
   - abonnement valide **avec** accès aux cours → entrée couverte, une séance
     décomptée du quota ;
   - abonnement valide **sans** accès aux cours, ou aucun abonnement →
