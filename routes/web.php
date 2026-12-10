@@ -334,6 +334,56 @@ Route::middleware(['auth', 'abonnement.actif', 'email.verifie'])->prefix('dashbo
         });
     });
 
+    // ─── Module métier Salle de sport ──────────────────────────────────────
+    // Même principe que les modules pressing, lavage et restaurant : un type
+    // non rattaché reçoit un 404 et conserve tous ses écrans habituels.
+    // Voir docs/MODULE-METIER-SALLE-DE-SPORT.md.
+    Route::prefix('sport')->name('sport.')->middleware('module:salle_de_sport')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Dashboard\Sport\SportPassageController::class, 'index'])->name('accueil');
+
+        // Routes fixes déclarées avant les routes à paramètre.
+        Route::get('membres/recherche', [\App\Http\Controllers\Dashboard\Sport\SportMembreController::class, 'recherche'])->name('membres.recherche');
+        Route::get('membres', [\App\Http\Controllers\Dashboard\Sport\SportMembreController::class, 'index'])->name('membres.index');
+        Route::post('membres', [\App\Http\Controllers\Dashboard\Sport\SportMembreController::class, 'store'])->name('membres.store');
+        Route::get('membres/{membre}', [\App\Http\Controllers\Dashboard\Sport\SportMembreController::class, 'show'])->name('membres.show');
+
+        Route::get('abonnements', [\App\Http\Controllers\Dashboard\Sport\SportAbonnementController::class, 'index'])->name('abonnements.index');
+        Route::post('abonnements', [\App\Http\Controllers\Dashboard\Sport\SportAbonnementController::class, 'store'])->name('abonnements.store');
+        Route::get('abonnements/{abonnement}', [\App\Http\Controllers\Dashboard\Sport\SportAbonnementController::class, 'show'])->name('abonnements.show');
+        Route::post('abonnements/{abonnement}/paiement', [\App\Http\Controllers\Dashboard\Sport\SportAbonnementController::class, 'paiement'])->name('abonnements.paiement');
+        Route::post('abonnements/{abonnement}/renouveler', [\App\Http\Controllers\Dashboard\Sport\SportAbonnementController::class, 'renouveler'])->name('abonnements.renouveler');
+
+        Route::post('passages', [\App\Http\Controllers\Dashboard\Sport\SportPassageController::class, 'store'])->name('passages.store');
+        Route::post('passages/{passage}/paiement', [\App\Http\Controllers\Dashboard\Sport\SportPassageController::class, 'paiement'])->name('passages.paiement');
+
+        Route::get('cours', [\App\Http\Controllers\Dashboard\Sport\SportCoursController::class, 'index'])->name('cours.index');
+        Route::post('cours/{cours}/inscrire', [\App\Http\Controllers\Dashboard\Sport\SportCoursController::class, 'inscrire'])->name('cours.inscrire');
+        Route::post('cours/inscriptions/{inscription}/presence', [\App\Http\Controllers\Dashboard\Sport\SportCoursController::class, 'presence'])->name('cours.presence');
+
+        Route::middleware('role:admin,gerant')->group(function () {
+            Route::put('membres/{membre}', [\App\Http\Controllers\Dashboard\Sport\SportMembreController::class, 'update'])->name('membres.update');
+            Route::patch('membres/{membre}/toggle', [\App\Http\Controllers\Dashboard\Sport\SportMembreController::class, 'basculer'])->name('membres.toggle');
+
+            Route::get('formules', [\App\Http\Controllers\Dashboard\Sport\SportFormuleController::class, 'index'])->name('formules');
+            Route::post('formules', [\App\Http\Controllers\Dashboard\Sport\SportFormuleController::class, 'store'])->name('formules.store');
+            Route::put('formules/{formule}', [\App\Http\Controllers\Dashboard\Sport\SportFormuleController::class, 'update'])->name('formules.update');
+            Route::patch('formules/{formule}/toggle', [\App\Http\Controllers\Dashboard\Sport\SportFormuleController::class, 'basculer'])->name('formules.toggle');
+            Route::delete('formules/{formule}', [\App\Http\Controllers\Dashboard\Sport\SportFormuleController::class, 'destroy'])->name('formules.destroy');
+
+            Route::patch('abonnements/{abonnement}/basculer', [\App\Http\Controllers\Dashboard\Sport\SportAbonnementController::class, 'basculer'])->name('abonnements.basculer');
+            Route::post('abonnements/{abonnement}/annuler', [\App\Http\Controllers\Dashboard\Sport\SportAbonnementController::class, 'annuler'])->name('abonnements.annuler');
+
+            Route::post('passages/{passage}/annuler', [\App\Http\Controllers\Dashboard\Sport\SportPassageController::class, 'annuler'])->name('passages.annuler');
+
+            Route::post('cours', [\App\Http\Controllers\Dashboard\Sport\SportCoursController::class, 'store'])->name('cours.store');
+            Route::put('cours/{cours}', [\App\Http\Controllers\Dashboard\Sport\SportCoursController::class, 'update'])->name('cours.update');
+            Route::patch('cours/{cours}/toggle', [\App\Http\Controllers\Dashboard\Sport\SportCoursController::class, 'basculer'])->name('cours.toggle');
+            Route::delete('cours/{cours}', [\App\Http\Controllers\Dashboard\Sport\SportCoursController::class, 'destroy'])->name('cours.destroy');
+
+            Route::get('statistiques', [\App\Http\Controllers\Dashboard\Sport\SportStatistiqueController::class, 'index'])->name('statistiques');
+        });
+    });
+
     // Caisse & Ventes (tous les rôles)
     Route::get('caisse', [VenteController::class, 'caisse'])->name('caisse');
     // La caisse simplifiée repose entièrement sur le scan code-barres : elle est

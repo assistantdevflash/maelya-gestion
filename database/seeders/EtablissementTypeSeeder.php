@@ -31,6 +31,7 @@ class EtablissementTypeSeeder extends Seeder
             ['code' => 'commerce', 'libelle' => 'Commerce / Alimentation', 'position' => 15],
             ['code' => 'evenementiel', 'libelle' => 'Évènementiel', 'position' => 16],
             ['code' => 'informatique_telephonie', 'libelle' => 'Informatique / Téléphonie', 'position' => 17],
+            ['code' => 'salle_de_sport', 'libelle' => 'Salle de sport', 'position' => 18],
             ['code' => 'autre', 'libelle' => 'Autre', 'position' => 99],
         ];
 
@@ -47,6 +48,10 @@ class EtablissementTypeSeeder extends Seeder
 
                 if (($type['code'] ?? null) === 'lavage_auto') {
                     $attributs['module_metier'] = 'lavage_auto';
+                }
+
+                if (($type['code'] ?? null) === 'salle_de_sport') {
+                    $attributs['module_metier'] = 'salle_de_sport';
                 }
             }
 

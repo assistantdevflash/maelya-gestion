@@ -168,6 +168,28 @@
 
 ---
 
+### 7bis. [MODULE-METIER-SALLE-DE-SPORT.md](./MODULE-METIER-SALLE-DE-SPORT.md)
+**💪 Quatrième module métier : Salle de sport / Fitness**
+
+**Contenu :**
+- Fonctionnement de la couche : type d'établissement → module, middleware
+  `module:salle_de_sport`, menu sidebar et barre mobile
+- Fonctionnalités : accueil/pointage, membres, formules, abonnements avec
+  séances et paiement échelonné (via le module crédits), cours collectifs
+  avec capacité et feuille de présence, statistiques
+- Modèle de données (`sport_membres`, `sport_formules`, `sport_abonnements`,
+  `sport_passages`, `sport_cours`, `sport_cours_inscriptions`) et flux
+  techniques
+- Procédure technique d'implémentation en 10 étapes
+- Tests, non-régression et déploiement LWS
+
+**Quand l'utiliser :**
+- ✅ Exploiter ou faire évoluer le module salle de sport
+- ✅ Comprendre le cycle membre → abonnement → pointage → cours
+- ✅ Vérifier comment un encaissement du module crée une vente réelle
+
+---
+
 ### 8. [abonnements-periodes-et-mise-a-niveau.md](./abonnements-periodes-et-mise-a-niveau.md)
 **💳 Règles de période et de facturation des abonnements**
 

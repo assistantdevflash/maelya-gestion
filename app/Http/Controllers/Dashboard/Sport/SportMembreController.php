@@ -1,0 +1,163 @@
+<?php
+
+namespace App\Http\Controllers\Dashboard\Sport;
+
+use App\Http\Controllers\Controller;
+use App\Models\SportCoursInscription;
+use App\Models\SportFormule;
+use App\Models\SportMembre;
+use App\Services\SportService;
+use Illuminate\Http\Request;
+
+/** Membres de la salle : liste, création rapide, fiche et recherche AJAX. */
+class SportMembreController extends Controller
+{
+    public function index(Request $request)
+    {
+        $recherche = trim((string) $request->input('q'));
+        $statut = $request->input('statut');
+
+        $membres = SportMembre::query()
+            ->with(['client'])
+            ->when($recherche !== '', function ($q) use ($recherche) {
+                $q->where(function ($sous) use ($recherche) {
+                    $sous->where('numero', 'like', "%{$recherche}%")
+                        ->orWhereHas('client', function ($client) use ($recherche) {
+                            $client->where('nom', 'like', "%{$recherche}%")
+                                ->orWhere('prenom', 'like', "%{$recherche}%")
+                                ->orWhere('telephone', 'like', "%{$recherche}%");
+                        });
+                });
+            })
+            ->when($statut === 'actifs', fn ($q) => $q->where('actif', true))
+            ->when($statut === 'inactifs', fn ($q) => $q->where('actif', false))
+            ->latest('date_inscription')
+            ->paginate(20)
+            ->withQueryString();
+
+        $formules = SportFormule::actives()->orderBy('ordre')->orderBy('prix')->get();
+
+        return view('dashboard.sport.membres.index', compact('membres', 'recherche', 'statut', 'formules'));
+    }
+
+    public function store(Request $request, SportService $service)
+    {
+        $data = $request->validate([
+            'prenom' => ['required', 'string', 'max:80'],
+            'nom' => ['nullable', 'string', 'max:80'],
+            'telephone' => ['nullable', 'string', 'max:30'],
+            'email' => ['nullable', 'email', 'max:120'],
+            'objectif' => ['nullable', 'string', 'max:30'],
+            'niveau' => ['nullable', 'string', 'max:20'],
+            'date_inscription' => ['nullable', 'date'],
+            'contact_urgence_nom' => ['nullable', 'string', 'max:120'],
+            'contact_urgence_telephone' => ['nullable', 'string', 'max:30'],
+            'certificat_medical_le' => ['nullable', 'date'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        try {
+            $membre = $service->creerMembre($data, $request->user());
+        } catch (\InvalidArgumentException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+
+        return redirect()->route('dashboard.sport.membres.show', $membre)
+            ->with('success', 'Membre '.$membre->numero.' enregistré.');
+    }
+
+    public function show(SportMembre $membre)
+    {
+        $membre->load(['client']);
+
+        $abonnements = $membre->abonnements()->with(['formule', 'credit'])->get();
+        $passages = $membre->passages()->with('abonnement')->limit(30)->get();
+        $inscriptions = SportCoursInscription::where('membre_id', $membre->id)
+            ->with('cours')
+            ->orderByDesc('date_seance')
+            ->limit(15)
+            ->get();
+
+        $formules = SportFormule::actives()->orderBy('ordre')->orderBy('prix')->get();
+        $totalPaye = (int) $passages->sum('montant_paye') + (int) $abonnements->sum('montant_paye');
+
+        return view('dashboard.sport.membres.show', compact(
+            'membre', 'abonnements', 'passages', 'inscriptions', 'formules', 'totalPaye'
+        ));
+    }
+
+    public function update(Request $request, SportMembre $membre)
+    {
+        $data = $request->validate([
+            'objectif' => ['nullable', 'string', 'max:30'],
+            'niveau' => ['nullable', 'string', 'max:20'],
+            'telephone' => ['nullable', 'string', 'max:30'],
+            'contact_urgence_nom' => ['nullable', 'string', 'max:120'],
+            'contact_urgence_telephone' => ['nullable', 'string', 'max:30'],
+            'certificat_medical_le' => ['nullable', 'date'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+            'actif' => ['nullable', 'boolean'],
+        ]);
+
+        $membre->update([
+            'objectif' => $data['objectif'] ?? null,
+            'niveau' => $data['niveau'] ?? null,
+            'contact_urgence_nom' => $data['contact_urgence_nom'] ?? null,
+            'contact_urgence_telephone' => $data['contact_urgence_telephone'] ?? null,
+            'certificat_medical_le' => $data['certificat_medical_le'] ?? null,
+            'notes' => $data['notes'] ?? null,
+            'actif' => $request->boolean('actif', true),
+        ]);
+
+        if (! empty($data['telephone']) && $membre->client) {
+            $membre->client->update(['telephone' => $data['telephone']]);
+        }
+
+        return back()->with('success', 'Fiche membre mise à jour.');
+    }
+
+    /** Bascule actif / archivé. */
+    public function basculer(SportMembre $membre)
+    {
+        $membre->actif = ! $membre->actif;
+        $membre->save();
+
+        return back()->with('success', $membre->actif ? 'Membre réactivé.' : 'Membre archivé.');
+    }
+
+    /** Recherche utilisée par le pointage (accueil) et l'inscription aux cours. */
+    public function recherche(Request $request)
+    {
+        $q = trim((string) $request->input('q'));
+
+        $membres = SportMembre::query()
+            ->when($q !== '', function ($query) use ($q) {
+                $query->where(function ($sous) use ($q) {
+                    $sous->where('numero', 'like', "%{$q}%")
+                        ->orWhereHas('client', function ($client) use ($q) {
+                            $client->where('nom', 'like', "%{$q}%")
+                                ->orWhere('prenom', 'like', "%{$q}%")
+                                ->orWhere('telephone', 'like', "%{$q}%");
+                        });
+                });
+            })
+            ->where('actif', true)
+            ->with('client')
+            ->orderBy('numero')
+            ->limit(12)
+            ->get();
+
+        return response()->json($membres->map(function (SportMembre $m) {
+            $abo = $m->abonnementValide();
+
+            return [
+                'id' => $m->id,
+                'numero' => $m->numero,
+                'nom' => $m->nom_complet,
+                'telephone' => $m->client?->telephone,
+                'abonnement' => $abo?->libelle,
+                'seances_restantes' => $abo?->seancesRestantes(),
+            ];
+        }));
+    }
+}
