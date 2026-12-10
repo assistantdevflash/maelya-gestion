@@ -42,6 +42,23 @@ class SportAbonnementController extends Controller
         return view('dashboard.sport.abonnements.index', compact('abonnements', 'recherche', 'statut'));
     }
 
+    /**
+     * Écran de souscription : choix du membre, de la formule puis du mode de
+     * paiement (comptant, partiel ou échelonné via la feature `credits`).
+     */
+    public function create(Request $request)
+    {
+        $formules = SportFormule::actives()->orderBy('ordre')->orderBy('prix')->get();
+
+        $membre = $request->filled('membre')
+            ? SportMembre::with('client')->find($request->input('membre'))
+            : null;
+
+        $abonnementActif = $membre?->abonnementValide();
+
+        return view('dashboard.sport.abonnements.create', compact('formules', 'membre', 'abonnementActif'));
+    }
+
     public function store(Request $request, SportService $service)
     {
         $data = $request->validate([

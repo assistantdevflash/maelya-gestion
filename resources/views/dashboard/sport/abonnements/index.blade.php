@@ -6,8 +6,8 @@
                 <p class="text-sm text-gray-500 dark:text-slate-400 mt-1">Formules en cours, soldes et impayés.</p>
             </div>
             <div class="flex items-center gap-2 flex-nowrap">
-                <a href="{{ route('dashboard.sport.membres.index') }}"
-                   title="Inscrire un membre" aria-label="Inscrire un membre"
+                <a href="{{ route('dashboard.sport.abonnements.create') }}"
+                   title="Nouvelle souscription" aria-label="Nouvelle souscription"
                    class="btn-primary text-xs sm:text-sm !px-3 sm:!px-4 min-h-[2.5rem] whitespace-nowrap">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
                     <span>Nouvelle souscription</span>

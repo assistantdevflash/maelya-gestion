@@ -242,6 +242,14 @@ La capacité est contrôlée à l'inscription (`count(inscrit+present) < capacit
 
 ### 5.1. Souscription d'un abonnement
 
+La souscription se fait sur un écran dédié (`/sport/abonnements/creer`) en
+trois temps : choix du membre (recherche nom / téléphone / n°), choix de la
+formule (cartes avec prix, durée et quota de séances), puis paiement. Le
+récapitulatif total / versé / reste se met à jour à la volée, et le nombre
+d'échéances est calculé quand le mode échelonné est choisi. Le même écran
+accepte `?membre=ID` pour arriver depuis la fiche du membre.
+
+
 1. Le membre et la formule doivent appartenir à l'établissement courant.
 2. `date_fin` = `date_debut + duree_jours - 1` (si `duree_jours` est défini).
 3. Trois modes de paiement :
@@ -317,6 +325,7 @@ Préfixe : `/dashboard/sport`, middleware `module:salle_de_sport`, rôle
 | Mettre à jour un membre | `dashboard.sport.membres.update` | `PUT /sport/membres/{membre}` | admin, gérant |
 | Formules | `dashboard.sport.formules` | `/sport/formules` | admin, gérant |
 | Abonnements | `dashboard.sport.abonnements.index` | `/sport/abonnements` | tous |
+| Nouvelle souscription | `dashboard.sport.abonnements.create` | `/sport/abonnements/creer` | tous |
 | Souscrire | `dashboard.sport.abonnements.store` | `POST /sport/abonnements` | tous |
 | Fiche abonnement | `dashboard.sport.abonnements.show` | `/sport/abonnements/{abonnement}` | tous |
 | Encaisser un abonnement | `dashboard.sport.abonnements.paiement` | `POST .../paiement` | tous |

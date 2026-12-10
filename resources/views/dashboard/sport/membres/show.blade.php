@@ -1,5 +1,5 @@
 <x-dashboard-layout>
-    <div class="space-y-5" x-data="{ souscription: false }">
+    <div class="space-y-5">
         <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
             <div class="min-w-0">
                 <div class="flex items-center gap-2">
@@ -20,12 +20,12 @@
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"/></svg>
                     <span>Pointage</span>
                 </a>
-                <button type="button" @click="souscription = !souscription"
-                        class="btn-primary text-xs sm:text-sm !px-3 sm:!px-4 min-h-[2.5rem] whitespace-nowrap"
-                        title="Souscrire un abonnement" aria-label="Souscrire un abonnement">
+                <a href="{{ route('dashboard.sport.abonnements.create', ['membre' => $membre->id]) }}"
+                   class="btn-primary text-xs sm:text-sm !px-3 sm:!px-4 min-h-[2.5rem] whitespace-nowrap"
+                   title="Souscrire un abonnement" aria-label="Souscrire un abonnement">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
                     <span>Abonnement</span>
-                </button>
+                </a>
             </div>
         </div>
 
@@ -117,74 +117,6 @@
                     @endforelse
                 </div>
 
-                {{-- Souscription --}}
-                <div x-show="souscription" x-cloak class="pt-3 border-t border-gray-100 dark:border-slate-700">
-                    @if($formules->isEmpty())
-                        <p class="text-sm text-gray-500 dark:text-slate-400">
-                            Aucune formule active : créez-en une dans <a href="{{ route('dashboard.sport.formules') }}" class="text-primary-600 dark:text-primary-400 hover:underline">Formules</a>.
-                        </p>
-                    @else
-                        <form method="POST" action="{{ route('dashboard.sport.abonnements.store') }}" class="grid gap-3 sm:grid-cols-2"
-                              x-data="{ mode: 'comptant' }">
-                            @csrf
-                            <input type="hidden" name="membre_id" value="{{ $membre->id }}">
-                            <div class="sm:col-span-2">
-                                <label class="form-label" for="a-formule">Formule *</label>
-                                <select id="a-formule" name="formule_id" required class="form-select dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                                    @foreach($formules as $formule)
-                                        <option value="{{ $formule->id }}">
-                                            {{ $formule->nom }} — {{ number_format($formule->prix, 0, ',', ' ') }} F ({{ $formule->libelle_duree }}, {{ $formule->libelle_seances }})
-                                        </option>
-                                    @endforeach
-                                </select>
-                            </div>
-                            <div>
-                                <label class="form-label" for="a-mode">Paiement *</label>
-                                <select id="a-mode" name="paiement_mode" x-model="mode" class="form-select dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                                    <option value="comptant">Comptant</option>
-                                    <option value="partiel">Partiel (acompte)</option>
-                                    @if(auth()->user()->aFonctionnalite('credits'))
-                                        <option value="echelonne">Échelonné (crédit)</option>
-                                    @endif
-                                </select>
-                            </div>
-                            <div x-show="mode !== 'comptant'" x-cloak>
-                                <label class="form-label" for="a-verse">Montant versé</label>
-                                <input id="a-verse" type="number" name="montant_verse" min="0" value="0"
-                                       class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                            </div>
-                            <div x-show="mode === 'echelonne'" x-cloak>
-                                <label class="form-label" for="a-echeances">Échéances</label>
-                                <input id="a-echeances" type="number" name="nb_echeances" min="2" max="36" value="3"
-                                       class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                            </div>
-                            <div x-show="mode === 'echelonne'" x-cloak>
-                                <label class="form-label" for="a-freq">Fréquence</label>
-                                <select id="a-freq" name="frequence" class="form-select dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                                    <option value="mensuelle">Mensuelle</option>
-                                    <option value="hebdomadaire">Hebdomadaire</option>
-                                </select>
-                            </div>
-                            <div x-show="mode !== 'echelonne'" x-cloak>
-                                <label class="form-label" for="a-paymode">Encaissement</label>
-                                <select id="a-paymode" name="mode" class="form-select dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                                    <option value="cash">Espèces</option>
-                                    <option value="mobile_money">Mobile money</option>
-                                    <option value="carte">Carte</option>
-                                </select>
-                            </div>
-                            <div>
-                                <label class="form-label" for="a-debut">Début</label>
-                                <input id="a-debut" type="date" name="date_debut" value="{{ now()->toDateString() }}"
-                                       class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                            </div>
-                            <div class="sm:col-span-2 flex items-center gap-2">
-                                <button type="submit" class="btn-primary">Souscrire</button>
-                                <button type="button" @click="souscription = false" class="btn-secondary">Annuler</button>
-                            </div>
-                        </form>
-                    @endif
-                </div>
             </div>
         </div>
 

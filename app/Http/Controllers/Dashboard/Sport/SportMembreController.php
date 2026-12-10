@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Dashboard\Sport;
 
 use App\Http\Controllers\Controller;
 use App\Models\SportCoursInscription;
-use App\Models\SportFormule;
 use App\Models\SportMembre;
 use App\Services\SportService;
 use Illuminate\Http\Request;
@@ -35,9 +34,7 @@ class SportMembreController extends Controller
             ->paginate(20)
             ->withQueryString();
 
-        $formules = SportFormule::actives()->orderBy('ordre')->orderBy('prix')->get();
-
-        return view('dashboard.sport.membres.index', compact('membres', 'recherche', 'statut', 'formules'));
+        return view('dashboard.sport.membres.index', compact('membres', 'recherche', 'statut'));
     }
 
     public function store(Request $request, SportService $service)
@@ -78,11 +75,10 @@ class SportMembreController extends Controller
             ->limit(15)
             ->get();
 
-        $formules = SportFormule::actives()->orderBy('ordre')->orderBy('prix')->get();
         $totalPaye = (int) $passages->sum('montant_paye') + (int) $abonnements->sum('montant_paye');
 
         return view('dashboard.sport.membres.show', compact(
-            'membre', 'abonnements', 'passages', 'inscriptions', 'formules', 'totalPaye'
+            'membre', 'abonnements', 'passages', 'inscriptions', 'totalPaye'
         ));
     }
 

@@ -348,6 +348,8 @@ Route::middleware(['auth', 'abonnement.actif', 'email.verifie'])->prefix('dashbo
         Route::get('membres/{membre}', [\App\Http\Controllers\Dashboard\Sport\SportMembreController::class, 'show'])->name('membres.show');
 
         Route::get('abonnements', [\App\Http\Controllers\Dashboard\Sport\SportAbonnementController::class, 'index'])->name('abonnements.index');
+        // Écran dédié à la souscription (doit précéder `abonnements/{abonnement}`).
+        Route::get('abonnements/creer', [\App\Http\Controllers\Dashboard\Sport\SportAbonnementController::class, 'create'])->name('abonnements.create');
         Route::post('abonnements', [\App\Http\Controllers\Dashboard\Sport\SportAbonnementController::class, 'store'])->name('abonnements.store');
         Route::get('abonnements/{abonnement}', [\App\Http\Controllers\Dashboard\Sport\SportAbonnementController::class, 'show'])->name('abonnements.show');
         Route::post('abonnements/{abonnement}/paiement', [\App\Http\Controllers\Dashboard\Sport\SportAbonnementController::class, 'paiement'])->name('abonnements.paiement');

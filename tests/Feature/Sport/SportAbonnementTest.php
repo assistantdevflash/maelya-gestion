@@ -59,6 +59,50 @@ class SportAbonnementTest extends TestCase
         ], $attrs));
     }
 
+    public function test_le_bouton_nouvelle_souscription_ouvre_l_ecran_de_souscription(): void
+    {
+        $user = $this->adminSport();
+        $this->formule($user);
+
+        $this->actingAs($user)
+            ->get(route('dashboard.sport.abonnements.index'))
+            ->assertOk()
+            ->assertSee(route('dashboard.sport.abonnements.create'), false);
+
+        $this->actingAs($user)
+            ->get(route('dashboard.sport.abonnements.create'))
+            ->assertOk()
+            ->assertSee('Nouvelle souscription')
+            ->assertSee('Abonnement mensuel');
+    }
+
+    public function test_l_ecran_de_souscription_preselectionne_le_membre(): void
+    {
+        $user = $this->adminSport();
+        $this->formule($user);
+        $membre = $this->membre($user, 'Awa');
+
+        $this->actingAs($user)
+            ->get(route('dashboard.sport.abonnements.create', ['membre' => $membre->id]))
+            ->assertOk()
+            ->assertSee('Awa')
+            ->assertSee($membre->numero);
+    }
+
+    public function test_la_preselection_ignore_un_membre_d_un_autre_etablissement(): void
+    {
+        $user = $this->adminSport();
+        $this->formule($user);
+        $membre = $this->membre($user, 'Awa');
+
+        $autre = $this->adminSport();
+
+        $this->actingAs($autre)
+            ->get(route('dashboard.sport.abonnements.create', ['membre' => $membre->id]))
+            ->assertOk()
+            ->assertDontSee('Awa');
+    }
+
     public function test_une_souscription_comptant_cree_l_abonnement_et_la_vente(): void
     {
         $user = $this->adminSport();

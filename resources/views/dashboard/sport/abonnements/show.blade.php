@@ -110,14 +110,16 @@
                         </div>
                         <p class="text-xs text-gray-500 dark:text-slate-400 mt-1">
                             Reste à payer : <strong>{{ number_format($abonnement->credit->reste_a_payer, 0, ',', ' ') }} F</strong>
-                            · {{ $abonnement->credit->nb_echeances }} échéance(s) {{ $abonnement->credit->frequence }}
+                            · {{ $abonnement->credit->nb_echeances }}
+                            {{ $abonnement->credit->frequence === 'hebdomadaire' ? 'échéances hebdomadaires' : 'échéances mensuelles' }}
                         </p>
                         <ul class="mt-2 space-y-1 text-xs text-gray-600 dark:text-slate-300">
                             @foreach($abonnement->credit->echeances as $echeance)
                                 <li class="flex items-center justify-between gap-2">
                                     <span>Échéance {{ $echeance->numero }} — {{ $echeance->date_prevue?->format('d/m/Y') }}</span>
-                                    <span class="{{ $echeance->statut === 'payee' ? 'text-emerald-600 dark:text-emerald-400' : '' }}">
-                                        {{ number_format($echeance->montant, 0, ',', ' ') }} F · {{ $echeance->statut }}
+                                    <span class="{{ $echeance->statut === 'payee' ? 'text-emerald-600 dark:text-emerald-400' : ($echeance->statut === 'retard' ? 'text-red-600 dark:text-red-400' : '') }}">
+                                        {{ number_format($echeance->montant, 0, ',', ' ') }} F ·
+                                        {{ match ($echeance->statut) { 'payee' => 'payée', 'retard' => 'en retard', 'annulee' => 'annulée', default => 'en attente' } }}
                                     </span>
                                 </li>
                             @endforeach
