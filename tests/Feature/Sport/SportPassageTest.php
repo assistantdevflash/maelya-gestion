@@ -318,4 +318,64 @@ class SportPassageTest extends TestCase
             ->assertSee('sportPointage(null)', false)
             ->assertDontSee('sportPointage({"id"', false);
     }
+
+    public function test_la_moins_chere_des_seances_a_l_unite_est_appliquee(): void
+    {
+        $user = $this->adminSport();
+        $membre = $this->membre($user);
+
+        SportFormule::create([
+            'institut_id' => $user->institut_id, 'nom' => 'Cours collectif', 'type' => 'seance',
+            'duree_jours' => 1, 'prix' => 2000, 'actif' => true,
+        ]);
+        SportFormule::create([
+            'institut_id' => $user->institut_id, 'nom' => 'Cours collectif 2', 'type' => 'seance',
+            'duree_jours' => 1, 'prix' => 3000, 'actif' => true,
+        ]);
+
+        $service = app(SportService::class);
+
+        $this->assertSame(2000, $service->prixSeanceUnite((string) $user->institut_id));
+        $this->assertSame('Cours collectif', $service->formuleSeanceUnite((string) $user->institut_id)?->nom);
+
+        // Le passage d'un membre sans abonnement est bien facturé 2 000 F.
+        $this->actingAs($user)->post(route('dashboard.sport.passages.store'), [
+            'membre_id' => $membre->id,
+        ]);
+
+        $this->assertSame(2000, (int) SportPassage::orderByDesc('date_entree')->first()->montant);
+    }
+
+    public function test_la_page_formules_signale_le_tarif_applique_et_les_doublons(): void
+    {
+        $user = $this->adminSport();
+
+        SportFormule::create([
+            'institut_id' => $user->institut_id, 'nom' => 'Cours collectif', 'type' => 'seance',
+            'duree_jours' => 1, 'prix' => 2000, 'actif' => true,
+        ]);
+        SportFormule::create([
+            'institut_id' => $user->institut_id, 'nom' => 'Cours collectif 2', 'type' => 'seance',
+            'duree_jours' => 1, 'prix' => 3000, 'actif' => true,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('dashboard.sport.formules'))
+            ->assertOk()
+            ->assertSee('2 formules « Séance à l’unité » sont actives')
+            ->assertSee('2 000 F · Cours collectif')
+            ->assertSee('Tarif appliqué');
+    }
+
+    public function test_une_seule_seance_a_l_unite_n_affiche_aucun_avertissement(): void
+    {
+        $user = $this->adminSport();
+        $this->formuleSeance($user, 2000);
+
+        $this->actingAs($user)
+            ->get(route('dashboard.sport.formules'))
+            ->assertOk()
+            ->assertDontSee('sont actives')
+            ->assertSee('Tarif appliqué');
+    }
 }

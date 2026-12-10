@@ -391,6 +391,15 @@ qu'à saisir le nom et le prix. C'est cette formule (`type = seance`, la moins
 chère active) que `SportService::prixSeanceUnite()` utilise pour facturer une
 entrée ou une séance de cours non couverte.
 
+**Plusieurs « Séance à l'unité » actives.** C'est la **moins chère** qui est
+appliquée (`SportService::formuleSeanceUnite()` : `type = seance`, active,
+triée par prix puis par nom) ; les autres sont ignorées au comptoir. Pour
+éviter toute ambiguïté, la page Formules :
+
+- marque la formule retenue d'un badge **« Tarif appliqué »** ;
+- affiche un avertissement dès que plusieurs « Séance à l'unité » sont actives,
+  en nommant le prix et la formule retenus, et invite à retirer les autres.
+
 Détail des règles :
 - **Présent** crée le pointage (`type = cours`) via `pointer()` :
   - abonnement valide **avec** accès aux cours → entrée couverte, une séance

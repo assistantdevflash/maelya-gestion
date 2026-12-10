@@ -373,13 +373,27 @@ class SportService
     }
 
     /** Prix de la séance à l'unité : formule « seance » active la moins chère. */
-    public function prixSeanceUnite(string $institutId): int
+    /**
+     * Formule « Séance à l'unité » appliquée au comptoir.
+     *
+     * S'il en existe plusieurs, c'est la **moins chère** des actives qui est
+     * retenue (règle historique du module) : d'où l'avertissement affiché sur
+     * la page Formules quand plusieurs sont actives.
+     */
+    public function formuleSeanceUnite(?string $institutId = null): ?SportFormule
     {
-        return (int) SportFormule::where('institut_id', $institutId)
+        return SportFormule::query()
+            ->when($institutId, fn ($q) => $q->where('institut_id', $institutId))
             ->where('type', 'seance')
             ->where('actif', true)
             ->orderBy('prix')
-            ->value('prix');
+            ->orderBy('nom')
+            ->first();
+    }
+
+    public function prixSeanceUnite(string $institutId): int
+    {
+        return (int) $this->formuleSeanceUnite($institutId)?->prix;
     }
 
     public function encaisserPassage(SportPassage $passage, int $montant, string $mode, ?string $reference, User $user): Vente

@@ -4,16 +4,23 @@ namespace App\Http\Controllers\Dashboard\Sport;
 
 use App\Http\Controllers\Controller;
 use App\Models\SportFormule;
+use App\Services\SportService;
 use Illuminate\Http\Request;
 
 /** Catalogue des formules vendues au comptoir. */
 class SportFormuleController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         $formules = SportFormule::orderBy('ordre')->orderBy('prix')->get();
 
-        return view('dashboard.sport.formules', compact('formules'));
+        // Tarif unitaire réellement appliqué (le moins cher des actifs).
+        $tarifUnitaire = app(SportService::class)->formuleSeanceUnite(
+            (string) session('current_institut_id', $request->user()->institut_id)
+        );
+        $seancesActives = $formules->where('type', 'seance')->where('actif', true)->values();
+
+        return view('dashboard.sport.formules', compact('formules', 'tarifUnitaire', 'seancesActives'));
     }
 
     public function store(Request $request)

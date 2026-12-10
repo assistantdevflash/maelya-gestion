@@ -73,6 +73,17 @@
             </form>
         </div>
 
+        @if($seancesActives->count() > 1)
+            <div class="alert-warning">
+                <p class="text-sm">
+                    {{ $seancesActives->count() }} formules « Séance à l’unité » sont actives : seule la
+                    <strong>moins chère</strong>
+                    ({{ number_format($tarifUnitaire->prix, 0, ',', ' ') }} F · {{ $tarifUnitaire->nom }})
+                    est appliquée au comptoir. Retirez ou supprimez les autres pour éviter toute ambiguïté.
+                </p>
+            </div>
+        @endif
+
         <div class="card overflow-hidden">
             <div class="divide-y divide-gray-100 dark:divide-slate-700">
                 @forelse($formules as $formule)
@@ -85,6 +96,12 @@
                                     @unless($formule->actif)
                                         <span class="ml-1 text-[10px] font-semibold uppercase text-gray-400">Retirée</span>
                                     @endunless
+                                    @if($tarifUnitaire && $formule->is($tarifUnitaire))
+                                        <span class="ml-1 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300"
+                                              title="C’est ce prix qui est utilisé au comptoir pour une entrée ou une séance de cours non couverte.">
+                                            Tarif appliqué
+                                        </span>
+                                    @endif
                                 </p>
                                 <p class="text-[11px] text-gray-500 dark:text-slate-400">
                                     {{ number_format($formule->prix, 0, ',', ' ') }} F · {{ $formule->libelle_duree }} · {{ $formule->libelle_seances }}
