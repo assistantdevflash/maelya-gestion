@@ -5,11 +5,13 @@
                 <h1 class="text-2xl font-display font-bold text-gray-900 dark:text-white tracking-tight">Dépôts pressing</h1>
                 <p class="text-sm text-gray-500 dark:text-slate-400 mt-1">Tickets de dépôt, retraits et encaissements.</p>
             </div>
-            <a href="{{ route('dashboard.pressing.depots.create') }}" class="btn-primary group">
+            <a href="{{ route('dashboard.pressing.depots.create') }}"
+               title="Nouveau dépôt" aria-label="Nouveau dépôt"
+               class="btn-primary group !px-3 sm:!px-4 min-w-[2.5rem] min-h-[2.5rem]">
                 <svg class="w-4 h-4 transition-transform group-hover:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
                 </svg>
-                Nouveau dépôt
+                <span class="hidden sm:inline">Nouveau dépôt</span>
             </a>
         </div>
 

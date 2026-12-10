@@ -13,27 +13,34 @@
                 </div>
             </div>
 
-            <div class="flex items-center gap-2 flex-wrap">
+            {{-- Actions : libellés à partir de `sm`, icônes seules sur mobile
+                 (quatre boutons de 180 px ne tiennent pas sur un téléphone). --}}
+            <div class="flex items-center gap-2 flex-nowrap sm:flex-wrap">
                 <div x-data="printButton()">
                     <button type="button"
                             @click="print('{{ route('dashboard.restaurant.commandes.ticket', $commande) }}', 'Commande-{{ $commande->numero }}.pdf')"
                             :disabled="loading"
-                            class="btn-secondary text-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                            title="Imprimer le ticket"
+                            aria-label="Imprimer le ticket"
+                            class="btn-secondary text-sm !px-3 sm:!px-4 min-w-[2.5rem] min-h-[2.5rem] disabled:opacity-50 disabled:cursor-not-allowed">
                         <svg x-show="!loading" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4H7v4a2 2 0 002 2zM7 9V5a2 2 0 012-2h6a2 2 0 012 2v4"/></svg>
                         <svg x-show="loading" x-cloak class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
                             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                             <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                         </svg>
-                        <span x-text="loading ? 'Préparation…' : 'Imprimer'"></span>
+                        <span class="hidden sm:inline" x-text="loading ? 'Préparation…' : 'Imprimer'"></span>
                     </button>
                 </div>
 
                 @if($commande->est_ouverte && $commande->lignes->contains('statut', 'en_attente'))
                     <form method="POST" action="{{ route('dashboard.restaurant.commandes.cuisine', $commande) }}">
                         @csrf
-                        <button type="submit" class="btn-secondary text-sm">
-                            Envoyer en cuisine
-                            <span class="ml-1 text-[11px] opacity-80">({{ $commande->lignes->where('statut', 'en_attente')->count() }})</span>
+                        <button type="submit" title="Envoyer les plats en cuisine"
+                                aria-label="Envoyer les plats en cuisine"
+                                class="btn-secondary text-sm !px-3 sm:!px-4 min-w-[2.5rem] min-h-[2.5rem]">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3M4 11h16M5 11a7 7 0 0114 0v1H5v-1zM5 12h14v6a2 2 0 01-2 2H7a2 2 0 01-2-2v-6z"/></svg>
+                            <span class="hidden sm:inline">Envoyer en cuisine</span>
+                            <span class="text-[11px] font-bold opacity-80">{{ $commande->lignes->where('statut', 'en_attente')->count() }}</span>
                         </button>
                     </form>
                 @endif
@@ -42,7 +49,12 @@
                     <form method="POST" action="{{ route('dashboard.restaurant.commandes.servie', $commande) }}"
                           data-confirm="Confirmer que les plats ont été remis au client ?">
                         @csrf
-                        <button type="submit" class="btn-primary text-sm">Plats remis au client</button>
+                        <button type="submit" title="Plats remis au client"
+                                aria-label="Plats remis au client"
+                                class="btn-primary text-sm !px-3 sm:!px-4 min-w-[2.5rem] min-h-[2.5rem]">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            <span class="hidden sm:inline">Plats remis au client</span>
+                        </button>
                     </form>
                 @endif
 
@@ -50,7 +62,12 @@
                     <form method="POST" action="{{ route('dashboard.restaurant.commandes.annuler', $commande) }}"
                           data-confirm="Annuler cette commande ? Les encaissements deviendront des avoirs.">
                         @csrf
-                        <button type="submit" class="btn-ghost text-xs text-red-600 dark:text-red-400">Annuler</button>
+                        <button type="submit" title="Annuler la commande"
+                                aria-label="Annuler la commande"
+                                class="btn-ghost text-sm !px-3 sm:!px-4 min-w-[2.5rem] min-h-[2.5rem] text-red-600 dark:text-red-400">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                            <span class="hidden sm:inline">Annuler</span>
+                        </button>
                     </form>
                 @endif
             </div>
@@ -99,8 +116,11 @@
                                     @if($ligne->statut === 'en_attente' && $commande->est_ouverte)
                                         <form method="POST" action="{{ route('dashboard.restaurant.commandes.ligne.cuisine', [$commande, $ligne]) }}">
                                             @csrf
-                                            <button type="submit" class="btn-secondary text-[11px] py-1 px-2" title="Envoyer ce plat en cuisine">
-                                                Envoyer en cuisine
+                                            <button type="submit" title="Envoyer ce plat en cuisine"
+                                                    aria-label="Envoyer ce plat en cuisine"
+                                                    class="btn-secondary text-[11px] !py-1.5 !px-2 min-w-[2rem] min-h-[2rem]">
+                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3M4 11h16M5 11a7 7 0 0114 0v1H5v-1zM5 12h14v6a2 2 0 01-2 2H7a2 2 0 01-2-2v-6z"/></svg>
+                                                <span class="hidden sm:inline">Envoyer en cuisine</span>
                                             </button>
                                         </form>
                                     @endif

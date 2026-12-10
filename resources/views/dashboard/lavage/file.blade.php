@@ -5,7 +5,14 @@
                 <h1 class="text-2xl font-display font-bold text-gray-900 dark:text-white tracking-tight">File d'attente</h1>
                 <p class="text-sm text-gray-500 dark:text-slate-400 mt-1">Véhicules présents aujourd'hui, en attente ou en cours de lavage.</p>
             </div>
-            <a href="{{ route('dashboard.lavage.passages.create') }}" class="btn-primary">Nouveau lavage</a>
+            <a href="{{ route('dashboard.lavage.passages.create') }}"
+               title="Nouveau lavage" aria-label="Nouveau lavage"
+               class="btn-primary group !px-3 sm:!px-4 min-w-[2.5rem] min-h-[2.5rem]">
+                <svg class="w-4 h-4 transition-transform group-hover:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
+                </svg>
+                <span class="hidden sm:inline">Nouveau lavage</span>
+            </a>
         </div>
 
         @if($enCours->isEmpty() && $enAttente->isEmpty())

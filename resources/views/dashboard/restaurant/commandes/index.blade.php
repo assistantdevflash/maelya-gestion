@@ -5,13 +5,21 @@
                 <h1 class="text-2xl font-display font-bold text-gray-900 dark:text-white tracking-tight">Commandes</h1>
                 <p class="text-sm text-gray-500 dark:text-slate-400 mt-1">Service en salle, à emporter et livraison.</p>
             </div>
-            <div class="flex items-center gap-2">
-                <a href="{{ route('dashboard.restaurant.salle') }}" class="btn-secondary text-sm">Salle</a>
-                <a href="{{ route('dashboard.restaurant.commandes.create') }}" class="btn-primary group">
+            {{-- Icônes seules sur mobile, libellés à partir de `sm`. --}}
+            <div class="flex items-center gap-2 flex-nowrap">
+                <a href="{{ route('dashboard.restaurant.salle') }}"
+                   title="Voir la salle" aria-label="Voir la salle"
+                   class="btn-secondary text-sm !px-3 sm:!px-4 min-w-[2.5rem] min-h-[2.5rem]">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9h18M4.5 9L6 4h12l1.5 5M6 9v10m12-10v10"/></svg>
+                    <span class="hidden sm:inline">Salle</span>
+                </a>
+                <a href="{{ route('dashboard.restaurant.commandes.create') }}"
+                   title="Nouvelle commande" aria-label="Nouvelle commande"
+                   class="btn-primary group !px-3 sm:!px-4 min-w-[2.5rem] min-h-[2.5rem]">
                     <svg class="w-4 h-4 transition-transform group-hover:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
                     </svg>
-                    Nouvelle commande
+                    <span class="hidden sm:inline">Nouvelle commande</span>
                 </a>
             </div>
         </div>

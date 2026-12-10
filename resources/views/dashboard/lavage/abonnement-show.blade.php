@@ -8,25 +8,29 @@
                 <h1 class="text-2xl font-display font-bold text-gray-900 dark:text-white tracking-tight">{{ $abonnement->libelle }}</h1>
                 <p class="text-sm text-gray-500 dark:text-slate-400 mt-0.5">{{ $abonnement->vehicule?->plaque_formatee }} · acheté le {{ $abonnement->achete_le?->format('d/m/Y') }}</p>
             </div>
-            <div class="flex items-center gap-2 flex-wrap">
+            {{-- Icônes seules sur mobile, libellés à partir de `sm`. --}}
+            <div class="flex items-center gap-2 flex-nowrap sm:flex-wrap">
                 <div x-data="printButton()">
                     <button type="button"
                             @click="print('{{ route('dashboard.lavage.abonnements.fiche', $abonnement) }}', 'Carnet-{{ $abonnement->vehicule?->plaque ?? $abonnement->id }}.pdf')"
                             :disabled="loading"
-                            class="btn-secondary text-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                            title="Imprimer la fiche" aria-label="Imprimer la fiche"
+                            class="btn-secondary text-sm !px-3 sm:!px-4 min-w-[2.5rem] min-h-[2.5rem] disabled:opacity-50 disabled:cursor-not-allowed">
                         <svg x-show="!loading" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4H7v4a2 2 0 002 2zM7 9V5a2 2 0 012-2h6a2 2 0 012 2v4"/></svg>
                         <svg x-show="loading" x-cloak class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
                             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                             <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                         </svg>
-                        <span x-text="loading ? 'Préparation…' : 'Imprimer la fiche'"></span>
+                        <span class="hidden sm:inline" x-text="loading ? 'Préparation…' : 'Imprimer la fiche'"></span>
                     </button>
                 </div>
 
                 <div x-data="carnetPartage(@js($suiviUrl))">
-                    <button type="button" @click="partager()" class="btn-secondary text-sm">
+                    <button type="button" @click="partager()"
+                            title="Partager le lien de suivi" aria-label="Partager le lien de suivi"
+                            class="btn-secondary text-sm !px-3 sm:!px-4 min-w-[2.5rem] min-h-[2.5rem]">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.684 13.342a3 3 0 100-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/></svg>
-                        <span x-text="message || 'Partager le lien'"></span>
+                        <span class="hidden sm:inline" x-text="message || 'Partager le lien'"></span>
                     </button>
                 </div>
 
@@ -34,7 +38,11 @@
                     <form method="POST" action="{{ route('dashboard.lavage.abonnements.annuler', $abonnement) }}"
                           data-confirm="Annuler ce carnet ?">
                         @csrf
-                        <button type="submit" class="btn-ghost text-xs text-red-600 dark:text-red-400">Annuler le carnet</button>
+                        <button type="submit" title="Annuler le carnet" aria-label="Annuler le carnet"
+                                class="btn-ghost text-sm !px-3 sm:!px-4 min-w-[2.5rem] min-h-[2.5rem] text-red-600 dark:text-red-400">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                            <span class="hidden sm:inline">Annuler le carnet</span>
+                        </button>
                     </form>
                 @endif
             </div>

@@ -22,11 +22,13 @@
                     <p class="text-sm text-gray-500 dark:text-slate-400 mt-0.5">Prix des pièces, par catégorie de prestation.</p>
                 </div>
             </div>
-            <button type="button" @click="ouvrirCreation()" class="btn-primary group">
+            <button type="button" @click="ouvrirCreation()"
+                    title="Nouveau tarif" aria-label="Nouveau tarif"
+                    class="btn-primary group !px-3 sm:!px-4 min-w-[2.5rem] min-h-[2.5rem]">
                 <svg class="w-4 h-4 transition-transform group-hover:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
                 </svg>
-                Nouveau tarif
+                <span class="hidden sm:inline">Nouveau tarif</span>
             </button>
         </div>
 
