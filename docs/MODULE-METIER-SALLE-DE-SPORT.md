@@ -353,7 +353,15 @@ sert à la feuille de présence et à l'affichage.
   (`cours.inscrire-rapide`, membre + cours + date optionnelle).
 
 Règles communes : cours actif, séance non passée, pas de doublon pour le même
-membre et la même date, capacité non dépassée (`inscrit + present`). Si le
+membre et la même date, capacité non dépassée (`inscrit + present`).
+
+**Les inscrits ne sont plus proposés.** La recherche de membres de l'accueil
+comme la liste déroulante du planning excluent désormais les personnes déjà
+inscrites à la séance choisie (statut différent de `annule`) : la recherche
+accepte `cours_id` + `date_seance` et applique un `whereDoesntHave` sur les
+inscriptions ; côté planning, la liste est filtrée en conséquence et
+affiche « Tous les membres actifs sont déjà inscrits à cette séance. » (bouton
+désactivé) quand il ne reste personne à inscrire. Si le
 membre a un abonnement en cours dont la formule **n'ouvre pas** les cours
 (`acces_cours = false`), l'inscription est refusée avec un message explicite ;
 le comptoir peut passer outre avec l'option **« Inscrire malgré la formule »**

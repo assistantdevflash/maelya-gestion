@@ -215,7 +215,7 @@
                             $restantes = max(0, (int) $c->capacite - (int) $c->inscrits_du_jour);
                             $complet = $restantes === 0;
                         @endphp
-                        <div x-data="coursInscription()">
+                        <div x-data="coursInscription('{{ $c->id }}', '{{ now()->toDateString() }}')">
                             <div class="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
                                 <div class="flex flex-1 items-center gap-3 min-w-0">
                                     <span class="inline-flex shrink-0 items-center justify-center rounded-lg bg-slate-100 px-2 py-1 text-xs font-bold text-gray-700 dark:bg-slate-700 dark:text-slate-200">
@@ -412,7 +412,7 @@
 
     @push('scripts')
     <script>
-        function coursInscription() {
+        function coursInscription(coursId, dateSeance) {
             return {
                 ouvert: false,
                 q: '',
@@ -420,7 +420,8 @@
                 membreId: '',
                 async chercher() {
                     if (this.q.trim().length < 2) { this.resultats = []; return; }
-                    const r = await fetch(`{{ route('dashboard.sport.membres.recherche') }}?q=${encodeURIComponent(this.q)}`, {
+                    const params = new URLSearchParams({ q: this.q, cours_id: coursId, date_seance: dateSeance });
+                    const r = await fetch(`{{ route('dashboard.sport.membres.recherche') }}?${params}`, {
                         headers: { 'Accept': 'application/json' },
                     });
                     this.resultats = r.ok ? await r.json() : [];

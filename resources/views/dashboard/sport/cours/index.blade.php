@@ -48,7 +48,11 @@
 
         <div class="space-y-4">
             @forelse($coursDuJour as $c)
-                @php $liste = $inscriptions->get($c->id, collect()); @endphp
+                @php
+                    $liste = $inscriptions->get($c->id, collect());
+                    $dejaInscrits = $liste->pluck('membre_id')->all();
+                    $disponibles = $membres->reject(fn ($m) => in_array($m->id, $dejaInscrits, true));
+                @endphp
                 <div class="card p-4 sm:p-5" x-data="{ inscription: false }">
                     <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                         <div class="min-w-0">
@@ -65,7 +69,7 @@
                         <div class="flex items-center gap-2">
                             <button type="button" @click="inscription = !inscription"
                                     class="btn-secondary text-xs !px-3 min-h-[2rem] whitespace-nowrap"
-                                    {{ $liste->count() >= $c->capacite ? 'disabled' : '' }}>
+                                    {{ $liste->count() >= $c->capacite || $disponibles->isEmpty() ? 'disabled' : '' }}>
                                 Inscrire
                             </button>
                             @if(auth()->user()->role !== 'employe')
@@ -84,19 +88,25 @@
                         @csrf
                         <input type="hidden" name="date_seance" value="{{ $date->toDateString() }}">
                         <div class="flex-1 min-w-[220px]">
-                            <label class="form-label" for="ins-{{ $c->id }}">Membre</label>
-                            <select id="ins-{{ $c->id }}" name="membre_id" required class="form-select dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                                <option value="">Choisir un membre…</option>
-                                @foreach($membres as $m)
-                                    <option value="{{ $m->id }}">{{ $m->numero }} — {{ $m->nom_complet }}</option>
-                                @endforeach
-                            </select>
-                            <label class="mt-1 flex items-center gap-1.5 text-[11px] text-gray-500 dark:text-slate-400">
-                                <input type="checkbox" name="forcer" value="1" class="rounded">
-                                Inscrire malgré la formule (séance facturée à l’unité)
-                            </label>
+                            @if($disponibles->isEmpty())
+                                <p class="text-[11px] text-gray-500 dark:text-slate-400">
+                                    Tous les membres actifs sont déjà inscrits à cette séance.
+                                </p>
+                            @else
+                                <label class="form-label" for="ins-{{ $c->id }}">Membre</label>
+                                <select id="ins-{{ $c->id }}" name="membre_id" required class="form-select dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                                    <option value="">Choisir un membre…</option>
+                                    @foreach($disponibles as $m)
+                                        <option value="{{ $m->id }}">{{ $m->numero }} — {{ $m->nom_complet }}</option>
+                                    @endforeach
+                                </select>
+                                <label class="mt-1 flex items-center gap-1.5 text-[11px] text-gray-500 dark:text-slate-400">
+                                    <input type="checkbox" name="forcer" value="1" class="rounded">
+                                    Inscrire malgré la formule (séance facturée à l’unité)
+                                </label>
+                            @endif
                         </div>
-                        <button type="submit" class="btn-primary text-sm">Inscrire</button>
+                        <button type="submit" class="btn-primary text-sm" @if($disponibles->isEmpty()) disabled @endif>Inscrire</button>
                     </form>
 
                     <div class="mt-3 divide-y divide-gray-100 dark:divide-slate-700">

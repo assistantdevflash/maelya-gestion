@@ -8,6 +8,7 @@ use App\Models\SportCoursInscription;
 use App\Models\SportMembre;
 use App\Services\SportService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 
 /** Membres de la salle : liste, création rapide, fiche et recherche AJAX. */
 class SportMembreController extends Controller
@@ -176,6 +177,18 @@ class SportMembreController extends Controller
     {
         $q = trim((string) $request->input('q'));
 
+        // Contexte « cours » : on écarte les membres déjà inscrits à cette
+        // séance pour ne pas les proposer une seconde fois.
+        $data = $request->validate([
+            'cours_id' => ['nullable', 'uuid'],
+            'date_seance' => ['nullable', 'date'],
+        ]);
+
+        $coursId = $data['cours_id'] ?? null;
+        $dateSeance = isset($data['date_seance'])
+            ? Carbon::parse($data['date_seance'])->toDateString()
+            : null;
+
         $membres = SportMembre::query()
             ->when($q !== '', function ($query) use ($q) {
                 $query->where(function ($sous) use ($q) {
@@ -185,6 +198,13 @@ class SportMembreController extends Controller
                                 ->orWhere('prenom', 'like', "%{$q}%")
                                 ->orWhere('telephone', 'like', "%{$q}%");
                         });
+                });
+            })
+            ->when($coursId && $dateSeance, function ($query) use ($coursId, $dateSeance) {
+                $query->whereDoesntHave('inscriptions', function ($inscription) use ($coursId, $dateSeance) {
+                    $inscription->where('cours_id', $coursId)
+                        ->whereDate('date_seance', $dateSeance)
+                        ->where('statut', '!=', 'annule');
                 });
             })
             ->where('actif', true)

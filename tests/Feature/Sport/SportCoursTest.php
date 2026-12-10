@@ -412,7 +412,7 @@ class SportCoursTest extends TestCase
         $this->actingAs($user)
             ->get(route('dashboard.sport.accueil'))
             ->assertOk()
-            ->assertSee('coursInscription()', false)
+            ->assertSee('coursInscription(', false)
             ->assertSee('Membre à inscrire à « Crossfit »');
     }
 
@@ -463,5 +463,58 @@ class SportCoursTest extends TestCase
             ->get(route('dashboard.sport.cours.index'))
             ->assertOk()
             ->assertSee('couvert par l’abonnement');
+    }
+
+    public function test_la_recherche_exclut_les_membres_deja_inscrits_au_cours(): void
+    {
+        $user = $this->adminSport();
+        $cours = $this->cours($user, 5);
+        $inscrit = $this->membre($user, 'Awa');
+        $libre = $this->membre($user, 'Koffi');
+
+        $this->actingAs($user)->post(route('dashboard.sport.cours.inscrire', $cours), [
+            'membre_id' => $inscrit->id,
+            'date_seance' => now()->toDateString(),
+        ]);
+
+        $resultats = $this->actingAs($user)
+            ->getJson(route('dashboard.sport.membres.recherche', [
+                'q' => 'M-',
+                'cours_id' => $cours->id,
+                'date_seance' => now()->toDateString(),
+            ]))
+            ->assertOk()
+            ->json();
+
+        $ids = array_column($resultats, 'id');
+
+        $this->assertContains($libre->id, $ids);
+        $this->assertNotContains($inscrit->id, $ids);
+
+        // Sans contexte de cours, la recherche reste complète.
+        $tous = $this->actingAs($user)
+            ->getJson(route('dashboard.sport.membres.recherche', ['q' => 'M-']))
+            ->assertOk()
+            ->json();
+
+        $this->assertContains($inscrit->id, array_column($tous, 'id'));
+    }
+
+    public function test_le_planning_ne_propose_pas_un_membre_deja_inscrit(): void
+    {
+        $user = $this->adminSport();
+        $cours = $this->cours($user, 5);
+        $inscrit = $this->membre($user, 'Awa');
+
+        $this->actingAs($user)->post(route('dashboard.sport.cours.inscrire', $cours), [
+            'membre_id' => $inscrit->id,
+            'date_seance' => now()->toDateString(),
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('dashboard.sport.cours.index'))
+            ->assertOk()
+            ->assertDontSee('value="'.$inscrit->id.'"', false)
+            ->assertSee('Tous les membres actifs sont déjà inscrits à cette séance.');
     }
 }
