@@ -25,6 +25,23 @@
             </div>
         @endif
 
+        @if($prixSeance <= 0)
+            <div class="alert-warning">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <p class="text-sm">
+                        Aucune formule « Séance à l’unité » active : une présence de membre sans abonnement
+                        n’est pas facturée et ne peut donc pas être encaissée.
+                    </p>
+                    @if(auth()->user()->role !== 'employe')
+                        <a href="{{ route('dashboard.sport.formules', ['type' => 'seance']) }}"
+                           class="btn-secondary text-xs sm:text-sm !px-3 min-h-[2.5rem] whitespace-nowrap">
+                            Configurer le tarif
+                        </a>
+                    @endif
+                </div>
+            </div>
+        @endif
+
         @if(auth()->user()->role !== 'employe')
             <div x-show="creation" x-cloak class="card p-4 sm:p-5">
                 <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Ajouter un créneau</h2>
@@ -90,7 +107,9 @@
                         <div class="flex-1 min-w-[220px]">
                             @if($disponibles->isEmpty())
                                 <p class="text-[11px] text-gray-500 dark:text-slate-400">
-                                    Tous les membres actifs sont déjà inscrits à cette séance.
+                                    {{ $membres->isEmpty()
+                                        ? 'Aucun membre actif : créez une fiche membre pour l’inscrire à ce cours.'
+                                        : 'Tous les membres actifs sont déjà inscrits à cette séance.' }}
                                 </p>
                             @else
                                 <label class="form-label" for="ins-{{ $c->id }}">Membre</label>
@@ -132,6 +151,7 @@
                                         @else
                                             <span class="ml-1 text-[11px] font-medium text-amber-600 dark:text-amber-400">
                                                 · non facturé : aucun tarif « Séance à l’unité »
+                                                <a href="{{ route('dashboard.sport.formules', ['type' => 'seance']) }}" class="underline">configurer</a>
                                             </span>
                                         @endif
                                     @endif

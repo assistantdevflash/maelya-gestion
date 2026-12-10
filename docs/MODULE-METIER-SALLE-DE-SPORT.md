@@ -383,6 +383,14 @@ Le dernier cas est un **avertissement**, pas un paiement : sans formule
 prix et reste donc à 0 F — il faut créer cette formule pour qu'elle soit
 facturée et encaissable.
 
+**Où configurer ce tarif.** La page « Cours collectifs » affiche alors un
+bandeau d'avertissement avec un bouton **Configurer le tarif** qui ouvre
+« Formules » (`?type=seance`) avec le formulaire de création déjà déplié, le
+type **Séance à l'unité** présélectionné et une durée de 1 jour : il ne reste
+qu'à saisir le nom et le prix. C'est cette formule (`type = seance`, la moins
+chère active) que `SportService::prixSeanceUnite()` utilise pour facturer une
+entrée ou une séance de cours non couverte.
+
 Détail des règles :
 - **Présent** crée le pointage (`type = cours`) via `pointer()` :
   - abonnement valide **avec** accès aux cours → entrée couverte, une séance

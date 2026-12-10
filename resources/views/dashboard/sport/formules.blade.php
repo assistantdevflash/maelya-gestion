@@ -1,5 +1,6 @@
 <x-dashboard-layout>
-    <div class="space-y-5" x-data="{ creation: {{ $errors->any() ? 'true' : 'false' }} }">
+    @php $typeDemande = request('type'); @endphp
+    <div class="space-y-5" x-data="{ creation: {{ $errors->any() || $typeDemande ? 'true' : 'false' }} }">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
                 <h1 class="text-2xl font-display font-bold text-gray-900 dark:text-white tracking-tight">Formules</h1>
@@ -36,7 +37,7 @@
                     <label class="form-label" for="f-type">Type *</label>
                     <select id="f-type" name="type" required class="form-select dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
                         @foreach(\App\Models\SportFormule::TYPES as $code => $libelle)
-                            <option value="{{ $code }}" @selected(old('type') === $code)>{{ $libelle }}</option>
+                            <option value="{{ $code }}" @selected(old('type', $typeDemande) === $code)>{{ $libelle }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -47,7 +48,7 @@
                 </div>
                 <div>
                     <label class="form-label" for="f-duree">Durée (jours)</label>
-                    <input id="f-duree" type="number" name="duree_jours" min="1" value="{{ old('duree_jours', 30) }}" placeholder="30"
+                    <input id="f-duree" type="number" name="duree_jours" min="1" value="{{ old('duree_jours', $typeDemande === 'seance' ? 1 : 30) }}" placeholder="30"
                            class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
                 </div>
                 <div>

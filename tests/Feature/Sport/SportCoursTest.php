@@ -517,4 +517,39 @@ class SportCoursTest extends TestCase
             ->assertDontSee('value="'.$inscrit->id.'"', false)
             ->assertSee('Tous les membres actifs sont déjà inscrits à cette séance.');
     }
+
+    public function test_la_page_des_cours_indique_ou_configurer_le_tarif_unitaire(): void
+    {
+        $user = $this->adminSport();
+        $this->cours($user);
+
+        $this->actingAs($user)
+            ->get(route('dashboard.sport.cours.index'))
+            ->assertOk()
+            ->assertSee('Aucune formule « Séance à l’unité » active')
+            ->assertSee(route('dashboard.sport.formules', ['type' => 'seance']), false);
+    }
+
+    public function test_la_page_des_cours_ne_signale_rien_quand_le_tarif_existe(): void
+    {
+        $user = $this->adminSport();
+        $this->cours($user);
+        $this->formuleSeance($user, 2000);
+
+        $this->actingAs($user)
+            ->get(route('dashboard.sport.cours.index'))
+            ->assertOk()
+            ->assertDontSee('Aucune formule « Séance à l’unité » active');
+    }
+
+    public function test_le_lien_de_configuration_prepare_la_formule_seance(): void
+    {
+        $user = $this->adminSport();
+
+        $this->actingAs($user)
+            ->get(route('dashboard.sport.formules', ['type' => 'seance']))
+            ->assertOk()
+            ->assertSee('creation: true', false)
+            ->assertSee('value="seance"', false);
+    }
 }

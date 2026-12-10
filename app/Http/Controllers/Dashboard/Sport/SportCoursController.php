@@ -34,8 +34,12 @@ class SportCoursController extends Controller
 
         $coachs = $this->coachs($request);
         $membres = SportMembre::actifs()->with('client')->orderBy('numero')->get();
+        $institutId = (string) session('current_institut_id', $request->user()->institut_id);
+        $prixSeance = app(SportService::class)->prixSeanceUnite($institutId);
 
-        return view('dashboard.sport.cours.index', compact('cours', 'coursDuJour', 'inscriptions', 'date', 'coachs', 'membres'));
+        return view('dashboard.sport.cours.index', compact(
+            'cours', 'coursDuJour', 'inscriptions', 'date', 'coachs', 'membres', 'prixSeance'
+        ));
     }
 
     public function store(Request $request)
@@ -152,7 +156,7 @@ class SportCoursController extends Controller
             return back()->with(
                 'warning',
                 'Présence enregistrée, mais la séance n’a pas été facturée : aucun tarif « Séance à l’unité » '
-                .'n’est configuré pour cet établissement.'
+                .'n’est configuré. Créez la formule de type « Séance à l’unité » dans « Formules » pour la facturer.'
             );
         }
 
