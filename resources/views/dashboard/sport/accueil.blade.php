@@ -25,19 +25,30 @@
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
             @php
                 $cartes = [
-                    ['label' => 'Entrées du jour', 'valeur' => $passages->whereNull('annule_le')->count(), 'couleur' => 'bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300'],
-                    ['label' => 'Recette du jour', 'valeur' => number_format($recetteJour, 0, ',', ' ').' F', 'couleur' => 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'],
-                    ['label' => 'Reste à encaisser', 'valeur' => number_format($enAttente, 0, ',', ' ').' F', 'couleur' => 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'],
-                    ['label' => 'Séance à l’unité', 'valeur' => number_format($prixSeance, 0, ',', ' ').' F', 'couleur' => 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200'],
+                    ['label' => 'Entrées du jour', 'valeur' => $passages->whereNull('annule_le')->count(), 'couleur' => 'bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300', 'aide' => 'Pointages du jour, annulations exclues.'],
+                    ['label' => 'Recette du jour', 'valeur' => number_format($recetteJour, 0, ',', ' ').' F', 'couleur' => 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300', 'aide' => 'Encaissements des ventes de la salle aujourd’hui (crédit compté au versement). Même valeur que dans Statistiques.'],
+                    ['label' => 'Reste à encaisser', 'valeur' => number_format($enAttente, 0, ',', ' ').' F', 'couleur' => 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300', 'aide' => 'Séances à l’unité pointées aujourd’hui et non encore payées.'],
+                    ['label' => 'Séance à l’unité', 'valeur' => $prixSeance > 0 ? number_format($prixSeance, 0, ',', ' ').' F' : '—', 'couleur' => 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200', 'aide' => 'Prix de la formule « Séance à l’unité » (aucune si « — »).'],
                 ];
             @endphp
             @foreach($cartes as $carte)
-                <div class="card p-4">
+                <div class="card p-4" title="{{ $carte['aide'] ?? '' }}">
                     <p class="text-xs font-medium text-gray-500 dark:text-slate-400 truncate">{{ $carte['label'] }}</p>
                     <p class="mt-1 inline-flex px-2.5 py-1 rounded-lg text-lg font-bold {{ $carte['couleur'] }}">{{ $carte['valeur'] }}</p>
                 </div>
             @endforeach
         </div>
+
+        <p class="text-[11px] text-gray-500 dark:text-slate-400">
+            La recette du jour compte les encaissements des ventes de la salle (abonnements et séances) ;
+            une vente à crédit est comptée au versement, pas au montant facturé.
+            @if($prixSeance <= 0)
+                <span class="block mt-1 text-amber-600 dark:text-amber-400">
+                    Aucune formule « Séance à l’unité » active : indiquez le montant à encaisser, ou
+                    <a href="{{ route('dashboard.sport.formules') }}" class="underline">créez-la</a>.
+                </span>
+            @endif
+        </p>
 
         {{-- Pointage : recherche d'un membre puis entrée --}}
         <div class="card p-4 sm:p-5" x-data="sportPointage()">

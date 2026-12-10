@@ -320,9 +320,28 @@ Tout encaissement crée une **vente réelle** (`Vente` + items) :
 
 ### 5.5. Statistiques
 
+La recette du module suit **une seule définition**, partagée par l'accueil et
+les statistiques (`SportService::recette()`) : la somme des encaissements des
+ventes rattachées à un abonnement ou à un passage, avec la règle du tableau de
+bord — un règlement comptant compte pour son total, une vente à crédit pour son
+seul versement. Un abonnement de 140 000 F avec 30 000 F d'apport entre donc
+pour 30 000 F.
+
+Deux écrans peuvent afficher un total différent, et c'est normal :
+
+- l'**historique des ventes** (`/dashboard/ventes`) additionne **toutes** les
+  ventes de l'établissement, y compris celles hors module (bar, boutique) ;
+- le module ne compte que ses propres ventes.
+
+Les encarts des deux écrans portent cette précision, et le prix de la séance à
+l'unité s'affiche « — » (avec un lien vers Formules) quand aucune formule de ce
+type n'est active : un pointage sans abonnement réclame alors un montant, il ne
+peut plus se solder à 0 F par inadvertance.
+
+
 | Indicateur | Calcul |
 |---|---|
-| Recette du jour / du mois | somme des ventes liées à un abonnement ou un passage sport |
+| Recette du jour / du mois | **encaissements** des ventes liées à un abonnement ou un passage sport : `total` pour un règlement comptant, `montant_paye` pour une vente à crédit (règle identique au tableau de bord et à l'historique des ventes) |
 | Membres actifs | `sport_membres.actif` non supprimés |
 | Nouveaux membres du mois | `date_inscription` dans le mois |
 | Abonnements actifs | statut `actif` et date de fin non dépassée |

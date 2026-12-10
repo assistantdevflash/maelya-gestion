@@ -8,8 +8,8 @@
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
             @php
                 $cartes = [
-                    ['label' => 'Recette du jour', 'valeur' => number_format($stats['recette_jour'], 0, ',', ' ').' F', 'couleur' => 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'],
-                    ['label' => 'Recette du mois', 'valeur' => number_format($stats['recette_mois'], 0, ',', ' ').' F', 'couleur' => 'bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300'],
+                    ['label' => 'Recette du jour', 'valeur' => number_format($stats['recette_jour'], 0, ',', ' ').' F', 'couleur' => 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300', 'aide' => 'Encaissements du jour des ventes de la salle (crédit compté au versement).'],
+                    ['label' => 'Recette du mois', 'valeur' => number_format($stats['recette_mois'], 0, ',', ' ').' F', 'couleur' => 'bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300', 'aide' => 'Encaissements du mois des ventes de la salle.'],
                     ['label' => 'Membres actifs', 'valeur' => $stats['membres_actifs'], 'couleur' => 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300'],
                     ['label' => 'Nouveaux ce mois', 'valeur' => $stats['nouveaux_membres'], 'couleur' => 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200'],
                     ['label' => 'Abonnements actifs', 'valeur' => $stats['abonnements_actifs'], 'couleur' => 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'],
@@ -19,12 +19,18 @@
                 ];
             @endphp
             @foreach($cartes as $carte)
-                <div class="card p-4">
+                <div class="card p-4" title="{{ $carte['aide'] ?? '' }}">
                     <p class="text-xs font-medium text-gray-500 dark:text-slate-400 truncate">{{ $carte['label'] }}</p>
                     <p class="mt-1 inline-flex px-2.5 py-1 rounded-lg text-lg font-bold {{ $carte['couleur'] }}">{{ $carte['valeur'] }}</p>
                 </div>
             @endforeach
         </div>
+
+        <p class="text-[11px] text-gray-500 dark:text-slate-400">
+            Recette = encaissements des ventes de la salle (abonnements et séances), une vente à crédit
+            comptée au versement. L’historique des ventes de la caisse, lui, additionne <strong>toutes</strong>
+            les ventes de l’établissement (bar, boutique…), d’où un total différent.
+        </p>
 
         <div class="grid grid-cols-2 lg:grid-cols-3 gap-3">
             <div class="card p-4">

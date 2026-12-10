@@ -9,6 +9,7 @@ use App\Models\SportMembre;
 use App\Models\SportPassage;
 use App\Models\User;
 use App\Models\Vente;
+use App\Services\SportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Tests\TestCase;
@@ -65,6 +66,19 @@ class SportPassageTest extends TestCase
         return SportAbonnement::latest('created_at')->first();
     }
 
+    private function formule(User $user, int $prix = 25000, ?int $seances = null): SportFormule
+    {
+        return SportFormule::create([
+            'institut_id' => $user->institut_id,
+            'nom' => 'Abonnement '.$prix,
+            'type' => 'mois',
+            'duree_jours' => 30,
+            'nb_seances' => $seances,
+            'prix' => $prix,
+            'actif' => true,
+        ]);
+    }
+
     private function formuleSeance(User $user, int $prix = 2000): SportFormule
     {
         return SportFormule::create([
@@ -76,6 +90,68 @@ class SportPassageTest extends TestCase
             'prix' => $prix,
             'actif' => true,
         ]);
+    }
+
+    public function test_la_recette_compte_les_versements_des_ventes_a_credit(): void
+    {
+        $user = $this->adminSport();
+        $membre = $this->membre($user);
+        $formule = $this->formule($user, 40000);
+
+        // Vente comptant : compte pour le total.
+        $this->actingAs($user)->post(route('dashboard.sport.abonnements.store'), [
+            'membre_id' => $membre->id,
+            'formule_id' => $formule->id,
+            'paiement_mode' => 'comptant',
+        ]);
+
+        // Vente échelonnée : seul l'apport est encaissé.
+        $this->actingAs($user)->post(route('dashboard.sport.abonnements.store'), [
+            'membre_id' => $membre->id,
+            'formule_id' => $formule->id,
+            'paiement_mode' => 'echelonne',
+            'montant_verse' => 10000,
+            'nb_echeances' => 3,
+        ]);
+
+        $recette = app(SportService::class)->recette($user->institut_id, now(), now());
+
+        $this->assertSame(50000, $recette, 'Comptant 40 000 + apport 10 000, pas les 80 000 facturés');
+    }
+
+    public function test_accueil_et_statistiques_affichent_la_meme_recette(): void
+    {
+        $user = $this->adminSport();
+        $membre = $this->membre($user);
+        $formule = $this->formule($user, 30000);
+
+        $this->actingAs($user)->post(route('dashboard.sport.abonnements.store'), [
+            'membre_id' => $membre->id,
+            'formule_id' => $formule->id,
+            'paiement_mode' => 'echelonne',
+            'montant_verse' => 12000,
+            'nb_echeances' => 3,
+        ]);
+
+        $accueil = $this->actingAs($user)->get(route('dashboard.sport.accueil'))->assertOk();
+        $stats = $this->actingAs($user)->get(route('dashboard.sport.statistiques'))->assertOk();
+
+        $attendu = number_format(12000, 0, ',', ' ').' F';
+
+        $accueil->assertSee($attendu);
+        $stats->assertSee($attendu);
+    }
+
+    public function test_un_pointage_sans_abonnement_exige_un_montant(): void
+    {
+        $user = $this->adminSport();
+        $membre = $this->membre($user);
+
+        $this->actingAs($user)
+            ->post(route('dashboard.sport.passages.store'), ['membre_id' => $membre->id])
+            ->assertSessionHas('error');
+
+        $this->assertSame(0, SportPassage::count());
     }
 
     public function test_un_abonnement_valide_couvre_l_entree_sans_vente(): void

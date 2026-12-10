@@ -27,9 +27,12 @@ class SportPassageController extends Controller
             ->get();
 
         $formules = SportFormule::actives()->orderBy('ordre')->orderBy('prix')->get();
-        $prixSeance = app(SportService::class)->prixSeanceUnite((string) session('current_institut_id', $request->user()->institut_id));
+        $institutId = (string) session('current_institut_id', $request->user()->institut_id);
+        $prixSeance = app(SportService::class)->prixSeanceUnite($institutId);
 
-        $recetteJour = (int) $passages->whereNull('annule_le')->sum('montant_paye');
+        // Même définition que les statistiques du module : encaissements réels,
+        // ventes à crédit comptées au versement (pas au montant facturé).
+        $recetteJour = app(SportService::class)->recette($institutId, now(), now());
         $enAttente = (int) $passages->whereNull('annule_le')->sum(fn (SportPassage $p) => $p->montant_restant);
 
         return view('dashboard.sport.accueil', compact('membres', 'passages', 'formules', 'prixSeance', 'recetteJour', 'enAttente'));
@@ -46,6 +49,20 @@ class SportPassageController extends Controller
         ]);
 
         $membre = SportMembre::findOrFail($data['membre_id']);
+
+        // Sans abonnement, l'entrée est payante : un montant nul ferait entrer
+        // gratuitement (cas d'une salle qui n'a pas encore créé de formule
+        // « séance à l'unité »).
+        $montantEffectif = array_key_exists('montant', $data) && $data['montant'] !== null
+            ? (int) $data['montant']
+            : $service->prixSeanceUnite((string) session('current_institut_id', $request->user()->institut_id));
+
+        if (! $membre->abonnementValide() && $montantEffectif <= 0) {
+            return back()->withInput()->with(
+                'error',
+                'Ce membre n’a pas d’abonnement en cours : indiquez le montant de la séance ou créez une formule « Séance à l’unité ».'
+            );
+        }
 
         try {
             $passage = $service->pointer($membre, $data, $request->user());

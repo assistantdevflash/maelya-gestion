@@ -506,13 +506,31 @@ class SportService
     // Statistiques
     // ─────────────────────────────────────────────────────────────────────
 
+    /**
+     * Recette réellement encaissée par le module sur une période.
+     *
+     * Même règle que le tableau de bord et l'historique des ventes : une vente
+     * à crédit ne compte que son versement (`montant_paye`), les autres modes
+     * comptent le total puisqu'ils sont réglés d'un coup. Un abonnement vendu
+     * 140 000 F avec 30 000 F d'apport entre donc pour 30 000 F, pas 140 000.
+     *
+     * @param  string|null  $institutId  null = tous les établissements de l'utilisateur
+     */
+    public function recette(?string $institutId = null, ?Carbon $debut = null, ?Carbon $fin = null): int
+    {
+        return (int) Vente::query()
+            ->when($institutId, fn ($q) => $q->where('institut_id', $institutId))
+            ->where('statut', 'validee')
+            ->where(fn ($q) => $q->whereNotNull('sport_abonnement_id')->orWhereNotNull('sport_passage_id'))
+            ->when($debut, fn ($q) => $q->whereDate('created_at', '>=', $debut->toDateString()))
+            ->when($fin, fn ($q) => $q->whereDate('created_at', '<=', $fin->toDateString()))
+            ->sum(DB::raw("CASE WHEN mode_paiement = 'credit' THEN COALESCE(montant_paye, 0) ELSE total END"));
+    }
+
     /** @return array<string, mixed> */
     public function statistiques(string $institutId): array
     {
         $debutMois = now()->startOfMonth();
-        $ventesSport = fn () => Vente::where('institut_id', $institutId)
-            ->where('statut', 'validee')
-            ->where(fn ($q) => $q->whereNotNull('sport_abonnement_id')->orWhereNotNull('sport_passage_id'));
 
         $abonnementsActifs = SportAbonnement::where('institut_id', $institutId)
             ->where('statut', 'actif')
@@ -545,8 +563,8 @@ class SportService
             : 0;
 
         return [
-            'recette_jour' => (int) $ventesSport()->whereDate('created_at', now()->toDateString())->sum('total'),
-            'recette_mois' => (int) $ventesSport()->where('created_at', '>=', $debutMois)->sum('total'),
+            'recette_jour' => $this->recette($institutId, now(), now()),
+            'recette_mois' => $this->recette($institutId, $debutMois, now()),
             'membres_actifs' => SportMembre::where('institut_id', $institutId)->where('actif', true)->count(),
             'nouveaux_membres' => SportMembre::where('institut_id', $institutId)
                 ->whereDate('date_inscription', '>=', $debutMois->toDateString())
