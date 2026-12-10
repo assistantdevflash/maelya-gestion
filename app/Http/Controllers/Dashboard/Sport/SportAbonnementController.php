@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\SportAbonnement;
 use App\Models\SportFormule;
 use App\Models\SportMembre;
+use App\Services\SportAbonnementPdfService;
 use App\Services\SportService;
 use Illuminate\Http\Request;
 
@@ -95,6 +96,12 @@ class SportAbonnementController extends Controller
         $passages = $abonnement->passages()->latest('date_entree')->limit(30)->get();
 
         return view('dashboard.sport.abonnements.show', compact('abonnement', 'passages'));
+    }
+
+    /** Fiche A4 remise au membre (imprimable ou téléchargeable). */
+    public function fiche(SportAbonnement $abonnement, SportAbonnementPdfService $pdf)
+    {
+        return $pdf->reponse($abonnement);
     }
 
     public function paiement(Request $request, SportAbonnement $abonnement, SportService $service)

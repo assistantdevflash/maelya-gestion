@@ -266,6 +266,26 @@ immédiatement sélectionné, sans quitter la souscription.
 4. Si la formule ne contient aucune séance facturable (`prix = 0` et
    `nb_seances` non défini), la souscription est refusée.
 
+### 5.1.1. Fiche d'abonnement remise au membre
+
+L'écran de l'abonnement propose **« Imprimer la fiche »** : un PDF A4
+(`pdf/sport-abonnement.blade.php`, service `SportAbonnementPdfService`) qui
+reprend, dans l'ordre :
+
+1. l'en-tête de l'établissement (logo, nom, adresse, téléphone, e-mail) et le
+   statut de l'abonnement ;
+2. la fiche membre (nom, numéro, téléphone, e-mail, objectif, membre depuis) ;
+3. l'abonnement (formule, type, période, séances utilisées / restantes,
+   accès aux cours, référence, vendeur) ;
+4. le paiement (montant, payé, reste, statut), la liste des encaissements et,
+   le cas échéant, l'échéancier du crédit avec le reste à payer ;
+5. les conditions d'utilisation et deux zones de signature (membre /
+   établissement).
+
+Le document est régénéré à chaque demande : il reflète donc toujours les
+paiements et pointages du moment. Un membre d'un autre établissement ne peut
+jamais ouvrir cette fiche (404).
+
 ### 5.2. Encaissement
 
 Tout encaissement crée une **vente réelle** (`Vente` + items) :
@@ -332,6 +352,7 @@ Préfixe : `/dashboard/sport`, middleware `module:salle_de_sport`, rôle
 | Nouvelle souscription | `dashboard.sport.abonnements.create` | `/sport/abonnements/creer` | tous |
 | Souscrire | `dashboard.sport.abonnements.store` | `POST /sport/abonnements` | tous |
 | Fiche abonnement | `dashboard.sport.abonnements.show` | `/sport/abonnements/{abonnement}` | tous |
+| Fiche imprimable (PDF) | `dashboard.sport.abonnements.fiche` | `/sport/abonnements/{abonnement}/fiche` | tous |
 | Encaisser un abonnement | `dashboard.sport.abonnements.paiement` | `POST .../paiement` | tous |
 | Renouveler | `dashboard.sport.abonnements.renouveler` | `POST .../renouveler` | tous |
 | Suspendre / réactiver | `dashboard.sport.abonnements.basculer` | `PATCH .../basculer` | admin, gérant |

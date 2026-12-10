@@ -354,6 +354,7 @@ Route::middleware(['auth', 'abonnement.actif', 'email.verifie'])->prefix('dashbo
         Route::get('abonnements/creer', [\App\Http\Controllers\Dashboard\Sport\SportAbonnementController::class, 'create'])->name('abonnements.create');
         Route::post('abonnements', [\App\Http\Controllers\Dashboard\Sport\SportAbonnementController::class, 'store'])->name('abonnements.store');
         Route::get('abonnements/{abonnement}', [\App\Http\Controllers\Dashboard\Sport\SportAbonnementController::class, 'show'])->name('abonnements.show');
+        Route::get('abonnements/{abonnement}/fiche', [\App\Http\Controllers\Dashboard\Sport\SportAbonnementController::class, 'fiche'])->name('abonnements.fiche');
         Route::post('abonnements/{abonnement}/paiement', [\App\Http\Controllers\Dashboard\Sport\SportAbonnementController::class, 'paiement'])->name('abonnements.paiement');
         Route::post('abonnements/{abonnement}/renouveler', [\App\Http\Controllers\Dashboard\Sport\SportAbonnementController::class, 'renouveler'])->name('abonnements.renouveler');
 

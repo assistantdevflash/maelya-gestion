@@ -164,6 +164,95 @@ class SportAbonnementTest extends TestCase
         $this->assertSame(0, SportMembre::count());
     }
 
+    public function test_la_fiche_d_abonnement_est_imprimable_en_pdf(): void
+    {
+        $user = $this->adminSport();
+        $membre = $this->membre($user, 'Awa');
+        $formule = $this->formule($user);
+
+        $this->actingAs($user)->post(route('dashboard.sport.abonnements.store'), [
+            'membre_id' => $membre->id,
+            'formule_id' => $formule->id,
+            'paiement_mode' => 'comptant',
+        ]);
+
+        $abonnement = SportAbonnement::first();
+
+        $reponse = $this->actingAs($user)->get(route('dashboard.sport.abonnements.fiche', $abonnement));
+
+        $reponse->assertOk();
+        $this->assertSame('application/pdf', $reponse->headers->get('Content-Type'));
+        $this->assertStringStartsWith('%PDF', $reponse->getContent());
+    }
+
+    public function test_la_fiche_contient_les_informations_du_membre_et_de_la_formule(): void
+    {
+        $user = $this->adminSport();
+        $membre = $this->membre($user, 'Awa');
+        $formule = $this->formule($user);
+
+        $this->actingAs($user)->post(route('dashboard.sport.abonnements.store'), [
+            'membre_id' => $membre->id,
+            'formule_id' => $formule->id,
+            'paiement_mode' => 'partiel',
+            'montant_verse' => 10000,
+        ]);
+
+        $abonnement = SportAbonnement::first();
+
+        // Le rendu HTML de la fiche porte toutes les informations remises au client.
+        $html = view('pdf.sport-abonnement', ['abonnement' => $abonnement->fresh()])->render();
+
+        $this->assertStringContainsString('Fiche d’abonnement', $html);
+        $this->assertStringContainsString('Awa', $html);
+        $this->assertStringContainsString('M-0001', $html);
+        $this->assertStringContainsString('Abonnement mensuel', $html);
+        $this->assertStringContainsString('25 000 F', $html);
+        $this->assertStringContainsString('15 000 F', $html);
+        $this->assertStringContainsString('Conditions d’utilisation', $html);
+    }
+
+    public function test_la_fiche_d_un_abonnement_d_un_autre_etablissement_est_introuvable(): void
+    {
+        $user = $this->adminSport();
+        $membre = $this->membre($user, 'Awa');
+        $formule = $this->formule($user);
+
+        $this->actingAs($user)->post(route('dashboard.sport.abonnements.store'), [
+            'membre_id' => $membre->id,
+            'formule_id' => $formule->id,
+            'paiement_mode' => 'comptant',
+        ]);
+
+        $abonnement = SportAbonnement::first();
+        $autre = $this->adminSport();
+
+        $this->actingAs($autre)
+            ->get(route('dashboard.sport.abonnements.fiche', $abonnement))
+            ->assertNotFound();
+    }
+
+    public function test_la_fiche_propose_le_bouton_d_impression(): void
+    {
+        $user = $this->adminSport();
+        $membre = $this->membre($user, 'Awa');
+        $formule = $this->formule($user);
+
+        $this->actingAs($user)->post(route('dashboard.sport.abonnements.store'), [
+            'membre_id' => $membre->id,
+            'formule_id' => $formule->id,
+            'paiement_mode' => 'comptant',
+        ]);
+
+        $abonnement = SportAbonnement::first();
+
+        $this->actingAs($user)
+            ->get(route('dashboard.sport.abonnements.show', $abonnement))
+            ->assertOk()
+            ->assertSee('Imprimer la fiche')
+            ->assertSee(route('dashboard.sport.abonnements.fiche', $abonnement), false);
+    }
+
     public function test_une_souscription_comptant_cree_l_abonnement_et_la_vente(): void
     {
         $user = $this->adminSport();

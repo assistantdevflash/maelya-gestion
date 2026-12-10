@@ -15,6 +15,24 @@
                 </p>
             </div>
             <div class="flex items-center gap-2 flex-nowrap">
+                {{-- Impression de la fiche remise au membre : action principale,
+                     elle garde son libellé sur mobile ; les actions d'administration
+                     passent en icônes sous 640 px. --}}
+                <div x-data="printButton()">
+                    <button type="button"
+                            @click="print('{{ route('dashboard.sport.abonnements.fiche', $abonnement) }}', 'fiche-abonnement-{{ $abonnement->membre?->numero }}.pdf')"
+                            :disabled="loading"
+                            title="Imprimer la fiche" aria-label="Imprimer la fiche"
+                            class="btn-primary text-xs sm:text-sm !px-3 sm:!px-4 min-h-[2.5rem] whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed">
+                        <svg x-show="!loading" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4H7v4a2 2 0 002 2zM7 9V5a2 2 0 012-2h6a2 2 0 012 2v4"/></svg>
+                        <svg x-show="loading" x-cloak class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                        <span x-text="loading ? 'Préparation…' : 'Imprimer la fiche'"></span>
+                    </button>
+                </div>
+
                 @if(auth()->user()->role !== 'employe' && $abonnement->statut !== 'annule')
                     <form method="POST" action="{{ route('dashboard.sport.abonnements.basculer', $abonnement) }}">
                         @csrf
@@ -23,7 +41,7 @@
                                 aria-label="{{ $abonnement->statut === 'actif' ? 'Suspendre' : 'Réactiver' }}"
                                 class="btn-secondary text-xs sm:text-sm !px-3 sm:!px-4 min-h-[2.5rem] whitespace-nowrap">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                            <span>{{ $abonnement->statut === 'actif' ? 'Suspendre' : 'Réactiver' }}</span>
+                            <span class="hidden sm:inline">{{ $abonnement->statut === 'actif' ? 'Suspendre' : 'Réactiver' }}</span>
                         </button>
                     </form>
                     <form method="POST" action="{{ route('dashboard.sport.abonnements.annuler', $abonnement) }}"
@@ -32,7 +50,7 @@
                         <button type="submit" title="Annuler l’abonnement" aria-label="Annuler l’abonnement"
                                 class="btn-ghost text-xs sm:text-sm !px-3 sm:!px-4 min-h-[2.5rem] text-red-600 dark:text-red-400 whitespace-nowrap">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
-                            <span>Annuler</span>
+                            <span class="hidden sm:inline">Annuler</span>
                         </button>
                     </form>
                 @endif

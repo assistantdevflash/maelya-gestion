@@ -80,6 +80,12 @@ class SportAbonnement extends Model
         return $this->hasMany(SportPassage::class, 'abonnement_id');
     }
 
+    /** Encaissements rattachés (ventes réelles de la caisse). */
+    public function ventes()
+    {
+        return $this->hasMany(Vente::class, 'sport_abonnement_id')->latest('created_at');
+    }
+
     public function scopeActifs($query)
     {
         return $query->where('statut', 'actif');
