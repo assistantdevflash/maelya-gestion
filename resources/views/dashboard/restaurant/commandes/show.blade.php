@@ -96,9 +96,11 @@
 
                     <div class="divide-y divide-gray-100 dark:divide-slate-700">
                         @foreach($commande->lignes as $ligne)
-                            <div class="py-3 flex items-start justify-between gap-3">
+                            {{-- Sur mobile les actions passent sous la désignation : le
+                                 libellé « Envoyer en cuisine » écraserait le nom du plat. --}}
+                            <div class="py-3 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
                                 <div class="min-w-0">
-                                    <p class="text-sm font-medium text-gray-900 dark:text-white">
+                                    <p class="text-sm font-medium text-gray-900 dark:text-white break-words">
                                         {{ $ligne->quantite }} × {{ $ligne->designation }}
                                         @if($ligne->est_produit)
                                             <span class="ml-1 text-[10px] font-semibold uppercase tracking-wide text-amber-600 dark:text-amber-400">Bar</span>
@@ -112,7 +114,7 @@
                                         @if($ligne->envoye_le) · envoyé {{ $ligne->envoye_le->format('H:i') }} @endif
                                     </p>
                                 </div>
-                                <div class="text-right shrink-0 flex items-center gap-3">
+                                <div class="flex items-center gap-3 shrink-0 sm:justify-end">
                                     @if($ligne->statut === 'en_attente' && $commande->est_ouverte)
                                         <form method="POST" action="{{ route('dashboard.restaurant.commandes.ligne.cuisine', [$commande, $ligne]) }}">
                                             @csrf
@@ -124,7 +126,7 @@
                                             </button>
                                         </form>
                                     @endif
-                                    <span class="text-sm font-semibold text-gray-900 dark:text-white">{{ number_format($ligne->sous_total, 0, ',', ' ') }} F</span>
+                                    <span class="ml-auto text-sm font-semibold text-gray-900 dark:text-white sm:ml-0">{{ number_format($ligne->sous_total, 0, ',', ' ') }} F</span>
                                     @if($commande->est_ouverte && in_array(auth()->user()->role, ['admin', 'gerant'], true))
                                         <form method="POST" action="{{ route('dashboard.restaurant.commandes.ligne.destroy', [$commande, $ligne]) }}"
                                               data-confirm="Retirer « {{ $ligne->designation }} » de la commande ?">
