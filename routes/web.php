@@ -363,6 +363,7 @@ Route::middleware(['auth', 'abonnement.actif', 'email.verifie'])->prefix('dashbo
 
         Route::get('cours', [\App\Http\Controllers\Dashboard\Sport\SportCoursController::class, 'index'])->name('cours.index');
         Route::post('cours/{cours}/inscrire', [\App\Http\Controllers\Dashboard\Sport\SportCoursController::class, 'inscrire'])->name('cours.inscrire');
+        Route::post('cours/inscrire', [\App\Http\Controllers\Dashboard\Sport\SportCoursController::class, 'inscrireRapide'])->name('cours.inscrire-rapide');
         Route::post('cours/inscriptions/{inscription}/presence', [\App\Http\Controllers\Dashboard\Sport\SportCoursController::class, 'presence'])->name('cours.presence');
 
         Route::middleware('role:admin,gerant')->group(function () {

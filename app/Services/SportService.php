@@ -290,21 +290,28 @@ class SportService
      * - abonnement valide → passage couvert (une séance décomptée) ;
      * - sinon → séance à l'unité, montant à encaisser.
      *
-     * @param  array{abonnement_id?:?string,montant?:?int,notes?:?string,mode?:?string}  $options
+     * `ignorer_abonnement` neutralise l'abonnement même s'il est valide :
+     * utilisé pour un cours que la formule du membre ne couvre pas.
+     *
+     * @param  array{abonnement_id?:?string,montant?:?int,notes?:?string,mode?:?string,ignorer_abonnement?:bool}  $options
      */
     public function pointer(SportMembre $membre, array $options, User $user): SportPassage
     {
         $abonnement = null;
 
-        if (! empty($options['abonnement_id'])) {
-            $abonnement = SportAbonnement::where('membre_id', $membre->id)->find($options['abonnement_id']);
+        // `ignorer_abonnement` force la séance à l'unité (cours non couvert
+        // par la formule du membre).
+        if (empty($options['ignorer_abonnement'])) {
+            if (! empty($options['abonnement_id'])) {
+                $abonnement = SportAbonnement::where('membre_id', $membre->id)->find($options['abonnement_id']);
 
-            if (! $abonnement || ! $abonnement->estUtilisable()) {
-                $abonnement = null;
+                if (! $abonnement || ! $abonnement->estUtilisable()) {
+                    $abonnement = null;
+                }
             }
-        }
 
-        $abonnement ??= $membre->abonnementValide();
+            $abonnement ??= $membre->abonnementValide();
+        }
 
         return DB::transaction(function () use ($membre, $abonnement, $options, $user) {
             if ($abonnement) {
@@ -429,7 +436,7 @@ class SportService
     // Cours collectifs
     // ─────────────────────────────────────────────────────────────────────
 
-    public function inscrire(SportCours $cours, SportMembre $membre, string $date, User $user): SportCoursInscription
+    public function inscrire(SportCours $cours, SportMembre $membre, string $date, User $user, bool $forcer = false): SportCoursInscription
     {
         if (! $cours->actif) {
             throw new \InvalidArgumentException('Ce cours n’est plus au planning.');
@@ -439,6 +446,17 @@ class SportService
 
         if ($jour->lt(now()->startOfDay())) {
             throw new \InvalidArgumentException('Impossible de réserver une séance passée.');
+        }
+
+        // Une formule qui n'ouvre pas les cours n'y donne pas accès : le
+        // comptoir peut forcer, la séance sera alors facturée à l'unité.
+        $abonnement = $membre->abonnementValide();
+
+        if (! $forcer && $abonnement?->formule && ! $abonnement->formule->acces_cours) {
+            throw new \InvalidArgumentException(
+                'La formule « '.$abonnement->formule->nom.' » n’inclut pas les cours collectifs. '
+                .'Inscrivez malgré tout : la séance sera facturée à l’unité.'
+            );
         }
 
         $existante = SportCoursInscription::where('cours_id', $cours->id)
@@ -486,7 +504,16 @@ class SportService
 
         return DB::transaction(function () use ($inscription, $statut, $user) {
             if ($statut === 'present' && ! $inscription->passage_id) {
-                $passage = $this->pointer($inscription->membre, ['notes' => 'Cours : '.$inscription->cours?->nom], $user);
+                $abonnement = $inscription->membre->abonnementValide();
+                $options = ['notes' => 'Cours : '.$inscription->cours?->nom];
+
+                // Formule sans accès aux cours : l'abonnement ne couvre pas la
+                // séance, elle est encaissée à l'unité.
+                if ($abonnement?->formule && ! $abonnement->formule->acces_cours) {
+                    $options['ignorer_abonnement'] = true;
+                }
+
+                $passage = $this->pointer($inscription->membre, $options, $user);
                 $passage->type = 'cours';
                 $passage->inscription_id = $inscription->id;
                 $passage->save();

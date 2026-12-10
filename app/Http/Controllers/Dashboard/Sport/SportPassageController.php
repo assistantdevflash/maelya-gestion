@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Dashboard\Sport;
 
 use App\Http\Controllers\Controller;
+use App\Models\SportCours;
 use App\Models\SportFormule;
 use App\Models\SportMembre;
 use App\Models\SportPassage;
@@ -43,13 +44,24 @@ class SportPassageController extends Controller
             'abonnement' => $membreSelectionne->abonnementValide()?->libelle,
         ] : null;
 
+        // Planning du jour : cours actifs du jour avec leurs places restantes.
+        $coursJour = SportCours::actifs()
+            ->where('jour_semaine', now()->isoWeekday())
+            ->with('coach')
+            ->withCount(['inscriptions as inscrits_du_jour' => fn ($q) => $q
+                ->whereDate('date_seance', now()->toDateString())
+                ->whereIn('statut', ['inscrit', 'present']),
+            ])
+            ->orderBy('heure_debut')
+            ->get();
+
         // Même définition que les statistiques du module : encaissements réels,
         // ventes à crédit comptées au versement (pas au montant facturé).
         $recetteJour = app(SportService::class)->recette($institutId, now(), now());
         $enAttente = (int) $passages->whereNull('annule_le')->sum(fn (SportPassage $p) => $p->montant_restant);
 
         return view('dashboard.sport.accueil', compact(
-            'membres', 'passages', 'formules', 'prixSeance', 'recetteJour', 'enAttente', 'membreInitial'
+            'membres', 'passages', 'formules', 'prixSeance', 'recetteJour', 'enAttente', 'membreInitial', 'coursJour'
         ));
     }
 

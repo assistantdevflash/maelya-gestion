@@ -28,45 +28,9 @@
         @if(auth()->user()->role !== 'employe')
             <div x-show="creation" x-cloak class="card p-4 sm:p-5">
                 <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Ajouter un créneau</h2>
-                <form method="POST" action="{{ route('dashboard.sport.cours.store') }}" class="mt-4 grid gap-3 sm:grid-cols-4">
-                    @csrf
-                    <div class="sm:col-span-2">
-                        <label class="form-label" for="c-nom">Nom du cours *</label>
-                        <input id="c-nom" name="nom" value="{{ old('nom') }}" required placeholder="Crossfit"
-                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                    </div>
-                    <div>
-                        <label class="form-label" for="c-jour">Jour *</label>
-                        <select id="c-jour" name="jour_semaine" required class="form-select dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                            @foreach(\App\Models\SportCours::JOURS as $numero => $libelle)
-                                <option value="{{ $numero }}" @selected(old('jour_semaine') == $numero)>{{ $libelle }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div>
-                        <label class="form-label" for="c-heure">Heure *</label>
-                        <input id="c-heure" type="time" name="heure_debut" value="{{ old('heure_debut', '18:00') }}" required
-                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                    </div>
-                    <div>
-                        <label class="form-label" for="c-duree">Durée (min)</label>
-                        <input id="c-duree" type="number" name="duree_minutes" min="15" value="{{ old('duree_minutes', 45) }}"
-                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                    </div>
-                    <div>
-                        <label class="form-label" for="c-capacite">Places *</label>
-                        <input id="c-capacite" type="number" name="capacite" min="1" value="{{ old('capacite', 15) }}" required
-                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                    </div>
-                    <div>
-                        <label class="form-label" for="c-salle">Salle</label>
-                        <input id="c-salle" name="salle" value="{{ old('salle') }}"
-                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                    </div>
-                    <div class="flex items-end">
-                        <button type="submit" class="btn-primary w-full">Ajouter</button>
-                    </div>
-                </form>
+                <div class="mt-4">
+                    @include('dashboard.sport.cours._form', ['cours' => null])
+                </div>
             </div>
         @endif
 
@@ -123,10 +87,14 @@
                             <label class="form-label" for="ins-{{ $c->id }}">Membre</label>
                             <select id="ins-{{ $c->id }}" name="membre_id" required class="form-select dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
                                 <option value="">Choisir un membre…</option>
-                                @foreach(\App\Models\SportMembre::actifs()->with('client')->orderBy('numero')->get() as $m)
+                                @foreach($membres as $m)
                                     <option value="{{ $m->id }}">{{ $m->numero }} — {{ $m->nom_complet }}</option>
                                 @endforeach
                             </select>
+                            <label class="mt-1 flex items-center gap-1.5 text-[11px] text-gray-500 dark:text-slate-400">
+                                <input type="checkbox" name="forcer" value="1" class="rounded">
+                                Inscrire malgré la formule (séance facturée à l’unité)
+                            </label>
                         </div>
                         <button type="submit" class="btn-primary text-sm">Inscrire</button>
                     </form>
@@ -178,20 +146,31 @@
             </div>
             <div class="divide-y divide-gray-100 dark:divide-slate-700">
                 @forelse($cours as $c)
-                    <div class="px-4 py-2.5 flex items-center justify-between gap-3 text-sm {{ $c->actif ? '' : 'opacity-50' }}">
-                        <div class="min-w-0">
-                            <span class="font-medium text-gray-900 dark:text-white">{{ $c->libelle_jour }} {{ $c->heure_debut }}</span>
-                            <span class="text-gray-500 dark:text-slate-400"> · {{ $c->nom }}</span>
-                            <span class="text-[11px] text-gray-400"> · {{ $c->capacite }} places @if($c->salle) · {{ $c->salle }} @endif</span>
+                    <div x-data="{ edition: false }" class="{{ $c->actif ? '' : 'opacity-50' }}">
+                        <div class="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-sm">
+                            <div class="min-w-0">
+                                <span class="font-medium text-gray-900 dark:text-white">{{ $c->libelle_jour }} {{ $c->heure_debut }}</span>
+                                <span class="text-gray-500 dark:text-slate-400"> · {{ $c->nom }}</span>
+                                <span class="text-[11px] text-gray-400"> · {{ $c->capacite }} places @if($c->salle) · {{ $c->salle }} @endif @if($c->coach) · {{ $c->coach->nom_complet }} @endif</span>
+                            </div>
+                            @if(auth()->user()->role !== 'employe')
+                                <div class="flex items-center gap-3">
+                                    <button type="button" @click="edition = !edition"
+                                            class="text-xs text-primary-600 dark:text-primary-400 hover:underline">Modifier</button>
+                                    <form method="POST" action="{{ route('dashboard.sport.cours.toggle', $c) }}">
+                                        @csrf
+                                        @method('PATCH')
+                                        <button type="submit" class="text-xs text-gray-500 dark:text-slate-400 hover:underline">
+                                            {{ $c->actif ? 'Retirer' : 'Remettre' }}
+                                        </button>
+                                    </form>
+                                </div>
+                            @endif
                         </div>
                         @if(auth()->user()->role !== 'employe')
-                            <form method="POST" action="{{ route('dashboard.sport.cours.toggle', $c) }}">
-                                @csrf
-                                @method('PATCH')
-                                <button type="submit" class="text-xs text-gray-500 dark:text-slate-400 hover:underline">
-                                    {{ $c->actif ? 'Retirer' : 'Remettre' }}
-                                </button>
-                            </form>
+                            <div x-show="edition" x-cloak class="px-4 pb-3">
+                                @include('dashboard.sport.cours._form', ['cours' => $c])
+                            </div>
                         @endif
                     </div>
                 @empty

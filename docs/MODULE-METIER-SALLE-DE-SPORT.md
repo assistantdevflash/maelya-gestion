@@ -204,8 +204,10 @@ Un passage est créé dans trois cas :
    `statut_paiement = sans_objet`, une séance est décomptée ;
 2. **séance à l'unité** → `type = seance`, `montant = prix de la formule
    « séance »`, `statut_paiement = impaye` puis encaissement ;
-3. **cours** → `type = cours`, `montant = 0` si la formule du membre ouvre
-   les cours, sinon le prix du cours ; l'inscription passe à `present`.
+3. **cours** → `type = cours`. Si la formule du membre ouvre les cours
+   (`acces_cours`), l'entrée est couverte et une séance est décomptée ; sinon
+   le passage est facturé à la séance à l'unité et reste à encaisser. Dans
+   les deux cas l'inscription passe à `present`.
 
 ### 4.5. `sport_cours` — les cours collectifs
 
@@ -321,11 +323,53 @@ pointer deux fois la même personne par inadvertance.
 
 ### 5.4. Cours
 
-- L'inscription est possible si le cours est actif, si la séance est
-  aujourd'hui ou à venir, et si la capacité n'est pas atteinte.
-- Marquer présent crée le pointage (`type = cours`) et, si la formule du
-  membre n'ouvre pas les cours, laisse un montant à encaisser.
-- Marquer absent libère la place (statut `absent`, non compté dans la capacité).
+**Cycle de vie.** Le cours est un créneau hebdomadaire (`sport_cours`) ; les
+occurrences datées vivent dans `sport_cours_inscriptions`. Le parcours est :
+planning (une fois) → réservation pour une date → feuille de présence.
+
+**Création / modification.** Un créneau se crée depuis « Cours collectifs »
+(nom, jour, heure, durée, places, salle, coach). Chaque ligne du planning
+dispose d'un bouton **Modifier** qui rouvre le même formulaire (route
+`cours.update`) sans toucher au statut *au planning*, géré par le bouton
+Retirer / Remettre. Le **coach** est un utilisateur de l'établissement
+(`coach_id`, liste déroulante) ; il n'a aucune incidence sur le calcul, il
+sert à la feuille de présence et à l'affichage.
+
+**Inscription.** Trois points d'entrée, tous contrôlés par
+`SportService::inscrire()` :
+- le planning lui-même, avec la date choisie (`POST cours/{cours}/inscrire`) ;
+- la fiche membre : encart « Inscrire à un cours » qui propose les créneaux
+  actifs et retient **la prochaine occurrence** de chacun
+  (`POST membres/{membre}/cours/{cours}`) ;
+- l'accueil / pointage : la liste « Cours du jour » affiche les créneaux du
+  jour avec `inscrits / capacité` et un bouton **Inscrire** actif dès qu'un
+  membre est sélectionné.
+
+Règles communes : cours actif, séance non passée, pas de doublon pour le même
+membre et la même date, capacité non dépassée (`inscrit + present`). Si le
+membre a un abonnement en cours dont la formule **n'ouvre pas** les cours
+(`acces_cours = false`), l'inscription est refusée avec un message explicite ;
+le comptoir peut passer outre avec l'option **« Inscrire malgré la formule »**
+(`forcer`), la séance sera alors facturée à l'unité.
+
+**Présence.** Bouton **Présent** / **Absent** par inscrit :
+- **Présent** crée le pointage (`type = cours`) via `pointer()` :
+  - abonnement valide **avec** accès aux cours → entrée couverte, une séance
+    décomptée du quota ;
+  - abonnement valide **sans** accès aux cours, ou aucun abonnement →
+    passage facturé à la formule « séance à l'unité », laissé **impayé** :
+    il apparaît dans « Reste à encaisser » à l'accueil et devient une vente
+    réelle (donc de la recette) une fois encaissé ;
+- **Absent** libère la place (statut `absent`, non compté dans la capacité),
+  aucun pointage n'est créé.
+
+**Ce que les cours alimentent ailleurs.** Entrées du jour et « Reste à
+encaisser » de l'accueil (via les passages), quota de séances de l'abonnement,
+bloc « Cours réservés » de la fiche membre, compteurs des statistiques
+(« Cours au planning » et « Remplissage des cours (7 j) » = réservations
+`inscrit + present` des 7 prochains jours ÷ somme des capacités des cours
+actifs). Un cours couvert par l'abonnement ne crée **aucune vente** : sa
+valeur a déjà été encaissée à la souscription.
 
 ### 5.5. Statistiques
 
@@ -391,13 +435,15 @@ Préfixe : `/dashboard/sport`, middleware `module:salle_de_sport`, rôle
 | Planning des cours | `dashboard.sport.cours.index` | `/sport/cours` | tous |
 | Créer / modifier un cours | `dashboard.sport.cours.store` / `.update` | `POST`/`PUT` | admin, gérant |
 | Inscrire un membre | `dashboard.sport.cours.inscrire` | `POST .../{cours}/inscrire` | tous |
+| Inscrire depuis la fiche / le pointage | `dashboard.sport.cours.inscrire-membre` | `POST .../membres/{membre}/cours/{cours}` | tous |
 | Présence / absence | `dashboard.sport.cours.presence` | `POST .../inscriptions/{inscription}` | tous |
 | Statistiques | `dashboard.sport.statistiques` | `/sport/statistiques` | admin, gérant |
 | Recherche de membres (AJAX) | `dashboard.sport.membres.recherche` | `/sport/membres/recherche` | tous |
 
 L'accueil (`/dashboard/sport`) est l'écran de comptoir : recherche d'un membre
 par nom, téléphone ou numéro, encart « abonnement en cours », bouton
-**Pointer l'entrée** (couvert ou séance à encaisser), liste des présents du
+**Pointer l'entrée** (couvert ou séance à encaisser), **cours du jour** avec
+leurs places restantes et une inscription en un clic, liste des présents du
 jour avec leur heure d'arrivée et leur reste à payer.
 
 ---

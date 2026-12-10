@@ -3,8 +3,10 @@
 namespace Tests\Feature\Sport;
 
 use App\Models\EtablissementType;
+use App\Models\SportAbonnement;
 use App\Models\SportCours;
 use App\Models\SportCoursInscription;
+use App\Models\SportFormule;
 use App\Models\SportMembre;
 use App\Models\SportPassage;
 use App\Models\User;
@@ -54,6 +56,44 @@ class SportCoursTest extends TestCase
         ]);
 
         return SportCours::orderByDesc('created_at')->orderByDesc('id')->first();
+    }
+
+    private function formule(User $user, bool $accesCours, int $prix = 25000): SportFormule
+    {
+        return SportFormule::create([
+            'institut_id' => $user->institut_id,
+            'nom' => $accesCours ? 'Formule cours' : 'Formule muscu',
+            'type' => 'mois',
+            'duree_jours' => 30,
+            'nb_seances' => 10,
+            'acces_cours' => $accesCours,
+            'prix' => $prix,
+            'actif' => true,
+        ]);
+    }
+
+    private function formuleSeance(User $user, int $prix = 2000): SportFormule
+    {
+        return SportFormule::create([
+            'institut_id' => $user->institut_id,
+            'nom' => 'Séance à l’unité',
+            'type' => 'seance',
+            'duree_jours' => 1,
+            'nb_seances' => 1,
+            'prix' => $prix,
+            'actif' => true,
+        ]);
+    }
+
+    private function abonnement(User $user, SportMembre $membre, SportFormule $formule): SportAbonnement
+    {
+        $this->actingAs($user)->post(route('dashboard.sport.abonnements.store'), [
+            'membre_id' => $membre->id,
+            'formule_id' => $formule->id,
+            'paiement_mode' => 'comptant',
+        ]);
+
+        return SportAbonnement::where('membre_id', $membre->id)->orderByDesc('created_at')->first();
     }
 
     public function test_un_cours_peut_etre_cree_et_apparait_au_planning(): void
@@ -171,5 +211,168 @@ class SportCoursTest extends TestCase
 
         $this->assertSame(2, SportCoursInscription::count());
         $this->assertSame('absent', $inscription->fresh()->statut);
+    }
+
+    public function test_une_formule_sans_cours_bloque_l_inscription(): void
+    {
+        $user = $this->adminSport();
+        $cours = $this->cours($user);
+        $membre = $this->membre($user);
+        $this->abonnement($user, $membre, $this->formule($user, false));
+
+        $this->actingAs($user)->post(route('dashboard.sport.cours.inscrire', $cours), [
+            'membre_id' => $membre->id,
+            'date_seance' => now()->toDateString(),
+        ])->assertSessionHas('error');
+
+        $this->assertSame(0, SportCoursInscription::count());
+    }
+
+    public function test_une_formule_qui_ouvre_les_cours_couvre_la_seance(): void
+    {
+        $user = $this->adminSport();
+        $cours = $this->cours($user);
+        $membre = $this->membre($user);
+        $abonnement = $this->abonnement($user, $membre, $this->formule($user, true));
+
+        $this->actingAs($user)->post(route('dashboard.sport.cours.inscrire', $cours), [
+            'membre_id' => $membre->id,
+            'date_seance' => now()->toDateString(),
+        ])->assertSessionHas('success');
+
+        $inscription = SportCoursInscription::first();
+
+        $this->actingAs($user)->post(route('dashboard.sport.cours.presence', $inscription), [
+            'statut' => 'present',
+        ])->assertSessionHas('success');
+
+        $passage = SportPassage::find($inscription->fresh()->passage_id);
+
+        $this->assertSame('cours', $passage->type);
+        $this->assertSame(0, (int) $passage->montant);
+        $this->assertSame('sans_objet', $passage->statut_paiement);
+        $this->assertSame(1, (int) $abonnement->fresh()->seances_utilisees);
+    }
+
+    public function test_une_inscription_forcee_facture_la_seance_a_l_unite(): void
+    {
+        $user = $this->adminSport();
+        $cours = $this->cours($user);
+        $membre = $this->membre($user);
+        $this->formuleSeance($user, 2000);
+        $abonnement = $this->abonnement($user, $membre, $this->formule($user, false));
+
+        $this->actingAs($user)->post(route('dashboard.sport.cours.inscrire', $cours), [
+            'membre_id' => $membre->id,
+            'date_seance' => now()->toDateString(),
+            'forcer' => 1,
+        ])->assertSessionHas('success');
+
+        $inscription = SportCoursInscription::first();
+
+        $this->actingAs($user)->post(route('dashboard.sport.cours.presence', $inscription), [
+            'statut' => 'present',
+        ])->assertSessionHas('success');
+
+        $passage = SportPassage::find($inscription->fresh()->passage_id);
+
+        $this->assertSame('cours', $passage->type);
+        $this->assertSame(2000, (int) $passage->montant);
+        $this->assertSame('impaye', $passage->statut_paiement);
+        // La formule n'ouvre pas les cours : elle n'est pas décomptée.
+        $this->assertSame(0, (int) $abonnement->fresh()->seances_utilisees);
+    }
+
+    public function test_l_accueil_affiche_les_cours_du_jour_et_leurs_places(): void
+    {
+        $user = $this->adminSport();
+        $this->cours($user, 3);
+        $membre = $this->membre($user);
+
+        $this->actingAs($user)->post(route('dashboard.sport.cours.inscrire', SportCours::first()), [
+            'membre_id' => $membre->id,
+            'date_seance' => now()->toDateString(),
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('dashboard.sport.accueil'))
+            ->assertOk()
+            ->assertSee('Cours du jour')
+            ->assertSee('Crossfit')
+            ->assertSee('1/3 places');
+    }
+
+    public function test_on_peut_inscrire_le_membre_au_cours_du_jour_depuis_l_accueil(): void
+    {
+        $user = $this->adminSport();
+        $cours = $this->cours($user);
+        $membre = $this->membre($user);
+
+        $this->actingAs($user)->post(route('dashboard.sport.cours.inscrire-rapide'), [
+            'membre_id' => $membre->id,
+            'cours_id' => $cours->id,
+        ])->assertSessionHas('success');
+
+        $inscription = SportCoursInscription::first();
+
+        $this->assertSame($membre->id, $inscription->membre_id);
+        $this->assertSame(now()->toDateString(), $inscription->date_seance->toDateString());
+    }
+
+    public function test_on_peut_inscrire_un_membre_depuis_sa_fiche_a_la_prochaine_seance(): void
+    {
+        $user = $this->adminSport();
+        $cours = $this->cours($user);
+        $membre = $this->membre($user);
+
+        $this->actingAs($user)
+            ->get(route('dashboard.sport.membres.show', $membre))
+            ->assertOk()
+            ->assertSee('Inscrire à un cours');
+
+        $this->actingAs($user)->post(route('dashboard.sport.cours.inscrire-rapide'), [
+            'membre_id' => $membre->id,
+            'cours_id' => $cours->id,
+            'date_seance' => $cours->prochaineDate()->toDateString(),
+        ])->assertSessionHas('success');
+
+        $this->assertSame(1, SportCoursInscription::where('membre_id', $membre->id)->count());
+    }
+
+    public function test_un_cours_peut_recevoir_un_coach_et_etre_modifie_sans_changer_de_statut(): void
+    {
+        $user = $this->adminSport();
+        $cours = $this->cours($user);
+
+        $this->actingAs($user)->put(route('dashboard.sport.cours.update', $cours), [
+            'nom' => 'Yoga',
+            'coach_id' => $user->id,
+            'jour_semaine' => $cours->jour_semaine,
+            'heure_debut' => '19:30',
+            'duree_minutes' => 60,
+            'capacite' => 12,
+            'salle' => 'Salle 2',
+        ])->assertSessionHas('success');
+
+        $cours->refresh();
+
+        $this->assertSame('Yoga', $cours->nom);
+        $this->assertSame('19:30', substr((string) $cours->heure_debut, 0, 5));
+        $this->assertSame(12, (int) $cours->capacite);
+        $this->assertSame($user->id, $cours->coach_id);
+        $this->assertSame('Salle 2', $cours->salle);
+
+        // Retiré du planning puis modifié : il reste retiré.
+        $this->actingAs($user)->patch(route('dashboard.sport.cours.toggle', $cours));
+        $this->assertFalse($cours->fresh()->actif);
+
+        $this->actingAs($user)->put(route('dashboard.sport.cours.update', $cours), [
+            'nom' => 'Yoga doux',
+            'jour_semaine' => $cours->jour_semaine,
+            'heure_debut' => '19:30',
+            'capacite' => 12,
+        ])->assertSessionHas('success');
+
+        $this->assertFalse($cours->fresh()->actif);
     }
 }

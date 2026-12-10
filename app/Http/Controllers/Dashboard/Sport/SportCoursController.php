@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\SportCours;
 use App\Models\SportCoursInscription;
 use App\Models\SportMembre;
+use App\Models\User;
 use App\Services\SportService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -31,7 +32,10 @@ class SportCoursController extends Controller
 
         $coursDuJour = $cours->filter(fn (SportCours $c) => (int) $c->jour_semaine === (int) $date->isoWeekday())->values();
 
-        return view('dashboard.sport.cours.index', compact('cours', 'coursDuJour', 'inscriptions', 'date'));
+        $coachs = $this->coachs($request);
+        $membres = SportMembre::actifs()->with('client')->orderBy('numero')->get();
+
+        return view('dashboard.sport.cours.index', compact('cours', 'coursDuJour', 'inscriptions', 'date', 'coachs', 'membres'));
     }
 
     public function store(Request $request)
@@ -45,7 +49,7 @@ class SportCoursController extends Controller
 
     public function update(Request $request, SportCours $cours)
     {
-        $cours->update($this->valider($request));
+        $cours->update($this->valider($request, $cours->actif));
 
         return back()->with('success', 'Cours mis à jour.');
     }
@@ -75,12 +79,36 @@ class SportCoursController extends Controller
         $membre = SportMembre::findOrFail($data['membre_id']);
 
         try {
-            $service->inscrire($cours, $membre, $data['date_seance'], $request->user());
+            $service->inscrire($cours, $membre, $data['date_seance'], $request->user(), $request->boolean('forcer'));
         } catch (\InvalidArgumentException $e) {
             return back()->with('error', $e->getMessage());
         }
 
         return back()->with('success', $membre->numero.' inscrit au cours '.$cours->nom.'.');
+    }
+
+    /** Inscription en un clic à la prochaine séance (fiche membre, pointage). */
+    public function inscrireRapide(Request $request, SportService $service)
+    {
+        $data = $request->validate([
+            'membre_id' => ['required', 'uuid'],
+            'cours_id' => ['required', 'uuid'],
+            'date_seance' => ['nullable', 'date'],
+        ]);
+
+        $membre = SportMembre::findOrFail($data['membre_id']);
+        $cours = SportCours::findOrFail($data['cours_id']);
+
+        $date = $data['date_seance'] ?? $cours->prochaineDate()->toDateString();
+
+        try {
+            $service->inscrire($cours, $membre, $date, $request->user(), $request->boolean('forcer'));
+        } catch (\InvalidArgumentException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', $membre->numero.' inscrit au cours '.$cours->nom.' du '
+            .Carbon::parse($date)->translatedFormat('l d F').'.');
     }
 
     public function presence(Request $request, SportCoursInscription $inscription, SportService $service)
@@ -100,8 +128,18 @@ class SportCoursController extends Controller
         return back()->with('success', 'Présence enregistrée : '.$libelle.'.');
     }
 
+    /** Utilisateurs de l'établissement pouvant encadrer un cours. */
+    private function coachs(Request $request)
+    {
+        return User::where('institut_id', session('current_institut_id', $request->user()->institut_id))
+            ->where('actif', true)
+            ->orderBy('prenom')
+            ->orderBy('nom_famille')
+            ->get();
+    }
+
     /** @return array<string, mixed> */
-    private function valider(Request $request): array
+    private function valider(Request $request, bool $actifParDefaut = true): array
     {
         $data = $request->validate([
             'nom' => ['required', 'string', 'max:120'],
@@ -114,15 +152,22 @@ class SportCoursController extends Controller
             'actif' => ['nullable', 'boolean'],
         ]);
 
+        // Le coach doit appartenir à l'établissement courant.
+        $coachId = $data['coach_id'] ?? null;
+
+        if ($coachId && ! User::where('institut_id', session('current_institut_id', $request->user()->institut_id))->whereKey($coachId)->exists()) {
+            $coachId = null;
+        }
+
         return [
             'nom' => $data['nom'],
-            'coach_id' => $data['coach_id'] ?? null,
+            'coach_id' => $coachId,
             'jour_semaine' => $data['jour_semaine'],
             'heure_debut' => $data['heure_debut'],
             'duree_minutes' => $data['duree_minutes'] ?? 45,
             'capacite' => $data['capacite'],
             'salle' => $data['salle'] ?? null,
-            'actif' => $request->boolean('actif', true),
+            'actif' => $request->has('actif') ? $request->boolean('actif') : $actifParDefaut,
         ];
     }
 }

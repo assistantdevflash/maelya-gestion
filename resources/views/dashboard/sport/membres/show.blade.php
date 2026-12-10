@@ -141,6 +141,25 @@
 
             <div class="card p-4 sm:p-5">
                 <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Cours réservés</h2>
+
+                @if($coursDisponibles->isNotEmpty())
+                    <form method="POST" action="{{ route('dashboard.sport.cours.inscrire-rapide') }}"
+                          class="mt-3 rounded-xl border border-gray-200 dark:border-slate-700 p-3">
+                        @csrf
+                        <input type="hidden" name="membre_id" value="{{ $membre->id }}">
+                        <label class="form-label" for="m-cours">Inscrire à un cours</label>
+                        <select id="m-cours" name="cours_id" required
+                                class="form-select dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                            @foreach($coursDisponibles as $item)
+                                <option value="{{ $item['cours']->id }}">
+                                    {{ $item['cours']->libelle_jour }} {{ substr($item['cours']->heure_debut, 0, 5) }} — {{ $item['cours']->nom }} (prochaine séance : {{ $item['prochaine']->translatedFormat('d/m') }})
+                                </option>
+                            @endforeach
+                        </select>
+                        <button type="submit" class="btn-secondary mt-2 w-full text-sm">Inscrire à la prochaine séance</button>
+                    </form>
+                @endif
+
                 <div class="mt-3 divide-y divide-gray-100 dark:divide-slate-700">
                     @forelse($inscriptions as $inscription)
                         <div class="py-2 flex items-center justify-between gap-3 text-sm">

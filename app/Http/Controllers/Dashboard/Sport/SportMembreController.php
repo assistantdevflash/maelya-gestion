@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Dashboard\Sport;
 
 use App\Http\Controllers\Controller;
+use App\Models\SportCours;
 use App\Models\SportCoursInscription;
 use App\Models\SportMembre;
 use App\Services\SportService;
@@ -77,8 +78,18 @@ class SportMembreController extends Controller
 
         $totalPaye = (int) $passages->sum('montant_paye') + (int) $abonnements->sum('montant_paye');
 
+        // Créneaux proposés à l'inscription rapide (prochaine occurrence de chacun).
+        $coursDisponibles = SportCours::actifs()
+            ->orderBy('jour_semaine')
+            ->orderBy('heure_debut')
+            ->get()
+            ->map(fn (SportCours $cours) => [
+                'cours' => $cours,
+                'prochaine' => $cours->prochaineDate(),
+            ]);
+
         return view('dashboard.sport.membres.show', compact(
-            'membre', 'abonnements', 'passages', 'inscriptions', 'totalPaye'
+            'membre', 'abonnements', 'passages', 'inscriptions', 'totalPaye', 'coursDisponibles'
         ));
     }
 

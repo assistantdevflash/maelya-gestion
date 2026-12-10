@@ -118,6 +118,47 @@
                     </button>
                 </div>
             </form>
+
+            @if($coursJour->isNotEmpty())
+                <div class="mt-4 border-t border-gray-100 dark:border-slate-700 pt-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <h3 class="text-xs font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Cours du jour</h3>
+                        <a href="{{ route('dashboard.sport.cours.index') }}"
+                           class="text-xs text-primary-600 dark:text-primary-400 hover:underline">Planning</a>
+                    </div>
+                    <p class="text-[11px] text-gray-500 dark:text-slate-400 mt-0.5" x-show="!membreId" x-cloak>
+                        Sélectionnez un membre pour l’inscrire à un cours.
+                    </p>
+                    <div class="mt-2 divide-y divide-gray-100 dark:divide-slate-700">
+                        @foreach($coursJour as $c)
+                            @php $restantes = max(0, (int) $c->capacite - (int) $c->inscrits_du_jour); @endphp
+                            <div class="py-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+                                <div class="min-w-0">
+                                    <p class="font-medium text-gray-900 dark:text-white break-words">
+                                        {{ substr((string) $c->heure_debut, 0, 5) }} · {{ $c->nom }}
+                                    </p>
+                                    <p class="text-[11px] text-gray-500 dark:text-slate-400">
+                                        {{ $c->coach?->nom_complet ?? 'Coach non assigné' }}
+                                        · {{ $c->inscrits_du_jour }}/{{ $c->capacite }} places
+                                        @if($restantes > 0) · {{ $restantes }} restante(s) @endif
+                                    </p>
+                                </div>
+                                <form method="POST" action="{{ route('dashboard.sport.cours.inscrire-rapide') }}">
+                                    @csrf
+                                    <input type="hidden" name="membre_id" :value="membreId">
+                                    <input type="hidden" name="cours_id" value="{{ $c->id }}">
+                                    <input type="hidden" name="date_seance" value="{{ now()->toDateString() }}">
+                                    <button type="submit"
+                                            class="btn-secondary text-xs !px-2 min-h-[2rem] whitespace-nowrap"
+                                            @if($restantes === 0) disabled @else :disabled="!membreId" @endif>
+                                        {{ $restantes === 0 ? 'Complet' : 'Inscrire' }}
+                                    </button>
+                                </form>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
         </div>
 
         {{-- Entrées du jour --}}
