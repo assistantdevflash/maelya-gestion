@@ -316,13 +316,19 @@ class CodeReductionController extends Controller
         abort_unless($codeReduction->institut_id === $this->institutId(), 403);
 
         $lignes = $codeReduction->utilisations()
-            ->with(['client', 'vente'])
+            ->with(['client', 'vente', 'restaurantCommande'])
             ->limit(50)
             ->get()
             ->map(fn (CodeReductionUtilisation $u) => [
                 'date'   => $u->created_at?->format('d/m/Y H:i'),
                 'client' => $u->client ? $u->client->prenom . ' ' . $u->client->nom : 'Client de passage',
-                'vente'  => $u->vente?->numero ?? ($u->vente ? '#' . substr($u->vente->id, 0, 8) : '—'),
+                // Une commande de restaurant n'a pas de vente tant qu'elle
+                // n'est pas encaissée : son numéro reste plus parlant que « — ».
+                'vente'  => $u->vente?->numero
+                    ?? ($u->vente ? '#' . substr($u->vente->id, 0, 8) : null)
+                    ?? ($u->restaurantCommande?->numero
+                        ? 'Commande ' . $u->restaurantCommande->numero
+                        : '—'),
                 'remise' => number_format($u->montant_remise, 0, ',', ' ') . ' F',
             ]);
 

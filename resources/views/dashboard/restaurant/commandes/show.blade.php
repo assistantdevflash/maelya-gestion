@@ -120,9 +120,26 @@
                         @endforeach
                     </div>
 
-                    <div class="flex items-center justify-between border-t border-gray-100 dark:border-slate-700 pt-3">
-                        <span class="text-sm font-medium text-gray-500 dark:text-slate-400">Total</span>
-                        <span class="text-xl font-bold text-primary-600 dark:text-primary-400">{{ number_format($commande->montant_total, 0, ',', ' ') }} FCFA</span>
+                    <div class="border-t border-gray-100 dark:border-slate-700 pt-3 space-y-1">
+                        @if($commande->remise > 0)
+                            <div class="flex items-center justify-between text-sm text-gray-500 dark:text-slate-400">
+                                <span>Sous-total des articles</span>
+                                <span class="font-semibold text-gray-900 dark:text-white">{{ number_format($commande->montant_brut, 0, ',', ' ') }} F</span>
+                            </div>
+                            <div class="flex items-center justify-between text-sm text-emerald-600 dark:text-emerald-400">
+                                <span>
+                                    Remise
+                                    @if($commande->codeReduction)
+                                        <span class="text-[11px] text-gray-400 dark:text-slate-500">({{ $commande->codeReduction->code }})</span>
+                                    @endif
+                                </span>
+                                <span class="font-semibold">− {{ number_format($commande->remise, 0, ',', ' ') }} F</span>
+                            </div>
+                        @endif
+                        <div class="flex items-center justify-between">
+                            <span class="text-sm font-medium text-gray-500 dark:text-slate-400">Total</span>
+                            <span class="text-xl font-bold text-primary-600 dark:text-primary-400">{{ number_format($commande->montant_total, 0, ',', ' ') }} FCFA</span>
+                        </div>
                     </div>
                 </div>
 
@@ -261,6 +278,12 @@
                     <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Paiement</h2>
 
                     <div class="space-y-1.5 text-sm">
+                        @if($commande->remise > 0)
+                            <div class="flex justify-between">
+                                <span class="text-gray-500 dark:text-slate-400">Remise</span>
+                                <span class="font-semibold text-emerald-600 dark:text-emerald-400">− {{ number_format($commande->remise, 0, ',', ' ') }} F</span>
+                            </div>
+                        @endif
                         <div class="flex justify-between">
                             <span class="text-gray-500 dark:text-slate-400">Total</span>
                             <span class="font-semibold text-gray-900 dark:text-white">{{ number_format($commande->montant_total, 0, ',', ' ') }} F</span>

@@ -45,7 +45,8 @@ class RestaurantCommande extends Model
     protected $fillable = [
         'institut_id', 'client_id', 'table_id', 'user_id', 'numero',
         'type_service', 'couverts', 'statut', 'statut_paiement',
-        'montant_total', 'montant_paye', 'notes', 'ouverte_le', 'servie_le',
+        'montant_total', 'montant_paye', 'remise', 'code_reduction_id',
+        'notes', 'ouverte_le', 'servie_le',
         'encaissee_le', 'annule_le', 'annule_par', 'motif_annulation',
     ];
 
@@ -57,6 +58,7 @@ class RestaurantCommande extends Model
         'couverts' => 'integer',
         'montant_total' => 'integer',
         'montant_paye' => 'integer',
+        'remise' => 'integer',
     ];
 
     public function auditLabel(): string
@@ -86,6 +88,12 @@ class RestaurantCommande extends Model
     public function annulePar()
     {
         return $this->belongsTo(User::class, 'annule_par');
+    }
+
+    /** Code de réduction (ou avoir) appliqué à la commande. */
+    public function codeReduction()
+    {
+        return $this->belongsTo(CodeReduction::class, 'code_reduction_id');
     }
 
     public function lignes()
@@ -129,6 +137,21 @@ class RestaurantCommande extends Model
     public function getMontantRestantAttribute(): int
     {
         return max(0, (int) $this->montant_total - (int) $this->montant_paye);
+    }
+
+    /**
+     * Total des articles avant remise.
+     *
+     * `montant_total` est le net à payer ; le ticket doit pouvoir afficher
+     * le détail « sous-total / remise / total ».
+     */
+    public function getMontantBrutAttribute(): int
+    {
+        if ($this->relationLoaded('lignes')) {
+            return (int) $this->lignes->sum('sous_total');
+        }
+
+        return (int) $this->lignes()->sum('sous_total');
     }
 
     public function getEstImpayeAttribute(): bool
@@ -176,7 +199,13 @@ class RestaurantCommande extends Model
 
     public function recalculerTotal(): void
     {
-        $this->montant_total = (int) $this->lignes()->sum('sous_total');
+        $brut = (int) $this->lignes()->sum('sous_total');
+
+        // La remise ne peut jamais dépasser les articles : un code plus gros
+        // que l'addition ne doit pas rendre le total négatif.
+        $this->remise = min(max(0, (int) $this->remise), $brut);
+        $this->montant_total = max(0, $brut - (int) $this->remise);
+
         $this->recalculerPaiement();
     }
 

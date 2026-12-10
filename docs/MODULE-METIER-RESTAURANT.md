@@ -220,12 +220,39 @@ cohérents, sans second système de paiement.
   (`AvoirService`), la commande passe `annulee`. Une commande déjà payée ne
   peut plus être annulée : il faut passer par un avoir manuel.
 
+### 3.6.1. Code de réduction et avoirs
+
+Un client peut présenter un code promo ou un **avoir** (retour, geste
+commercial) au moment de l'addition, comme au pressing.
+
+- **À l'ouverture** (`Nouvelle commande`) : un bloc « Code de réduction ou
+  avoir » vérifie le code côté serveur et affiche sous-total, remise et net.
+- Le total de la commande devient le **net** (`montant_total = brut − remise`,
+  comme un dépôt pressing) ; les lignes gardent leur prix plein, donc le ticket
+  peut détailler « sous-total / remise / total ».
+- Le rapprochement suit l'évolution de l'addition : un **pourcentage** se
+  recalcule quand on ajoute ou retire un plat, un **montant fixe** reste
+  acquis ; dans les deux cas le plafond et le brut servent de limite.
+- Le code est **consommé** une fois : compteur `nb_utilisations`, ligne
+  d'historique (`code_reduction_utilisations`), avoir lié passé en `utilise`.
+- À l'encaissement, l'historique est rattaché à la **vente** ; une **annulation
+  libère** le code (compteur redescend, l'avoir redevient utilisable).
+- Si l'avoir couvre toute l'addition, la commande passe **payée** d'office :
+  sans cela la table resterait occupée alors qu'il n'y a plus rien à encaisser
+  (l'encaissement refuse un montant nul).
+
+La vérification ne dépend pas de la feature de plan `caisse_code_promo` : le
+module a sa propre route `dashboard.restaurant.commandes.code-reduction`.
+Les règles de résolution sont partagées avec le pressing
+(`App\Services\CodeReductionService`).
+
 ### 3.7. Ticket
 
 Ticket PDF au format rouleau 80 mm, identique aux autres modules : en-tête de
 l'établissement, numéro, table ou type de service, couverts, lignes, total,
-payé / reste à payer. Impression via `printButton()` (iframe sur poste de
-travail, partage natif du PDF sur mobile).
+payé / reste à payer. Quand une remise s'applique, le ticket détaille
+**sous-total**, **remise** (avec le code) et **total**. Impression via
+`printButton()` (iframe sur poste de travail, partage natif du PDF sur mobile).
 
 ### 3.8. Statistiques
 
@@ -352,8 +379,10 @@ Contraintes : unique `(institut_id, nom)`, index `(institut_id, active)`.
 | `couverts` | integer | nombre de couverts |
 | `statut` | string(20) | `en_cours`, `servie`, `payee`, `annulee` |
 | `statut_paiement` | string(20) | `impaye`, `partiel`, `paye` |
-| `montant_total` | integer | total des lignes |
+| `montant_total` | integer | **net à payer** (brut − remise) |
 | `montant_paye` | integer | total encaissé |
+| `remise` | integer | remise accordée (code de réduction ou avoir) |
+| `code_reduction_id` | uuid nullable | code utilisé (`nullOnDelete`) |
 | `notes` | text nullable | instructions de service |
 | `ouverte_le` | timestamp | ouverture |
 | `servie_le` | timestamp nullable | passage à `servie` |
@@ -363,6 +392,14 @@ Contraintes : unique `(institut_id, nom)`, index `(institut_id, active)`.
 
 Index : `(institut_id, statut)`, `(institut_id, ouverte_le)`, `(table_id)`,
 `(client_id)`, unique `(institut_id, numero)`.
+
+`montant_brut` est calculé (somme des lignes) : il n'est pas stocké, afin
+qu'aucune désynchronisation ne soit possible entre les lignes et le total.
+
+`code_reduction_utilisations` reçoit une colonne nullable
+`restaurant_commande_id` (indexée) : une commande peut exister plusieurs jours
+avant son encaissement, et l'annulation doit pouvoir retrouver puis libérer le
+code.
 
 ### 6.3. `restaurant_commande_lignes`
 
@@ -426,7 +463,18 @@ la commande, comme pour le pressing et le lavage.
      ajustement explicite d'un admin / gérant) ;
    - recalcul du total ;
    - écrire la première ligne d'historique.
-3. Si une table est utilisée, elle devient **occupée** (déduit, pas stocké).
+3. Si un `code_reduction` est fourni : résolution
+   (`CodeReductionService::resoudre()`), remise calculée sur le brut, code et
+   remise enregistrés, utilisation tracée (`enregistrerUtilisation()`). Un code
+   invalide annule toute l'opération (aucune commande créée).
+4. Si une table est utilisée, elle devient **occupée** (déduit, pas stocké).
+
+### 7.1.1. Remise et évolution de l'addition
+
+`ajouterLigne()` et `supprimerLigne()` appellent `rafraichirRemise()` avant le
+recalcul du total : la remise suit les lignes (pourcentage) ou reste figée
+(montant fixe), la ligne d'historique est mise à jour, et
+`cloturerSiSoldee()` ferme la commande si l'addition tombe à zéro.
 
 ### 7.2. Ajouter une ligne à une commande ouverte
 
@@ -688,8 +736,10 @@ dans la sidebar.
 | `tests/Feature/Dashboard/ProduitMediaEtBarTest.php` | photo principale par URL (accesseur intact), URL invalide refusée, fichier prioritaire sur l'adresse, remplacement et suppression sans toucher au disque, galerie par URL (mélange fichiers/adresses, limite de 5, adresse `javascript:` refusée), `visible_restaurant` par défaut et modifiable, produit masqué absent de la commande mais conservé au catalogue |
 | `tests/Feature/Restaurant/RestaurantSelecteurTest.php` | sections marquées `restaurant` seules proposées, repli sur tout le catalogue si aucune section n'est marquée, création de section marquée, rattachement d'une catégorie existante, grille (tuiles, stock, rupture désactivée) à la place de la liste déroulante, ajout depuis la fiche par recherche, champs soumis toujours valides |
 | `tests/Feature/Restaurant/RestaurantProduitTest.php` | vente d'un produit dans la commande (ligne `servi`, prix en base, prix promo), prix falsifié ignoré, sortie de stock tracée (`mouvements_stock`), refus si stock insuffisant sans créer de ligne, produit d'un autre établissement refusé, produit absent de l'écran Cuisine et du bouton d'envoi, retour en stock au retrait de la ligne et à l'annulation, produits en rupture grisés dans le formulaire |
+| `tests/Feature/Restaurant/RestaurantRemiseTest.php` | code en pourcentage et avoir en montant fixe, code inconnu / épuisé refusé sans créer de commande, code réservé à un client, avoir lié passé en `utilise`, plafond au brut, répercussion sur le pourcentage quand on ajoute un plat, montant fixe inchangé, dépassement d'encaissement refusé, rattachement de l'utilisation à la vente, libération du code à l'annulation, endpoint de vérification (200 / 422), présence du champ dans le formulaire, affichage sur la fiche |
 
-Total livré : **69 tests, 329 assertions** (suite complète : 1213 tests, module restaurant + visuels produits).
+Total livré : **86 tests, 398 assertions** pour le module restaurant (dont 17
+sur les codes de réduction).
 
 Points explicitement couverts :
 
@@ -716,6 +766,17 @@ Points explicitement couverts :
 La migration rattache automatiquement les types dont le code correspond ; le
 passage par l'administration reste la voie normale pour un type au libellé
 inhabituel.
+
+### Utiliser un code de réduction
+
+**Restaurant → Commandes → Nouvelle commande** : composer l'addition, puis
+saisir le code dans « Code de réduction ou avoir » et cliquer **Appliquer**.
+Le code (insensible à la casse) est vérifié avant l'ouverture : inutile de
+créer la commande pour découvrir qu'il est expiré. « Retirer » l'annule avant
+validation.
+
+Les codes se créent dans **Remises & Avoirs** ; l'historique d'un code affiche
+la vente ou le numéro de commande concerné.
 
 ### Masquer un produit au bar
 

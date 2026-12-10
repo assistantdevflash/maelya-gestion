@@ -247,6 +247,47 @@ class RestaurantCommandeController extends Controller
     }
 
     /**
+     * Vérifie un code de réduction (ou un avoir) pour un total donné.
+     *
+     * Même logique que la caisse, mais adossée au module restaurant : elle ne
+     * dépend pas de la feature de plan `caisse_code_promo`. Le formulaire peut
+     * ainsi afficher la remise avant l'ouverture de la commande.
+     */
+    public function validerCodeReduction(Request $request)
+    {
+        $data = $request->validate([
+            'code' => ['required', 'string', 'max:50'],
+            'total' => ['required', 'integer', 'min:0'],
+            'client_id' => ['nullable', 'uuid'],
+        ]);
+
+        try {
+            $code = $this->service->resoudreCodeReduction(
+                $data['code'],
+                (int) $data['total'],
+                $data['client_id'] ?? null,
+                Auth::user()->currentInstitutId()
+            );
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['error' => $e->getMessage()], 422);
+        }
+
+        $remise = $code->calculerRemise((int) $data['total']);
+
+        return response()->json([
+            'id' => $code->id,
+            'code' => $code->code,
+            'libelle' => $code->libelleRemise(),
+            'type' => $code->type,
+            'valeur' => (int) $code->valeur,
+            'plafond' => $code->plafond_remise,
+            'remise' => $remise,
+            'total' => max(0, (int) $data['total'] - $remise),
+            'description' => $code->description,
+        ]);
+    }
+
+    /**
      * Recherche de clients pour l'ouverture d'une commande.
      *
      * On ne réutilise pas la route de la caisse : elle est protégée par la
@@ -359,6 +400,8 @@ class RestaurantCommandeController extends Controller
             'client_nom' => ['nullable', 'string', 'max:100'],
             'client_telephone' => ['nullable', 'string', 'max:30'],
             'notes' => ['nullable', 'string', 'max:1000'],
+            // Code de réduction ou avoir appliqué à la commande (facultatif).
+            'code_reduction' => ['nullable', 'string', 'max:50'],
             'lignes' => ['required', 'array', 'min:1'],
             'lignes.*.prestation_id' => ['nullable', 'uuid'],
             'lignes.*.produit_id' => ['nullable', 'uuid'],

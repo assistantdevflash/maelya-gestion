@@ -42,7 +42,7 @@ class RestaurantTicketPdfService
         }
 
         $commande->loadMissing([
-            'lignes', 'client', 'tableSalle', 'institut', 'user', 'ventes',
+            'lignes', 'client', 'tableSalle', 'institut', 'user', 'ventes', 'codeReduction',
         ]);
 
         $pdf = Pdf::loadView('pdf.restaurant-ticket', ['commande' => $commande])

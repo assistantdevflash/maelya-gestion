@@ -22,6 +22,10 @@
             </div>
         @endif
 
+        @if(session('error'))
+            <div class="alert-error">{{ session('error') }}</div>
+        @endif
+
         <form method="POST" action="{{ route('dashboard.restaurant.commandes.store') }}" class="space-y-5">
             @csrf
 
@@ -220,7 +224,7 @@
                     <div class="card p-4 space-y-3 lg:sticky lg:top-4">
                         <div class="flex items-center justify-between">
                             <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Commande</h2>
-                            <span class="text-sm font-bold text-primary-600 dark:text-primary-400" x-text="format(total) + ' FCFA'"></span>
+                            <span class="text-sm font-bold text-primary-600 dark:text-primary-400" x-text="format(totalNet) + ' FCFA'"></span>
                         </div>
 
                         <div class="space-y-2">
@@ -261,6 +265,56 @@
                         <p x-show="lignes.length === 0" class="text-xs text-gray-400 dark:text-slate-500">
                             Touchez une tuile pour composer la commande.
                         </p>
+
+                        {{-- Code de réduction / avoir --}}
+                        <div class="pt-3 border-t border-gray-100 dark:border-slate-700 space-y-2">
+                            <label class="form-label text-xs">Code de réduction ou avoir</label>
+                            <div class="flex flex-wrap gap-2">
+                                <input type="text" x-model="codeSaisi" @keydown.enter.prevent="appliquerCode()"
+                                       :disabled="codeApplique !== null"
+                                       maxlength="50" autocomplete="off"
+                                       placeholder="Ex : PROMO10"
+                                       class="form-input flex-1 min-w-[9rem] uppercase dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                                <button type="button" @click="appliquerCode()"
+                                        x-show="codeApplique === null"
+                                        :disabled="!codeSaisi.trim() || chargementCode"
+                                        class="btn-secondary text-sm disabled:opacity-50">
+                                    <span x-text="chargementCode ? 'Vérification…' : 'Appliquer'"></span>
+                                </button>
+                                <button type="button" @click="retirerCode()" x-show="codeApplique !== null" class="btn-ghost text-sm">
+                                    Retirer
+                                </button>
+                            </div>
+
+                            <p x-show="codeErreur" x-cloak x-text="codeErreur" class="text-xs text-red-600 dark:text-red-400"></p>
+
+                            <p x-show="codeApplique" x-cloak class="text-xs text-emerald-600 dark:text-emerald-400">
+                                Code <span class="font-semibold" x-text="codeApplique?.code"></span>
+                                (<span x-text="codeApplique?.libelle"></span>) — remise recalculée sur l’addition.
+                            </p>
+
+                            <p x-show="! codeApplique" class="text-xs text-gray-400 dark:text-slate-500">
+                                Un avoir client ou un code promo est déduit de l’addition.
+                            </p>
+
+                            <input type="hidden" name="code_reduction" :value="codeApplique ? codeApplique.code : ''">
+                        </div>
+
+                        {{-- Totaux --}}
+                        <div class="pt-3 border-t border-gray-100 dark:border-slate-700 space-y-1.5 text-sm">
+                            <div class="flex items-center justify-between text-gray-500 dark:text-slate-400">
+                                <span>Sous-total</span>
+                                <span class="font-semibold text-gray-900 dark:text-white" x-text="format(total) + ' F'"></span>
+                            </div>
+                            <div x-show="remise > 0" x-cloak class="flex items-center justify-between text-emerald-600 dark:text-emerald-400">
+                                <span>Remise</span>
+                                <span class="font-semibold" x-text="'− ' + format(remise) + ' F'"></span>
+                            </div>
+                            <div class="flex items-center justify-between pt-1.5 border-t border-gray-100 dark:border-slate-700">
+                                <span class="font-semibold text-gray-900 dark:text-white">Total à payer</span>
+                                <span class="text-lg font-bold text-primary-600 dark:text-primary-400" x-text="format(totalNet) + ' FCFA'"></span>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -288,6 +342,10 @@
                 recherche: '',
                 onglet: 'carte',
                 sectionActive: '',
+                codeSaisi: '',
+                codeApplique: null,
+                codeErreur: '',
+                chargementCode: false,
                 // Le panier est la source de vérité : les champs soumis en
                 // découlent (mêmes noms qu'avant, validation serveur inchangée).
                 lignes: [],
@@ -349,11 +407,90 @@
                     return dansLOnglet;
                 },
 
+                /** Total des articles, avant remise. */
                 get total() {
                     return this.lignes.reduce(
                         (total, ligne) => total + ((parseInt(ligne.quantite) || 0) * (parseInt(ligne.prix_unitaire) || 0)),
                         0
                     );
+                },
+
+                /**
+                 * Remise du code appliqué, recalculée sur l'addition courante :
+                 * un pourcentage suit les lignes ajoutées, un montant fixe
+                 * reste acquis. Le plafond éventuel est respecté.
+                 */
+                get remise() {
+                    const code = this.codeApplique;
+
+                    if (! code) return 0;
+
+                    const brut = this.total;
+                    let remise = code.type === 'pourcentage'
+                        ? Math.round(brut * Number(code.valeur) / 100)
+                        : Math.min(Number(code.valeur) || 0, brut);
+
+                    if (code.plafond !== null && code.plafond !== undefined) {
+                        remise = Math.min(remise, Number(code.plafond));
+                    }
+
+                    return Math.max(0, Math.min(remise, brut));
+                },
+
+                get totalNet() {
+                    return Math.max(0, this.total - this.remise);
+                },
+
+                async appliquerCode() {
+                    const code = this.codeSaisi.trim();
+
+                    if (code === '') return;
+
+                    if (this.total <= 0) {
+                        this.codeErreur = 'Ajoutez d’abord un article : la remise se calcule sur l’addition.';
+                        return;
+                    }
+
+                    this.chargementCode = true;
+                    this.codeErreur = '';
+
+                    const champClient = this.$el.querySelector('input[name="client_id"]');
+
+                    try {
+                        const response = await fetch('{{ route('dashboard.restaurant.commandes.code-reduction') }}', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content ?? '',
+                            },
+                            body: JSON.stringify({
+                                code,
+                                total: this.total,
+                                client_id: champClient && champClient.value ? champClient.value : null,
+                            }),
+                        });
+
+                        const data = await response.json();
+
+                        if (! response.ok) {
+                            this.codeErreur = data.error || 'Code de réduction invalide.';
+                            return;
+                        }
+
+                        this.codeApplique = data;
+                        this.codeSaisi = data.code;
+                    } catch (e) {
+                        this.codeErreur = 'Vérification impossible. Réessayez.';
+                    } finally {
+                        this.chargementCode = false;
+                    }
+                },
+
+                retirerCode() {
+                    this.codeApplique = null;
+                    this.codeSaisi = '';
+                    this.codeErreur = '';
                 },
 
                 quantiteDe(article) {

@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Http\Controllers\Dashboard\DashboardController;
 use App\Mail\PressingDepotPret;
-use App\Models\Avoir;
 use App\Models\Client;
 use App\Models\CodeReduction;
 use App\Models\CodeReductionUtilisation;
@@ -395,28 +394,7 @@ class PressingService
      */
     public function resoudreCodeReduction(string $code, int $brut, ?string $clientId, string $institutId): CodeReduction
     {
-        $code = strtoupper(trim($code));
-
-        if ($code === '') {
-            throw new \InvalidArgumentException('Saisissez un code de réduction.');
-        }
-
-        $reduction = CodeReduction::query()
-            ->where('institut_id', $institutId)
-            ->where('code', $code)
-            ->first();
-
-        if (! $reduction) {
-            throw new \InvalidArgumentException('Code de réduction inconnu.');
-        }
-
-        $erreur = $reduction->validerPourTotal($brut, $clientId);
-
-        if ($erreur) {
-            throw new \InvalidArgumentException($erreur);
-        }
-
-        return $reduction;
+        return app(CodeReductionService::class)->resoudre($code, $brut, $clientId, $institutId);
     }
 
     /**
@@ -424,22 +402,10 @@ class PressingService
      */
     private function enregistrerUtilisationCode(PressingDepot $depot, CodeReduction $code, ?string $clientId): void
     {
-        CodeReductionUtilisation::create([
-            'code_reduction_id' => $code->id,
-            'institut_id' => $depot->institut_id,
+        app(CodeReductionService::class)->enregistrerUtilisation($code, [
             'pressing_depot_id' => $depot->id,
             'client_id' => $clientId,
-            'code' => $code->code,
-            'montant_remise' => (int) $depot->remise,
-        ]);
-
-        $code->increment('nb_utilisations');
-
-        // Un avoir passe de « émis » à « utilisé » dès qu'il sert de remise.
-        Avoir::query()
-            ->where('code_reduction_id', $code->id)
-            ->where('statut', 'emis')
-            ->update(['statut' => 'utilise']);
+        ], (int) $depot->remise);
     }
 
     /**
@@ -452,36 +418,7 @@ class PressingService
             return;
         }
 
-        $utilisations = CodeReductionUtilisation::query()
-            ->where('pressing_depot_id', $depot->id)
-            ->get();
-
-        if ($utilisations->isEmpty()) {
-            return;
-        }
-
-        foreach ($utilisations as $utilisation) {
-            $utilisation->delete();
-        }
-
-        $code = CodeReduction::query()->find($depot->code_reduction_id);
-
-        if (! $code) {
-            return;
-        }
-
-        $code->update(['nb_utilisations' => max(0, (int) $code->nb_utilisations - $utilisations->count())]);
-
-        $encoreUtilise = CodeReductionUtilisation::query()
-            ->where('code_reduction_id', $code->id)
-            ->exists();
-
-        if (! $encoreUtilise) {
-            Avoir::query()
-                ->where('code_reduction_id', $code->id)
-                ->where('statut', 'utilise')
-                ->update(['statut' => 'emis']);
-        }
+        app(CodeReductionService::class)->liberer('pressing_depot_id', $depot->id);
     }
 
     /**

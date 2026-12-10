@@ -283,6 +283,9 @@ Route::middleware(['auth', 'abonnement.actif', 'email.verifie'])->prefix('dashbo
     Route::prefix('restaurant')->name('restaurant.')->middleware('module:restaurant')->group(function () {
         // Doit précéder les routes à paramètre : "commandes/{commande}".
         Route::get('commandes/creer', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantCommandeController::class, 'create'])->name('commandes.create');
+        // Vérification d'un code de réduction avant l'ouverture (route fixe,
+        // déclarée avant les routes à paramètre `commandes/{commande}`).
+        Route::post('commandes/verifier-code', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantCommandeController::class, 'validerCodeReduction'])->name('commandes.code-reduction');
         Route::get('commandes', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantCommandeController::class, 'index'])->name('commandes.index');
         Route::post('commandes', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantCommandeController::class, 'store'])->name('commandes.store');
         Route::get('commandes/{commande}', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantCommandeController::class, 'show'])->name('commandes.show');

@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Http\Controllers\Dashboard\DashboardController;
 use App\Models\Client;
+use App\Models\CodeReduction;
+use App\Models\CodeReductionUtilisation;
 use App\Models\Prestation;
 use App\Models\Produit;
 use App\Models\RestaurantCommande;
@@ -26,6 +28,8 @@ use Illuminate\Support\Facades\DB;
 class RestaurantService
 {
     public const MODES_PAIEMENT = ['cash', 'mobile_money', 'carte'];
+
+    public function __construct(private CodeReductionService $codes) {}
 
     /**
      * Ouvre une commande sur une table (ou à emporter / livraison).
@@ -65,6 +69,12 @@ class RestaurantService
                 $this->creerLigne($commande, $ligne, $institutId, $user);
             }
 
+            // Remise éventuelle : un code promo ou un avoir client soldé sur
+            // l'addition. Le total net devient la référence pour l'encaissement.
+            if (! empty($data['code_reduction'])) {
+                $this->appliquerCodeReduction($commande, (string) $data['code_reduction'], $client?->id);
+            }
+
             $commande->recalculerTotal();
 
             RestaurantCommandeStatut::create([
@@ -73,6 +83,9 @@ class RestaurantService
                 'user_id' => $user->id,
                 'commentaire' => 'Commande ouverte',
             ]);
+
+            // Un avoir plus gros que la note solde l'addition d'entrée.
+            $this->cloturerSiSoldee($commande, $user);
 
             $this->purgerCaches($institutId);
 
@@ -99,7 +112,9 @@ class RestaurantService
                 $commande->save();
             }
 
+            $this->rafraichirRemise($commande);
             $commande->recalculerTotal();
+            $this->cloturerSiSoldee($commande, $user);
             $this->purgerCaches($commande->institut_id);
 
             return $ligne;
@@ -114,10 +129,12 @@ class RestaurantService
             throw new \InvalidArgumentException('Cette commande n\'est plus modifiable.');
         }
 
-        DB::transaction(function () use ($ligne, $commande) {
+        DB::transaction(function () use ($ligne, $commande, $user) {
             $this->remettreEnStock($ligne, 'Retrait ligne commande '.$commande->numero);
             $ligne->delete();
+            $this->rafraichirRemise($commande);
             $commande->recalculerTotal();
+            $this->cloturerSiSoldee($commande, $user);
             $this->purgerCaches($commande->institut_id);
         });
     }
@@ -319,6 +336,15 @@ class RestaurantService
                 'sous_total' => $montant,
             ]);
 
+            // Le code est rattaché à la première vente encaissée, pour que
+            // l'historique des remises reste lisible côté caisse.
+            if ($commande->code_reduction_id) {
+                CodeReductionUtilisation::query()
+                    ->where('restaurant_commande_id', $commande->id)
+                    ->whereNull('vente_id')
+                    ->update(['vente_id' => $vente->id]);
+            }
+
             $commande->montant_paye = (int) $commande->montant_paye + $montant;
             $commande->recalculerPaiement();
 
@@ -383,6 +409,11 @@ class RestaurantService
                 $this->remettreEnStock($ligne, 'Annulation commande '.$commande->numero);
             }
 
+            // Le code redevient utilisable : il n'a servi à rien.
+            if ($commande->code_reduction_id) {
+                $this->codes->liberer('restaurant_commande_id', $commande->id);
+            }
+
             $commande->statut = 'annulee';
             $commande->annule_le = now();
             $commande->annule_par = $user->id;
@@ -401,7 +432,102 @@ class RestaurantService
         });
     }
 
+    /**
+     * Vérifie un code de réduction ou un avoir pour un montant brut.
+     *
+     * @throws \InvalidArgumentException si le code est inconnu ou inutilisable
+     */
+    public function resoudreCodeReduction(string $code, int $brut, ?string $clientId, string $institutId): CodeReduction
+    {
+        return $this->codes->resoudre($code, $brut, $clientId, $institutId);
+    }
+
     // ── Interne ──────────────────────────────────────────────────────────────
+
+    /**
+     * Applique un code à la commande : remise figée sur le total courant,
+     * code mémorisé et usage tracé.
+     *
+     * @throws \InvalidArgumentException si le code est inconnu ou inutilisable
+     */
+    private function appliquerCodeReduction(RestaurantCommande $commande, string $code, ?string $clientId): void
+    {
+        $brut = (int) $commande->lignes()->sum('sous_total');
+        $reduction = $this->codes->resoudre($code, $brut, $clientId, $commande->institut_id);
+
+        $remise = $reduction->calculerRemise($brut);
+
+        $commande->remise = $remise;
+        $commande->code_reduction_id = $reduction->id;
+        $commande->save();
+
+        $this->codes->enregistrerUtilisation($reduction, [
+            'restaurant_commande_id' => $commande->id,
+            'client_id' => $clientId,
+        ], $remise);
+    }
+
+    /**
+     * Une remise peut couvrir toute l'addition (avoir plus gros que la note).
+     *
+     * L'encaissement refuse alors un montant nul : sans cette clôture, la
+     * table resterait occupée et il n'y aurait plus rien à encaisser. La
+     * commande passe donc « payée », comme une vente soldée par un avoir en
+     * caisse.
+     */
+    private function cloturerSiSoldee(RestaurantCommande $commande, User $user): void
+    {
+        if (! $commande->est_ouverte
+            || (int) $commande->montant_total > 0
+            || (int) $commande->montant_paye > 0
+            || $commande->lignes()->count() === 0) {
+            return;
+        }
+
+        $commande->statut = 'payee';
+        $commande->statut_paiement = 'paye';
+        $commande->encaissee_le = now();
+        $commande->save();
+
+        RestaurantCommandeStatut::create([
+            'commande_id' => $commande->id,
+            'statut' => 'payee',
+            'user_id' => $user->id,
+            'commentaire' => $commande->code_reduction_id
+                ? 'Addition soldée par le code de réduction'
+                : 'Addition soldée',
+        ]);
+    }
+
+    /**
+     * Recalcule la remise quand l'addition évolue.
+     *
+     * Un pourcentage suit les lignes ajoutées ou retirées ; un montant fixe
+     * reste acquis. Sans code (ou si le code a été supprimé), la remise
+     * déjà accordée est conservée mais plafonnée au total.
+     */
+    private function rafraichirRemise(RestaurantCommande $commande): void
+    {
+        $brut = (int) $commande->lignes()->sum('sous_total');
+
+        if (! $commande->code_reduction_id) {
+            $commande->remise = min((int) $commande->remise, $brut);
+
+            return;
+        }
+
+        $reduction = $commande->codeReduction;
+
+        $commande->remise = $reduction
+            ? $reduction->calculerRemise($brut)
+            : min((int) $commande->remise, $brut);
+
+        if ($reduction) {
+            CodeReductionUtilisation::query()
+                ->where('restaurant_commande_id', $commande->id)
+                ->update(['montant_remise' => (int) $commande->remise]);
+        }
+    }
 
     /**
      * Crée une ligne de commande. Le prix vient toujours de la base : un prix
