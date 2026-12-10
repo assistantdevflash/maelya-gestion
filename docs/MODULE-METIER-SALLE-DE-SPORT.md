@@ -440,11 +440,25 @@ Préfixe : `/dashboard/sport`, middleware `module:salle_de_sport`, rôle
 | Statistiques | `dashboard.sport.statistiques` | `/sport/statistiques` | admin, gérant |
 | Recherche de membres (AJAX) | `dashboard.sport.membres.recherche` | `/sport/membres/recherche` | tous |
 
-L'accueil (`/dashboard/sport`) est l'écran de comptoir : recherche d'un membre
-par nom, téléphone ou numéro, encart « abonnement en cours », bouton
-**Pointer l'entrée** (couvert ou séance à encaisser), **cours du jour** avec
-leurs places restantes et une inscription en un clic, liste des présents du
-jour avec leur heure d'arrivée et leur reste à payer.
+L'accueil (`/dashboard/sport`) est l'écran de comptoir, organisé en deux
+cartes :
+
+1. **Pointer une entrée**, en deux étapes visibles : *1. Choisir le membre*
+   (recherche nom / téléphone / numéro, plus un **accès rapide** aux 8 membres
+   venus le plus récemment), puis *2. Enregistrer l'entrée* — l'étape 2
+   n'apparaît qu'une fois le membre choisi et affiche sa situation réelle :
+   bandeau vert « couvert par *formule* · N séance(s) restante(s) » avec le
+   seul bouton **Pointer l'entrée**, ou bandeau ambre « aucun abonnement en
+   cours » avec le montant, le mode d'encaissement et le bouton
+   **Encaisser et pointer**. Aucun champ inutile n'est montré avant le choix
+   du membre.
+2. **Cours du jour** : créneaux du jour avec heure, coach, `inscrits/capacité`,
+   badge *complet* et bouton **Inscrire** (actif dès qu'un membre est
+   sélectionné) ; l'en-tête rappelle le membre en cours d'inscription et un
+   lien mène au planning complet.
+
+Sous ces cartes, la liste des présents du jour avec leur heure d'arrivée,
+leur type et leur reste à payer.
 
 ---
 

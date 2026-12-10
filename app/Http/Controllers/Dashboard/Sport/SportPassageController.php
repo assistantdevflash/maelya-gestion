@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Dashboard\Sport;
 
 use App\Http\Controllers\Controller;
 use App\Models\SportCours;
-use App\Models\SportFormule;
 use App\Models\SportMembre;
 use App\Models\SportPassage;
 use App\Services\SportService;
@@ -15,10 +14,12 @@ class SportPassageController extends Controller
 {
     public function index(Request $request)
     {
-        $membres = SportMembre::actifs()
+        // Accès rapide au comptoir : les membres venus le plus récemment.
+        $recents = SportMembre::actifs()
             ->with('client')
-            ->orderByDesc('date_inscription')
-            ->limit(12)
+            ->withMax('passages as dernier_passage', 'date_entree')
+            ->orderByDesc('dernier_passage')
+            ->limit(8)
             ->get();
 
         $passages = SportPassage::query()
@@ -27,7 +28,6 @@ class SportPassageController extends Controller
             ->orderByDesc('date_entree')
             ->get();
 
-        $formules = SportFormule::actives()->orderBy('ordre')->orderBy('prix')->get();
         $institutId = (string) session('current_institut_id', $request->user()->institut_id);
         $prixSeance = app(SportService::class)->prixSeanceUnite($institutId);
 
@@ -36,12 +36,15 @@ class SportPassageController extends Controller
             ? SportMembre::with('client')->find($request->input('membre'))
             : null;
 
+        $abonnementSelectionne = $membreSelectionne?->abonnementValide();
+
         $membreInitial = $membreSelectionne ? [
             'id' => $membreSelectionne->id,
             'nom' => $membreSelectionne->nom_complet,
             'numero' => $membreSelectionne->numero,
             'telephone' => $membreSelectionne->client?->telephone,
-            'abonnement' => $membreSelectionne->abonnementValide()?->libelle,
+            'abonnement' => $abonnementSelectionne?->libelle,
+            'seances_restantes' => $abonnementSelectionne?->seancesRestantes(),
         ] : null;
 
         // Planning du jour : cours actifs du jour avec leurs places restantes.
@@ -61,7 +64,7 @@ class SportPassageController extends Controller
         $enAttente = (int) $passages->whereNull('annule_le')->sum(fn (SportPassage $p) => $p->montant_restant);
 
         return view('dashboard.sport.accueil', compact(
-            'membres', 'passages', 'formules', 'prixSeance', 'recetteJour', 'enAttente', 'membreInitial', 'coursJour'
+            'recents', 'passages', 'prixSeance', 'recetteJour', 'enAttente', 'membreInitial', 'coursJour'
         ));
     }
 

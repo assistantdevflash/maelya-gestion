@@ -1,5 +1,5 @@
 <x-dashboard-layout>
-    <div class="space-y-5" x-data="{ paiement: null, montant: 0 }">
+    <div class="space-y-5">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
                 <h1 class="text-2xl font-display font-bold text-gray-900 dark:text-white tracking-tight">Accueil / pointage</h1>
@@ -50,115 +50,214 @@
             @endif
         </p>
 
-        {{-- Pointage : recherche d'un membre puis entrée --}}
-        <div class="card p-4 sm:p-5" x-data="sportPointage(@js($membreInitial))">
-            <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Pointer une entrée</h2>
-            <p class="text-xs text-gray-500 dark:text-slate-400 mt-1">
-                Un abonnement valide couvre l’entrée. Sinon la séance à l’unité est proposée ({{ number_format($prixSeance, 0, ',', ' ') }} F).
-            </p>
+        {{-- Comptoir : 1) choisir le membre, 2) pointer, puis les cours du jour --}}
+        <div class="space-y-5" x-data="sportPointage(@js($membreInitial))">
+            <div class="card p-4 sm:p-5">
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                    <div class="min-w-0">
+                        <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Pointer une entrée</h2>
+                        <p class="text-xs text-gray-500 dark:text-slate-400 mt-1">
+                            Un abonnement en cours couvre l’entrée ; sinon la séance à l’unité est encaissée
+                            ({{ $prixSeance > 0 ? number_format($prixSeance, 0, ',', ' ').' F' : 'montant libre' }}).
+                        </p>
+                    </div>
+                    <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">
+                        <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+                        {{ $passages->whereNull('annule_le')->count() }} entrée(s) aujourd’hui
+                    </span>
+                </div>
 
-            <div class="mt-3 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end" x-show="!membreId" x-cloak>
-                <div>
-                    <label class="form-label" for="sport-recherche">Membre</label>
-                    <input id="sport-recherche" type="search" x-model="q" @input.debounce.250ms="chercher()"
-                           placeholder="Nom, téléphone ou n° de membre…"
-                           class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100" autocomplete="off">
-                    <div x-show="resultats.length" x-cloak class="mt-2 divide-y divide-gray-100 dark:divide-slate-700 rounded-xl border border-gray-200 dark:border-slate-600 overflow-hidden">
-                        <template x-for="m in resultats" :key="m.id">
-                            <button type="button" @click="choisir(m)"
-                                    class="w-full text-left px-3 py-2 hover:bg-gray-50 dark:hover:bg-slate-700/60">
-                                <span class="block text-sm font-medium text-gray-900 dark:text-white" x-text="m.nom"></span>
-                                <span class="block text-[11px] text-gray-500 dark:text-slate-400">
-                                    <span x-text="m.numero"></span>
-                                    · <span x-text="m.telephone || 'sans téléphone'"></span>
-                                    <template x-if="m.abonnement"><span> · <span x-text="m.abonnement"></span></span></template>
-                                </span>
-                            </button>
-                        </template>
+                {{-- Étape 1 : le membre --}}
+                <div class="mt-4 flex items-start gap-3">
+                    <span class="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary-100 text-xs font-bold text-primary-700 dark:bg-primary-900/40 dark:text-primary-300">1</span>
+                    <div class="min-w-0 flex-1">
+                        <p class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">Choisir le membre</p>
+
+                        <div x-show="!membreId" x-cloak class="mt-2">
+                            <input id="sport-recherche" type="search" x-model="q" @input.debounce.250ms="chercher()"
+                                   placeholder="Nom, téléphone ou n° de membre…"
+                                   class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100" autocomplete="off">
+
+                            <div x-show="resultats.length" x-cloak class="mt-2 divide-y divide-gray-100 dark:divide-slate-700 rounded-xl border border-gray-200 dark:border-slate-600 overflow-hidden">
+                                <template x-for="m in resultats" :key="m.id">
+                                    <button type="button" @click="choisir(m)"
+                                            class="w-full text-left px-3 py-2 hover:bg-gray-50 dark:hover:bg-slate-700/60">
+                                        <span class="block text-sm font-medium text-gray-900 dark:text-white" x-text="m.nom"></span>
+                                        <span class="block text-[11px] text-gray-500 dark:text-slate-400">
+                                            <span x-text="m.numero"></span>
+                                            · <span x-text="m.telephone || 'sans téléphone'"></span>
+                                            <template x-if="m.abonnement"><span> · <span x-text="m.abonnement"></span></span></template>
+                                        </span>
+                                    </button>
+                                </template>
+                            </div>
+
+                            @if($recents->isNotEmpty())
+                                <div class="mt-3">
+                                    <p class="text-[11px] font-medium uppercase tracking-wider text-gray-400 dark:text-slate-500">Accès rapide</p>
+                                    <div class="mt-1.5 flex flex-wrap gap-1.5">
+                                        @foreach($recents as $recent)
+                                            @php
+                                                $aboRecent = $recent->abonnementValide();
+                                                $payloadRecent = [
+                                                    'id' => $recent->id,
+                                                    'nom' => $recent->nom_complet,
+                                                    'numero' => $recent->numero,
+                                                    'telephone' => $recent->client?->telephone,
+                                                    'abonnement' => $aboRecent?->libelle,
+                                                    'seances_restantes' => $aboRecent?->seancesRestantes(),
+                                                ];
+                                            @endphp
+                                            <button type="button" @click="choisir(@js($payloadRecent))"
+                                                    class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition
+                                                           {{ $aboRecent ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-900/20 dark:text-emerald-300' : 'border-gray-200 bg-gray-50 text-gray-600 hover:bg-gray-100 dark:border-slate-600 dark:bg-slate-700/40 dark:text-slate-300' }}">
+                                                <span class="font-semibold">{{ $recent->numero }}</span>
+                                                <span class="truncate max-w-[9rem]">{{ $recent->nom_complet }}</span>
+                                            </button>
+                                        @endforeach
+                                    </div>
+                                </div>
+                            @endif
+                        </div>
+
+                        <div x-show="membreId" x-cloak class="mt-2 rounded-xl border border-primary-200 bg-primary-50/60 p-3 dark:border-primary-500/30 dark:bg-primary-500/10">
+                            <div class="flex flex-wrap items-start justify-between gap-2">
+                                <div class="min-w-0">
+                                    <p class="text-sm font-semibold text-gray-900 dark:text-white">
+                                        <span x-text="membreNom"></span>
+                                        <span class="ml-1 text-[11px] font-normal text-gray-500 dark:text-slate-400" x-text="membreNumero"></span>
+                                    </p>
+                                    <p class="text-[11px] text-gray-500 dark:text-slate-400" x-text="membreTelephone || 'Sans téléphone'"></p>
+                                </div>
+                                <button type="button" @click="reinitialiser()"
+                                        class="btn-secondary text-xs !px-2 min-h-[2rem] whitespace-nowrap">Changer</button>
+                            </div>
+
+                            <p x-show="abonnement" x-cloak
+                               class="mt-2 inline-flex flex-wrap items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
+                                ✓ Couvert par <span x-text="abonnement"></span>
+                                <span x-text="seances === null ? ' · séances illimitées' : ' · ' + seances + ' séance(s) restante(s)'"></span>
+                            </p>
+                            <p x-show="membreId && !abonnement" x-cloak
+                               class="mt-2 block text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                                Aucun abonnement en cours → séance à l’unité à encaisser.
+                            </p>
+                        </div>
                     </div>
                 </div>
+
+                {{-- Étape 2 : l'entrée (affichée seulement quand un membre est choisi) --}}
+                <form method="POST" action="{{ route('dashboard.sport.passages.store') }}"
+                      x-show="membreId" x-cloak class="mt-4 border-t border-gray-100 dark:border-slate-700 pt-4">
+                    @csrf
+                    <input type="hidden" name="membre_id" :value="membreId" required>
+                    <div class="flex items-start gap-3">
+                        <span class="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary-100 text-xs font-bold text-primary-700 dark:bg-primary-900/40 dark:text-primary-300">2</span>
+                        <div class="min-w-0 flex-1">
+                            <p class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">Enregistrer l’entrée</p>
+
+                            <p x-show="abonnement" x-cloak class="mt-2 text-[11px] text-emerald-600 dark:text-emerald-400">
+                                Rien à encaisser : l’entrée est couverte par l’abonnement.
+                            </p>
+
+                            <div x-show="!abonnement" x-cloak class="mt-2 grid gap-3 sm:grid-cols-2 sm:max-w-md">
+                                <div>
+                                    <label class="form-label" for="sport-montant">Montant séance</label>
+                                    <input id="sport-montant" type="number" name="montant" min="0" value="{{ $prixSeance }}"
+                                           class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                                </div>
+                                <div>
+                                    <label class="form-label" for="sport-mode">Encaisser</label>
+                                    <select id="sport-mode" name="mode" class="form-select dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                                        <option value="">Plus tard</option>
+                                        <option value="cash">Espèces</option>
+                                        <option value="mobile_money">Mobile money</option>
+                                        <option value="carte">Carte</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <button type="submit" class="btn-primary mt-3 w-full sm:w-auto">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"/></svg>
+                                <span x-text="abonnement ? 'Pointer l’entrée' : 'Encaisser et pointer'"></span>
+                            </button>
+                        </div>
+                    </div>
+                </form>
+
+                <p x-show="!membreId" x-cloak
+                   class="mt-4 border-t border-gray-100 dark:border-slate-700 pt-3 text-xs text-gray-500 dark:text-slate-400">
+                    Choisissez d’abord un membre : sa situation (abonnement ou séance à l’unité) s’affichera ici.
+                </p>
             </div>
 
-            <form method="POST" action="{{ route('dashboard.sport.passages.store') }}" class="mt-3 grid gap-3 sm:grid-cols-4 sm:items-end">
-                @csrf
-                <input type="hidden" name="membre_id" :value="membreId" required>
-                <div class="sm:col-span-2">
-                    <p class="text-xs text-gray-500 dark:text-slate-400">Membre sélectionné</p>
-                    <p class="text-sm font-semibold text-gray-900 dark:text-white" x-text="membreNom || '— Aucun membre sélectionné —'"></p>
-                    <p class="text-[11px] text-gray-500 dark:text-slate-400" x-show="membreId" x-cloak>
-                        <span x-text="membreNumero"></span> · <span x-text="membreTelephone || 'sans téléphone'"></span>
-                    </p>
-                    <p class="text-[11px] text-emerald-600 dark:text-emerald-400" x-show="abonnement" x-cloak x-text="'Abonnement : ' + abonnement"></p>
-                    <p class="text-[11px] text-amber-600 dark:text-amber-400" x-show="membreId && !abonnement" x-cloak>
-                        Aucun abonnement en cours : la séance à l’unité est à encaisser.
-                    </p>
-                    <button type="button" @click="reinitialiser()" x-show="membreId" x-cloak
-                            class="mt-1 text-xs font-medium text-primary-600 dark:text-primary-400 hover:underline">
-                        Changer de membre
-                    </button>
-                </div>
-                <div x-show="!abonnement" x-cloak>
-                    <label class="form-label" for="sport-montant">Montant séance</label>
-                    <input id="sport-montant" type="number" name="montant" min="0" value="{{ $prixSeance }}"
-                           class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                </div>
-                <div x-show="!abonnement" x-cloak>
-                    <label class="form-label" for="sport-mode">Encaisser</label>
-                    <select id="sport-mode" name="mode" class="form-select dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                        <option value="">Plus tard</option>
-                        <option value="cash">Espèces</option>
-                        <option value="mobile_money">Mobile money</option>
-                        <option value="carte">Carte</option>
-                    </select>
-                </div>
-                <div class="sm:col-span-4">
-                    <button type="submit" class="btn-primary w-full sm:w-auto" :disabled="!membreId">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"/></svg>
-                        <span x-text="abonnement ? 'Pointer l’entrée' : 'Pointer une séance'"></span>
-                    </button>
-                </div>
-            </form>
-
-            @if($coursJour->isNotEmpty())
-                <div class="mt-4 border-t border-gray-100 dark:border-slate-700 pt-3">
-                    <div class="flex items-center justify-between gap-2">
-                        <h3 class="text-xs font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Cours du jour</h3>
-                        <a href="{{ route('dashboard.sport.cours.index') }}"
-                           class="text-xs text-primary-600 dark:text-primary-400 hover:underline">Planning</a>
+            {{-- Cours du jour --}}
+            <div class="card overflow-hidden">
+                <div class="px-4 py-3 border-b border-gray-100 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2">
+                    <div class="min-w-0">
+                        <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Cours du jour</h2>
+                        <p class="text-[11px] text-gray-500 dark:text-slate-400">
+                            {{ now()->translatedFormat('l d F') }} —
+                            @if($coursJour->isEmpty())
+                                aucun cours au planning
+                            @else
+                                <span x-show="!membreId" x-cloak>{{ $coursJour->count() }} cours, sélectionnez un membre pour l’y inscrire</span>
+                                <span x-show="membreId" x-cloak>inscrire <span class="font-semibold" x-text="membreNom"></span> à un cours</span>
+                            @endif
+                        </p>
                     </div>
-                    <p class="text-[11px] text-gray-500 dark:text-slate-400 mt-0.5" x-show="!membreId" x-cloak>
-                        Sélectionnez un membre pour l’inscrire à un cours.
-                    </p>
-                    <div class="mt-2 divide-y divide-gray-100 dark:divide-slate-700">
-                        @foreach($coursJour as $c)
-                            @php $restantes = max(0, (int) $c->capacite - (int) $c->inscrits_du_jour); @endphp
-                            <div class="py-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <a href="{{ route('dashboard.sport.cours.index') }}"
+                       class="text-xs font-medium text-primary-600 dark:text-primary-400 hover:underline whitespace-nowrap">Planning complet</a>
+                </div>
+
+                <div class="divide-y divide-gray-100 dark:divide-slate-700">
+                    @forelse($coursJour as $c)
+                        @php
+                            $restantes = max(0, (int) $c->capacite - (int) $c->inscrits_du_jour);
+                            $complet = $restantes === 0;
+                        @endphp
+                        <div class="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex flex-1 items-center gap-3 min-w-0">
+                                <span class="inline-flex shrink-0 items-center justify-center rounded-lg bg-slate-100 px-2 py-1 text-xs font-bold text-gray-700 dark:bg-slate-700 dark:text-slate-200">
+                                    {{ substr((string) $c->heure_debut, 0, 5) }}
+                                </span>
                                 <div class="min-w-0">
-                                    <p class="font-medium text-gray-900 dark:text-white break-words">
-                                        {{ substr((string) $c->heure_debut, 0, 5) }} · {{ $c->nom }}
-                                    </p>
+                                    <p class="text-sm font-medium text-gray-900 dark:text-white break-words">{{ $c->nom }}</p>
                                     <p class="text-[11px] text-gray-500 dark:text-slate-400">
                                         {{ $c->coach?->nom_complet ?? 'Coach non assigné' }}
-                                        · {{ $c->inscrits_du_jour }}/{{ $c->capacite }} places
-                                        @if($restantes > 0) · {{ $restantes }} restante(s) @endif
+                                        <span class="mx-1">·</span>
+                                        <span class="{{ $complet ? 'font-semibold text-red-600 dark:text-red-400' : '' }}">
+                                            {{ $c->inscrits_du_jour }}/{{ $c->capacite }} places
+                                        </span>
+                                        @if($complet)
+                                            <span class="ml-1 rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-700 dark:bg-red-900/30 dark:text-red-300">complet</span>
+                                        @else
+                                            <span class="text-gray-400 dark:text-slate-500">· {{ $restantes }} restante(s)</span>
+                                        @endif
                                     </p>
                                 </div>
-                                <form method="POST" action="{{ route('dashboard.sport.cours.inscrire-rapide') }}">
-                                    @csrf
-                                    <input type="hidden" name="membre_id" :value="membreId">
-                                    <input type="hidden" name="cours_id" value="{{ $c->id }}">
-                                    <input type="hidden" name="date_seance" value="{{ now()->toDateString() }}">
-                                    <button type="submit"
-                                            class="btn-secondary text-xs !px-2 min-h-[2rem] whitespace-nowrap"
-                                            @if($restantes === 0) disabled @else :disabled="!membreId" @endif>
-                                        {{ $restantes === 0 ? 'Complet' : 'Inscrire' }}
-                                    </button>
-                                </form>
                             </div>
-                        @endforeach
-                    </div>
+
+                            <form method="POST" action="{{ route('dashboard.sport.cours.inscrire-rapide') }}">
+                                @csrf
+                                <input type="hidden" name="membre_id" :value="membreId">
+                                <input type="hidden" name="cours_id" value="{{ $c->id }}">
+                                <input type="hidden" name="date_seance" value="{{ now()->toDateString() }}">
+                                <button type="submit"
+                                        class="btn-secondary text-xs !px-2 min-h-[2rem] whitespace-nowrap"
+                                        @if($complet) disabled @else :disabled="!membreId" @endif>
+                                    {{ $complet ? 'Complet' : 'Inscrire' }}
+                                </button>
+                            </form>
+                        </div>
+                    @empty
+                        <p class="px-4 py-4 text-sm text-gray-500 dark:text-slate-400">
+                            Aucun cours prévu aujourd’hui.
+                            <a href="{{ route('dashboard.sport.cours.index') }}" class="text-primary-600 dark:text-primary-400 hover:underline">Ajouter un créneau</a>.
+                        </p>
+                    @endforelse
                 </div>
-            @endif
+            </div>
         </div>
 
         {{-- Entrées du jour --}}
@@ -282,6 +381,7 @@
                 membreNumero: initial?.numero ?? '',
                 membreTelephone: initial?.telephone ?? '',
                 abonnement: initial?.abonnement ?? null,
+                seances: initial?.seances_restantes ?? null,
                 async chercher() {
                     if (this.q.trim().length < 2) { this.resultats = []; return; }
                     const r = await fetch(`{{ route('dashboard.sport.membres.recherche') }}?q=${encodeURIComponent(this.q)}`, {
@@ -295,6 +395,7 @@
                     this.membreNumero = m.numero;
                     this.membreTelephone = m.telephone;
                     this.abonnement = m.abonnement;
+                    this.seances = m.seances_restantes ?? null;
                     this.resultats = [];
                     this.q = '';
                 },
@@ -304,6 +405,7 @@
                     this.membreNumero = '';
                     this.membreTelephone = '';
                     this.abonnement = null;
+                    this.seances = null;
                     this.q = '';
                     this.resultats = [];
                 },
