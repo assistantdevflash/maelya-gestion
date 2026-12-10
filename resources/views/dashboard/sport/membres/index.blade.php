@@ -45,8 +45,8 @@
                            class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
                 </div>
                 <div>
-                    <label class="form-label" for="m-tel">Téléphone</label>
-                    <input id="m-tel" name="telephone" value="{{ old('telephone') }}" inputmode="tel"
+                    <label class="form-label" for="m-tel">Téléphone *</label>
+                    <input id="m-tel" name="telephone" value="{{ old('telephone') }}" inputmode="tel" required
                            class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
                 </div>
                 <div>

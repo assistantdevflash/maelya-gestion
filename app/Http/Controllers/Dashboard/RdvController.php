@@ -561,7 +561,9 @@ class RdvController extends Controller
             'type_client' => 'personne_physique',
             'prenom'      => $prenom,
             'nom'         => $famille,
-            'telephone'   => $rdv->client_telephone ?: null,
+            // `clients.telephone` est obligatoire : une réservation en ligne
+            // sans numéro (e-mail seul) ne doit pas faire planter la fiche.
+            'telephone'   => (string) ($rdv->client_telephone ?? ''),
             'email'       => $rdv->client_email,
         ]);
 

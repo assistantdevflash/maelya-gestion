@@ -43,15 +43,27 @@ class SportService
      */
     public function creerMembre(array $data, User $user): SportMembre
     {
-        $institutId = session('current_institut_id', $user->institut_id);
+        // Le téléphone est la clé de recherche au comptoir et la colonne
+        // `clients.telephone` est obligatoire : on refuse tôt, avec un message
+        // clair, plutôt que de laisser MySQL renvoyer une erreur 500.
+        $telephone = trim((string) ($data['telephone'] ?? ''));
 
-        return DB::transaction(function () use ($data, $institutId) {
-            $client = $this->clientExistant($institutId, $data) ?? Client::create([
+        if ($telephone === '') {
+            throw new \InvalidArgumentException(
+                'Le téléphone est obligatoire pour créer un membre : il sert à le retrouver à l’accueil.'
+            );
+        }
+
+        $institutId = session('current_institut_id', $user->institut_id);
+        $donnees = array_merge($data, ['telephone' => $telephone]);
+
+        return DB::transaction(function () use ($donnees, $institutId) {
+            $client = $this->clientExistant($institutId, $donnees) ?? Client::create([
                 'institut_id' => $institutId,
-                'prenom' => $data['prenom'] ?? null,
-                'nom' => $data['nom'] ?? null,
-                'telephone' => $data['telephone'] ?? null,
-                'email' => $data['email'] ?? null,
+                'prenom' => $donnees['prenom'] ?? null,
+                'nom' => $donnees['nom'] ?? null,
+                'telephone' => $donnees['telephone'],
+                'email' => $donnees['email'] ?? null,
                 'actif' => true,
             ]);
 
@@ -65,13 +77,13 @@ class SportService
                 'institut_id' => $institutId,
                 'client_id' => $client->id,
                 'numero' => $this->prochainNumero($institutId),
-                'objectif' => $data['objectif'] ?? null,
-                'niveau' => $data['niveau'] ?? null,
-                'date_inscription' => $data['date_inscription'] ?? now()->toDateString(),
-                'contact_urgence_nom' => $data['contact_urgence_nom'] ?? null,
-                'contact_urgence_telephone' => $data['contact_urgence_telephone'] ?? null,
-                'certificat_medical_le' => $data['certificat_medical_le'] ?? null,
-                'notes' => $data['notes'] ?? null,
+                'objectif' => $donnees['objectif'] ?? null,
+                'niveau' => $donnees['niveau'] ?? null,
+                'date_inscription' => $donnees['date_inscription'] ?? now()->toDateString(),
+                'contact_urgence_nom' => $donnees['contact_urgence_nom'] ?? null,
+                'contact_urgence_telephone' => $donnees['contact_urgence_telephone'] ?? null,
+                'certificat_medical_le' => $donnees['certificat_medical_le'] ?? null,
+                'notes' => $donnees['notes'] ?? null,
                 'actif' => true,
             ]);
         });

@@ -43,7 +43,7 @@ class SportMembreController extends Controller
         $data = $request->validate([
             'prenom' => ['required', 'string', 'max:80'],
             'nom' => ['nullable', 'string', 'max:80'],
-            'telephone' => ['nullable', 'string', 'max:30'],
+            'telephone' => ['required', 'string', 'max:30'],
             'email' => ['nullable', 'email', 'max:120'],
             'objectif' => ['nullable', 'string', 'max:30'],
             'niveau' => ['nullable', 'string', 'max:20'],
@@ -52,6 +52,8 @@ class SportMembreController extends Controller
             'contact_urgence_telephone' => ['nullable', 'string', 'max:30'],
             'certificat_medical_le' => ['nullable', 'date'],
             'notes' => ['nullable', 'string', 'max:1000'],
+        ], [
+            'telephone.required' => 'Le téléphone est obligatoire : il sert à retrouver le membre.',
         ]);
 
         try {
@@ -141,12 +143,13 @@ class SportMembreController extends Controller
         $data = $request->validate([
             'prenom' => ['required', 'string', 'max:80'],
             'nom' => ['nullable', 'string', 'max:80'],
-            'telephone' => ['nullable', 'string', 'max:30'],
+            'telephone' => ['required', 'string', 'max:30'],
             'email' => ['nullable', 'email', 'max:120'],
             'objectif' => ['nullable', 'string', 'max:30'],
             'niveau' => ['nullable', 'string', 'max:20'],
         ], [
             'prenom.required' => 'Le prénom est obligatoire.',
+            'telephone.required' => 'Le téléphone est obligatoire : il sert à retrouver le membre.',
         ]);
 
         try {

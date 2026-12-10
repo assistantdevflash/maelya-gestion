@@ -390,4 +390,24 @@ class RdvControllerTest extends TestCase
 
         Mail::assertNothingSent();
     }
+
+    public function test_confirmer_un_rdv_vitrine_sans_telephone_cree_la_fiche_client(): void
+    {
+        $user = $this->creerAdminAvecRdv();
+        $rdv = $this->creerRdv($user, [
+            'source' => 'vitrine',
+            'client_email' => 'client-vitrine@example.com',
+            'client_telephone' => null,
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('dashboard.rdv.confirmer', $rdv))
+            ->assertRedirect();
+
+        $client = Client::where('institut_id', $user->institut_id)->first();
+
+        $this->assertNotNull($client);
+        $this->assertSame('', (string) $client->telephone);
+        $this->assertSame($client->id, $rdv->fresh()->client_id);
+    }
 }

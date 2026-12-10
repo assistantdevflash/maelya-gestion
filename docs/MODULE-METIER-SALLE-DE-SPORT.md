@@ -254,6 +254,12 @@ le champ de recherche un lien **« Ajouter nouveau membre »** : une fenêtre
 modale crée la fiche en AJAX (`membres/rapide`) et le membre est
 immédiatement sélectionné, sans quitter la souscription.
 
+Le **téléphone est obligatoire** pour créer un membre (formulaire complet comme
+création rapide) : c'est à la fois la clé de recherche au comptoir et une
+colonne non nulle de `clients`. `SportService::creerMembre()` refuse un appel
+sans numéro avec un message explicite, ce qui évite l'erreur SQL 500 remontée
+auparavant.
+
 
 1. Le membre et la formule doivent appartenir à l'établissement courant.
 2. `date_fin` = `date_debut + duree_jours - 1` (si `duree_jours` est défini).

@@ -239,8 +239,8 @@
                                class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
                     </div>
                     <div>
-                        <label class="form-label" for="nv-tel">Téléphone</label>
-                        <input id="nv-tel" x-model="nouveau.telephone" inputmode="tel"
+                        <label class="form-label" for="nv-tel">Téléphone *</label>
+                        <input id="nv-tel" x-model="nouveau.telephone" inputmode="tel" required
                                class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
                     </div>
                     <div>

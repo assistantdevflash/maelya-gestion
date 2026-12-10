@@ -6,6 +6,7 @@ use App\Models\Client;
 use App\Models\EtablissementType;
 use App\Models\SportMembre;
 use App\Models\User;
+use App\Services\SportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Tests\TestCase;
@@ -138,5 +139,44 @@ class SportMembreTest extends TestCase
             ->assertOk()
             ->assertJsonFragment(['nom' => 'Moussa', 'numero' => 'M-0001'])
             ->assertJsonFragment(['telephone' => '0555444333']);
+    }
+
+    public function test_un_membre_ne_peut_pas_etre_cree_sans_telephone(): void
+    {
+        $user = $this->adminSport();
+
+        $this->actingAs($user)
+            ->post(route('dashboard.sport.membres.store'), [
+                'prenom' => 'Franck',
+                'nom' => 'Vlehi',
+            ])
+            ->assertSessionHasErrors('telephone');
+
+        $this->assertSame(0, SportMembre::count());
+        $this->assertSame(0, Client::count());
+    }
+
+    public function test_la_creation_rapide_refuse_un_membre_sans_telephone(): void
+    {
+        $user = $this->adminSport();
+
+        $this->actingAs($user)
+            ->postJson(route('dashboard.sport.membres.rapide'), [
+                'prenom' => 'Franck',
+                'nom' => 'Vlehi',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('telephone');
+
+        $this->assertSame(0, Client::count());
+    }
+
+    public function test_le_service_refuse_un_membre_sans_telephone(): void
+    {
+        $user = $this->adminSport();
+
+        $this->expectException(\InvalidArgumentException::class);
+
+        app(SportService::class)->creerMembre(['prenom' => 'Franck'], $user);
     }
 }
