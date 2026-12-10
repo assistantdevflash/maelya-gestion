@@ -90,8 +90,14 @@
                             </template>
                         </div>
                         <p x-show="!resultats.length && q.length >= 2" x-cloak class="mt-2 text-xs text-gray-500 dark:text-slate-400">
-                            Aucun membre trouvé — <a href="{{ route('dashboard.sport.membres.index') }}" class="text-primary-600 dark:text-primary-400 hover:underline">inscrire un membre</a>.
+                            Aucun membre trouvé pour « <span x-text="q"></span> ».
                         </p>
+
+                        <button type="button" @click="ouvrirCreation()"
+                                class="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-primary-600 hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
+                            Ajouter nouveau membre
+                        </button>
                     </div>
 
                     <div x-show="membreId" x-cloak class="rounded-xl border border-primary-200 bg-primary-50/60 p-3 dark:border-primary-500/30 dark:bg-primary-500/10">
@@ -209,6 +215,69 @@
             </div>
         </form>
         @endif
+
+        {{-- Création éclair d'un membre, sélectionné dès l'enregistrement --}}
+        <div x-show="creation" x-cloak class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 sm:items-center"
+             style="background: rgba(0,0,0,0.5);" @keydown.escape.window="creation = false">
+            <div class="w-full max-w-lg rounded-2xl bg-white shadow-xl dark:bg-slate-800" @click.outside="creation = false">
+                <div class="flex items-center justify-between border-b border-gray-100 px-4 py-3 dark:border-slate-700">
+                    <h2 class="text-sm font-semibold uppercase tracking-wider text-gray-900 dark:text-white">Nouveau membre</h2>
+                    <button type="button" @click="creation = false" class="text-gray-400 hover:text-gray-600 dark:hover:text-slate-300" title="Fermer" aria-label="Fermer">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                    </button>
+                </div>
+
+                <form @submit.prevent="enregistrerMembre()" class="grid gap-3 p-4 sm:grid-cols-2">
+                    <div>
+                        <label class="form-label" for="nv-prenom">Prénom *</label>
+                        <input id="nv-prenom" x-model="nouveau.prenom" required
+                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                    </div>
+                    <div>
+                        <label class="form-label" for="nv-nom">Nom</label>
+                        <input id="nv-nom" x-model="nouveau.nom"
+                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                    </div>
+                    <div>
+                        <label class="form-label" for="nv-tel">Téléphone</label>
+                        <input id="nv-tel" x-model="nouveau.telephone" inputmode="tel"
+                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                    </div>
+                    <div>
+                        <label class="form-label" for="nv-email">E-mail</label>
+                        <input id="nv-email" type="email" x-model="nouveau.email"
+                               class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                    </div>
+                    <div>
+                        <label class="form-label" for="nv-objectif">Objectif</label>
+                        <select id="nv-objectif" x-model="nouveau.objectif" class="form-select dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                            <option value="">—</option>
+                            @foreach(\App\Models\SportMembre::OBJECTIFS as $code => $libelle)
+                                <option value="{{ $code }}">{{ $libelle }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="nv-niveau">Niveau</label>
+                        <select id="nv-niveau" x-model="nouveau.niveau" class="form-select dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                            <option value="">—</option>
+                            @foreach(\App\Models\SportMembre::NIVEAUX as $code => $libelle)
+                                <option value="{{ $code }}">{{ $libelle }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <p x-show="erreurNouveau" x-cloak class="sm:col-span-2 text-sm text-red-600 dark:text-red-400" x-text="erreurNouveau"></p>
+
+                    <div class="sm:col-span-2 flex items-center justify-end gap-2 pt-1">
+                        <button type="button" @click="creation = false" class="btn-secondary text-sm">Annuler</button>
+                        <button type="submit" class="btn-primary text-sm" :disabled="envoiNouveau">
+                            <span x-text="envoiNouveau ? 'Enregistrement…' : 'Créer et sélectionner'"></span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
     </div>
 
     @push('scripts')
@@ -276,6 +345,51 @@
                     this.membreNumero = '';
                     this.membreTelephone = '';
                     this.abonnementEnCours = null;
+                },
+
+                // Création éclair d'un membre depuis l'écran de souscription
+                creation: false,
+                envoiNouveau: false,
+                erreurNouveau: '',
+                nouveau: { prenom: '', nom: '', telephone: '', email: '', objectif: '', niveau: '' },
+
+                ouvrirCreation() {
+                    this.erreurNouveau = '';
+                    this.creation = true;
+                },
+
+                async enregistrerMembre() {
+                    this.envoiNouveau = true;
+                    this.erreurNouveau = '';
+
+                    try {
+                        const reponse = await fetch('{{ route('dashboard.sport.membres.rapide') }}', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '',
+                            },
+                            body: JSON.stringify(this.nouveau),
+                        });
+
+                        const data = await reponse.json().catch(() => ({}));
+
+                        if (! reponse.ok) {
+                            this.erreurNouveau = data.message
+                                || Object.values(data.errors || {}).flat()[0]
+                                || 'Impossible d’enregistrer ce membre.';
+                            return;
+                        }
+
+                        this.choisir(data);
+                        this.creation = false;
+                        this.nouveau = { prenom: '', nom: '', telephone: '', email: '', objectif: '', niveau: '' };
+                    } catch (e) {
+                        this.erreurNouveau = 'Connexion perdue : réessayez.';
+                    } finally {
+                        this.envoiNouveau = false;
+                    }
                 },
             };
         }

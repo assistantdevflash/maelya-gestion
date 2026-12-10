@@ -247,7 +247,10 @@ trois temps : choix du membre (recherche nom / téléphone / n°), choix de la
 formule (cartes avec prix, durée et quota de séances), puis paiement. Le
 récapitulatif total / versé / reste se met à jour à la volée, et le nombre
 d'échéances est calculé quand le mode échelonné est choisi. Le même écran
-accepte `?membre=ID` pour arriver depuis la fiche du membre.
+accepte `?membre=ID` pour arriver depuis la fiche du membre, et propose sous
+le champ de recherche un lien **« Ajouter nouveau membre »** : une fenêtre
+modale crée la fiche en AJAX (`membres/rapide`) et le membre est
+immédiatement sélectionné, sans quitter la souscription.
 
 
 1. Le membre et la formule doivent appartenir à l'établissement courant.
@@ -321,6 +324,7 @@ Préfixe : `/dashboard/sport`, middleware `module:salle_de_sport`, rôle
 | Accueil / pointage | `dashboard.sport.accueil` | `/dashboard/sport` | tous |
 | Liste des membres | `dashboard.sport.membres.index` | `/sport/membres` | tous |
 | Créer un membre | `dashboard.sport.membres.store` | `POST /sport/membres` | tous |
+| Création éclair (JSON) | `dashboard.sport.membres.rapide` | `POST /sport/membres/rapide` | tous |
 | Fiche membre | `dashboard.sport.membres.show` | `/sport/membres/{membre}` | tous |
 | Mettre à jour un membre | `dashboard.sport.membres.update` | `PUT /sport/membres/{membre}` | admin, gérant |
 | Formules | `dashboard.sport.formules` | `/sport/formules` | admin, gérant |

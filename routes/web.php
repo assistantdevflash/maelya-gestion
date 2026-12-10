@@ -343,6 +343,8 @@ Route::middleware(['auth', 'abonnement.actif', 'email.verifie'])->prefix('dashbo
 
         // Routes fixes déclarées avant les routes à paramètre.
         Route::get('membres/recherche', [\App\Http\Controllers\Dashboard\Sport\SportMembreController::class, 'recherche'])->name('membres.recherche');
+        // Création éclair depuis l'écran de souscription (réponse JSON).
+        Route::post('membres/rapide', [\App\Http\Controllers\Dashboard\Sport\SportMembreController::class, 'creerRapide'])->name('membres.rapide');
         Route::get('membres', [\App\Http\Controllers\Dashboard\Sport\SportMembreController::class, 'index'])->name('membres.index');
         Route::post('membres', [\App\Http\Controllers\Dashboard\Sport\SportMembreController::class, 'store'])->name('membres.store');
         Route::get('membres/{membre}', [\App\Http\Controllers\Dashboard\Sport\SportMembreController::class, 'show'])->name('membres.show');

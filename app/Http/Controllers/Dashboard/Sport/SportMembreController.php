@@ -121,6 +121,42 @@ class SportMembreController extends Controller
         return back()->with('success', $membre->actif ? 'Membre réactivé.' : 'Membre archivé.');
     }
 
+    /**
+     * Création éclair depuis l'écran de souscription : le membre créé est
+     * renvoyé en JSON pour être sélectionné immédiatement.
+     */
+    public function creerRapide(Request $request, SportService $service)
+    {
+        $data = $request->validate([
+            'prenom' => ['required', 'string', 'max:80'],
+            'nom' => ['nullable', 'string', 'max:80'],
+            'telephone' => ['nullable', 'string', 'max:30'],
+            'email' => ['nullable', 'email', 'max:120'],
+            'objectif' => ['nullable', 'string', 'max:30'],
+            'niveau' => ['nullable', 'string', 'max:20'],
+        ], [
+            'prenom.required' => 'Le prénom est obligatoire.',
+        ]);
+
+        try {
+            $membre = $service->creerMembre($data, $request->user());
+        } catch (\InvalidArgumentException $e) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $e->getMessage()], 422);
+            }
+
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+
+        return response()->json([
+            'id' => $membre->id,
+            'numero' => $membre->numero,
+            'nom' => $membre->nom_complet,
+            'telephone' => $membre->client?->telephone,
+            'abonnement' => null,
+        ], 201);
+    }
+
     /** Recherche utilisée par le pointage (accueil) et l'inscription aux cours. */
     public function recherche(Request $request)
     {

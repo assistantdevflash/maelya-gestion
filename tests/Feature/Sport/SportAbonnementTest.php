@@ -103,6 +103,67 @@ class SportAbonnementTest extends TestCase
             ->assertDontSee('Awa');
     }
 
+    public function test_l_ecran_de_souscription_propose_d_ajouter_un_membre(): void
+    {
+        $user = $this->adminSport();
+        $this->formule($user);
+
+        $this->actingAs($user)
+            ->get(route('dashboard.sport.abonnements.create'))
+            ->assertOk()
+            ->assertSee('Ajouter nouveau membre')
+            ->assertSee('Créer et sélectionner');
+    }
+
+    public function test_un_membre_cree_depuis_la_souscription_est_renvoye_en_json(): void
+    {
+        $user = $this->adminSport();
+        $this->formule($user);
+
+        $reponse = $this->actingAs($user)
+            ->postJson(route('dashboard.sport.membres.rapide'), [
+                'prenom' => 'Awa',
+                'nom' => 'Traoré',
+                'telephone' => '0701020304',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('numero', 'M-0001')
+            ->assertJsonPath('nom', 'Awa Traoré')
+            ->assertJsonPath('telephone', '0701020304');
+
+        $membre = SportMembre::first();
+
+        $this->assertNotNull($membre);
+        $this->assertSame($membre->id, $reponse->json('id'));
+    }
+
+    public function test_la_creation_rapide_refuse_un_doublon(): void
+    {
+        $user = $this->adminSport();
+        $donnees = ['prenom' => 'Awa', 'telephone' => '0701020304'];
+
+        $this->actingAs($user)->postJson(route('dashboard.sport.membres.rapide'), $donnees)->assertCreated();
+
+        $this->actingAs($user)
+            ->postJson(route('dashboard.sport.membres.rapide'), $donnees)
+            ->assertStatus(422)
+            ->assertJsonPath('message', fn ($message) => str_contains($message, 'déjà membre'));
+
+        $this->assertSame(1, SportMembre::count());
+    }
+
+    public function test_la_creation_rapide_exige_un_prenom(): void
+    {
+        $user = $this->adminSport();
+
+        $this->actingAs($user)
+            ->postJson(route('dashboard.sport.membres.rapide'), ['nom' => 'Traoré'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('prenom');
+
+        $this->assertSame(0, SportMembre::count());
+    }
+
     public function test_une_souscription_comptant_cree_l_abonnement_et_la_vente(): void
     {
         $user = $this->adminSport();
