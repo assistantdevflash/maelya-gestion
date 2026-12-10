@@ -5,20 +5,20 @@
                 <h1 class="text-2xl font-display font-bold text-gray-900 dark:text-white tracking-tight">Salle</h1>
                 <p class="text-sm text-gray-500 dark:text-slate-400 mt-1">Tables, zones et occupation en temps réel.</p>
             </div>
-            {{-- Icônes seules sur mobile, libellés à partir de `sm`. --}}
+            {{-- Deux actions maximum : boutons entiers, sur une seule ligne. --}}
             <div class="flex items-center gap-2 flex-nowrap">
                 <a href="{{ route('dashboard.restaurant.commandes.index') }}"
                    title="Voir les commandes" aria-label="Voir les commandes"
-                   class="btn-secondary text-sm !px-3 sm:!px-4 min-w-[2.5rem] min-h-[2.5rem]">
+                   class="btn-secondary text-xs sm:text-sm !px-3 sm:!px-4 min-h-[2.5rem] whitespace-nowrap">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
-                    <span class="hidden sm:inline">Commandes</span>
+                    <span>Commandes</span>
                 </a>
                 @if(in_array(auth()->user()->role, ['admin', 'gerant'], true))
                     <button type="button" onclick="document.getElementById('nouvelle-table').scrollIntoView({behavior:'smooth'}); document.getElementById('table-nom').focus();"
                             title="Nouvelle table" aria-label="Nouvelle table"
-                            class="btn-primary !px-3 sm:!px-4 min-w-[2.5rem] min-h-[2.5rem]">
+                            class="btn-primary text-xs sm:text-sm !px-3 sm:!px-4 min-h-[2.5rem] whitespace-nowrap">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
-                        <span class="hidden sm:inline">Nouvelle table</span>
+                        <span>Nouvelle table</span>
                     </button>
                 @endif
             </div>

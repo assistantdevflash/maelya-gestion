@@ -5,24 +5,24 @@
                 <h1 class="text-2xl font-display font-bold text-gray-900 dark:text-white tracking-tight">Menu</h1>
                 <p class="text-sm text-gray-500 dark:text-slate-400 mt-1">Sections de la carte, plats et prix.</p>
             </div>
-            {{-- Icônes seules sur mobile, libellés à partir de `sm`. --}}
+            {{-- Deux actions maximum : boutons entiers, sur une seule ligne. --}}
             <div class="flex items-center gap-2 flex-nowrap">
                 @if($sections->isEmpty())
                     <form method="POST" action="{{ route('dashboard.restaurant.menu.sections.defaut') }}">
                         @csrf
                         <button type="submit" title="Créer les sections standard" aria-label="Créer les sections standard"
-                                class="btn-secondary text-sm !px-3 sm:!px-4 min-w-[2.5rem] min-h-[2.5rem]">
+                                class="btn-secondary text-xs sm:text-sm !px-3 sm:!px-4 min-h-[2.5rem] whitespace-nowrap">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h7"/></svg>
-                            <span class="hidden sm:inline">Créer les sections standard</span>
+                            <span>Créer les sections standard</span>
                         </button>
                     </form>
                 @endif
                 @if($sections->isNotEmpty())
                     <button type="button" onclick="document.getElementById('nouveau-plat').scrollIntoView({behavior:'smooth'}); document.getElementById('plat-nom').focus();"
                             title="Nouveau plat" aria-label="Nouveau plat"
-                            class="btn-primary !px-3 sm:!px-4 min-w-[2.5rem] min-h-[2.5rem]">
+                            class="btn-primary text-xs sm:text-sm !px-3 sm:!px-4 min-h-[2.5rem] whitespace-nowrap">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
-                        <span class="hidden sm:inline">Nouveau plat</span>
+                        <span>Nouveau plat</span>
                     </button>
                 @endif
             </div>

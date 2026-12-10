@@ -118,9 +118,9 @@
                                             @csrf
                                             <button type="submit" title="Envoyer ce plat en cuisine"
                                                     aria-label="Envoyer ce plat en cuisine"
-                                                    class="btn-secondary text-[11px] !py-1.5 !px-2 min-w-[2rem] min-h-[2rem]">
+                                                    class="btn-secondary text-[11px] !py-1.5 !px-2 min-h-[2rem] whitespace-nowrap">
                                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3M4 11h16M5 11a7 7 0 0114 0v1H5v-1zM5 12h14v6a2 2 0 01-2 2H7a2 2 0 01-2-2v-6z"/></svg>
-                                                <span class="hidden sm:inline">Envoyer en cuisine</span>
+                                                <span>Envoyer en cuisine</span>
                                             </button>
                                         </form>
                                     @endif
