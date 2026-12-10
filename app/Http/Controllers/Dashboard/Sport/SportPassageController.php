@@ -30,12 +30,27 @@ class SportPassageController extends Controller
         $institutId = (string) session('current_institut_id', $request->user()->institut_id);
         $prixSeance = app(SportService::class)->prixSeanceUnite($institutId);
 
+        // Arrivée depuis la fiche d'un membre : le pointage est prérempli.
+        $membreSelectionne = $request->filled('membre')
+            ? SportMembre::with('client')->find($request->input('membre'))
+            : null;
+
+        $membreInitial = $membreSelectionne ? [
+            'id' => $membreSelectionne->id,
+            'nom' => $membreSelectionne->nom_complet,
+            'numero' => $membreSelectionne->numero,
+            'telephone' => $membreSelectionne->client?->telephone,
+            'abonnement' => $membreSelectionne->abonnementValide()?->libelle,
+        ] : null;
+
         // Même définition que les statistiques du module : encaissements réels,
         // ventes à crédit comptées au versement (pas au montant facturé).
         $recetteJour = app(SportService::class)->recette($institutId, now(), now());
         $enAttente = (int) $passages->whereNull('annule_le')->sum(fn (SportPassage $p) => $p->montant_restant);
 
-        return view('dashboard.sport.accueil', compact('membres', 'passages', 'formules', 'prixSeance', 'recetteJour', 'enAttente'));
+        return view('dashboard.sport.accueil', compact(
+            'membres', 'passages', 'formules', 'prixSeance', 'recetteJour', 'enAttente', 'membreInitial'
+        ));
     }
 
     public function store(Request $request, SportService $service)
@@ -74,7 +89,9 @@ class SportPassageController extends Controller
             ? 'Entrée pointée : abonnement '.$passage->abonnement?->libelle.'.'
             : 'Séance à l’unité : '.number_format($passage->montant, 0, ',', ' ').' F à encaisser.';
 
-        return back()->with('success', $message);
+        // Retour sans le membre dans l'URL : le formulaire est vidé pour la
+        // personne suivante et l'entrée ne peut pas être pointée deux fois.
+        return redirect()->route('dashboard.sport.accueil')->with('success', $message);
     }
 
     public function paiement(Request $request, SportPassage $passage, SportService $service)

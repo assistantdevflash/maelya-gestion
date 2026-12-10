@@ -278,4 +278,44 @@ class SportPassageTest extends TestCase
 
         $this->assertNull($passage->fresh()->annule_le);
     }
+
+    public function test_le_bouton_pointage_de_la_fiche_membre_preselectionne_le_membre(): void
+    {
+        $user = $this->adminSport();
+        $membre = $this->membre($user);
+
+        $this->actingAs($user)
+            ->get(route('dashboard.sport.membres.show', $membre))
+            ->assertOk()
+            ->assertSee(route('dashboard.sport.accueil', ['membre' => $membre->id]), false);
+    }
+
+    public function test_l_accueil_preselectionne_le_membre_demande(): void
+    {
+        $user = $this->adminSport();
+        $membre = $this->membre($user);
+        $this->abonnement($user, $membre);
+
+        $this->actingAs($user)
+            ->get(route('dashboard.sport.accueil', ['membre' => $membre->id]))
+            ->assertOk()
+            ->assertSee('sportPointage(')
+            ->assertSee($membre->numero)
+            ->assertSee($membre->nom_complet);
+    }
+
+    public function test_l_accueil_ignore_un_membre_d_un_autre_etablissement(): void
+    {
+        $user = $this->adminSport();
+        $membre = $this->membre($user);
+
+        $autre = $this->creerAdmin([], ['type' => 'salle_de_sport']);
+        Cache::forget('etablissement_type_modules');
+
+        $this->actingAs($autre)
+            ->get(route('dashboard.sport.accueil', ['membre' => $membre->id]))
+            ->assertOk()
+            ->assertSee('sportPointage(null)', false)
+            ->assertDontSee('sportPointage({"id"', false);
+    }
 }

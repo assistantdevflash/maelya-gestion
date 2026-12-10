@@ -51,13 +51,13 @@
         </p>
 
         {{-- Pointage : recherche d'un membre puis entrée --}}
-        <div class="card p-4 sm:p-5" x-data="sportPointage()">
+        <div class="card p-4 sm:p-5" x-data="sportPointage(@js($membreInitial))">
             <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Pointer une entrée</h2>
             <p class="text-xs text-gray-500 dark:text-slate-400 mt-1">
                 Un abonnement valide couvre l’entrée. Sinon la séance à l’unité est proposée ({{ number_format($prixSeance, 0, ',', ' ') }} F).
             </p>
 
-            <div class="mt-3 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+            <div class="mt-3 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end" x-show="!membreId" x-cloak>
                 <div>
                     <label class="form-label" for="sport-recherche">Membre</label>
                     <input id="sport-recherche" type="search" x-model="q" @input.debounce.250ms="chercher()"
@@ -85,7 +85,17 @@
                 <div class="sm:col-span-2">
                     <p class="text-xs text-gray-500 dark:text-slate-400">Membre sélectionné</p>
                     <p class="text-sm font-semibold text-gray-900 dark:text-white" x-text="membreNom || '— Aucun membre sélectionné —'"></p>
+                    <p class="text-[11px] text-gray-500 dark:text-slate-400" x-show="membreId" x-cloak>
+                        <span x-text="membreNumero"></span> · <span x-text="membreTelephone || 'sans téléphone'"></span>
+                    </p>
                     <p class="text-[11px] text-emerald-600 dark:text-emerald-400" x-show="abonnement" x-cloak x-text="'Abonnement : ' + abonnement"></p>
+                    <p class="text-[11px] text-amber-600 dark:text-amber-400" x-show="membreId && !abonnement" x-cloak>
+                        Aucun abonnement en cours : la séance à l’unité est à encaisser.
+                    </p>
+                    <button type="button" @click="reinitialiser()" x-show="membreId" x-cloak
+                            class="mt-1 text-xs font-medium text-primary-600 dark:text-primary-400 hover:underline">
+                        Changer de membre
+                    </button>
                 </div>
                 <div x-show="!abonnement" x-cloak>
                     <label class="form-label" for="sport-montant">Montant séance</label>
@@ -222,13 +232,15 @@
 
     @push('scripts')
     <script>
-        function sportPointage() {
+        function sportPointage(initial) {
             return {
                 q: '',
                 resultats: [],
-                membreId: '',
-                membreNom: '',
-                abonnement: null,
+                membreId: initial?.id ?? '',
+                membreNom: initial?.nom ?? '',
+                membreNumero: initial?.numero ?? '',
+                membreTelephone: initial?.telephone ?? '',
+                abonnement: initial?.abonnement ?? null,
                 async chercher() {
                     if (this.q.trim().length < 2) { this.resultats = []; return; }
                     const r = await fetch(`{{ route('dashboard.sport.membres.recherche') }}?q=${encodeURIComponent(this.q)}`, {
@@ -238,10 +250,21 @@
                 },
                 choisir(m) {
                     this.membreId = m.id;
-                    this.membreNom = `${m.nom} (${m.numero})`;
+                    this.membreNom = m.nom;
+                    this.membreNumero = m.numero;
+                    this.membreTelephone = m.telephone;
                     this.abonnement = m.abonnement;
                     this.resultats = [];
                     this.q = '';
+                },
+                reinitialiser() {
+                    this.membreId = '';
+                    this.membreNom = '';
+                    this.membreNumero = '';
+                    this.membreTelephone = '';
+                    this.abonnement = null;
+                    this.q = '';
+                    this.resultats = [];
                 },
             };
         }

@@ -302,6 +302,15 @@ Tout encaissement crée une **vente réelle** (`Vente` + items) :
 
 ### 5.3. Pointage
 
+L'écran d'accueil (`/sport`) est l'écran de pointage : recherche du membre
+(nom, téléphone, n°), affichage de sa situation (abonnement en cours ou
+séance à l'unité à encaisser), puis validation. Il accepte `?membre=ID`
+(utilisé par le bouton **« Pointage »** de la fiche membre) : le membre est
+alors présélectionné, le champ de recherche est masqué, un lien **« Changer
+de membre »** permet de revenir à la recherche. Après un pointage réussi, le
+formulaire est vidé (retour sur `/sport` sans paramètre) pour éviter de
+pointer deux fois la même personne par inadvertance.
+
 - Un abonnement valide est **consommé en priorité** ; s'il est épuisé
   (`seances_utilisees >= nb_seances`), le pointage bascule en séance à l'unité
   et propose l'encaissement.
