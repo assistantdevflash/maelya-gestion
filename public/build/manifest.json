@@ -12,7 +12,7 @@
     "name": "quill"
   },
   "resources/css/app.css": {
-    "file": "assets/css/app-B5XRPoXC.css",
+    "file": "assets/css/app-CxxFrIDx.css",
     "src": "resources/css/app.css",
     "isEntry": true,
     "name": "app",
@@ -30,7 +30,7 @@
     ]
   },
   "resources/js/app.js": {
-    "file": "assets/js/app-Bd8Yr1Vi.js",
+    "file": "assets/js/app-D7Sv3WUT.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true

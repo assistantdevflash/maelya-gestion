@@ -26,7 +26,10 @@
             <div class="alert-error">{{ session('error') }}</div>
         @endif
 
-        <form method="POST" action="{{ route('dashboard.restaurant.commandes.store') }}" class="space-y-5">
+        {{-- `submit` intercepté : une touche Entrée dans un champ passe aussi par
+             la vérification, sinon elle contournerait le contrôle de la table. --}}
+        <form method="POST" action="{{ route('dashboard.restaurant.commandes.store') }}"
+              x-ref="formulaire" @submit.prevent="soumettre()" class="space-y-5">
             @csrf
 
             {{-- Service --}}
@@ -36,7 +39,8 @@
                 <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     @foreach(\App\Models\RestaurantCommande::TYPES_SERVICE as $code => $label)
                         <label class="cursor-pointer">
-                            <input type="radio" name="type_service" value="{{ $code }}" x-model="typeService" class="peer sr-only">
+                            <input type="radio" name="type_service" value="{{ $code }}" x-model="typeService"
+                                   @change="tableErreur = ''" class="peer sr-only">
                             <span class="block cursor-pointer rounded-xl border border-gray-200 dark:border-slate-600 px-3 py-2 text-center text-sm
                                          text-gray-700 dark:text-slate-300
                                          peer-checked:border-primary-600 peer-checked:bg-primary-600 peer-checked:text-white
@@ -47,12 +51,14 @@
                     @endforeach
                 </div>
 
-                <div x-show="typeService === 'sur_place'" x-cloak class="space-y-2">
+                <div x-show="typeService === 'sur_place'" x-cloak x-ref="blocTable"
+                     :class="tableErreur ? 'ring-2 ring-red-200 dark:ring-red-900/40 rounded-xl p-2 -m-2' : ''"
+                     class="space-y-2">
                     <label class="form-label">Table *</label>
                     <input type="hidden" name="table_id" :value="tableId">
                     <div class="grid grid-cols-3 sm:grid-cols-6 gap-2">
                         <template x-for="table in tables" :key="table.id">
-                            <button type="button" @click="!table.occupee && (tableId = table.id)"
+                            <button type="button" @click="!table.occupee && (tableId = table.id, tableErreur = '')"
                                     :disabled="table.occupee"
                                     :class="tableId === table.id
                                         ? 'border-primary-500 bg-primary-50 text-primary-700 dark:bg-primary-500/15 dark:text-primary-300'
@@ -69,6 +75,10 @@
                         Aucune table active : créez la salle d'abord.
                         <a href="{{ route('dashboard.restaurant.salle') }}" class="underline">Gérer la salle</a>.
                     </p>
+                    {{-- Erreur détectée dans le navigateur : affichée sans attendre
+                         un aller-retour serveur (une seconde de latence sur mobile). --}}
+                    <p x-show="tableErreur !== ''" x-cloak x-text="tableErreur"
+                       class="text-xs font-medium text-red-600 dark:text-red-400"></p>
                     @error('table_id')
                         <p class="text-xs text-red-600 dark:text-red-400">{{ $message }}</p>
                     @enderror
@@ -324,10 +334,16 @@
 
             <div class="flex items-center justify-end gap-3">
                 <a href="{{ route('dashboard.restaurant.commandes.index') }}" class="btn-ghost">Annuler</a>
-                <button type="submit" class="btn-primary" :disabled="lignes.length === 0"
-                        :class="lignes.length === 0 ? 'opacity-50 cursor-not-allowed' : ''">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-                    Ouvrir la commande
+                <button type="submit"
+                        :disabled="lignes.length === 0 || envoi"
+                        :class="lignes.length === 0 || envoi ? 'opacity-50 cursor-not-allowed' : ''"
+                        class="btn-primary">
+                    <svg x-show="! envoi" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                    <svg x-show="envoi" x-cloak class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                    </svg>
+                    <span x-text="envoi ? 'Ouverture…' : 'Ouvrir la commande'"></span>
                 </button>
             </div>
         </form>
@@ -349,6 +365,8 @@
                 codeApplique: codeInitial || null,
                 codeErreur: '',
                 chargementCode: false,
+                tableErreur: '',
+                envoi: false,
                 // Le panier est la source de vérité : les champs soumis en
                 // découlent (mêmes noms qu'avant, validation serveur inchangée).
                 lignes: [],
@@ -604,6 +622,33 @@
                 changerOnglet(onglet) {
                     this.onglet = onglet;
                     this.sectionActive = '';
+                },
+
+                /**
+                 * Soumission contrôlée.
+                 *
+                 * Le cas le plus fréquent — table oubliée pour un service sur
+                 * place — est tranché ici : le message s'affiche immédiatement,
+                 * sans l'aller-retour serveur qui donnait l'impression que rien
+                 * ne se passait. Le serveur revalide de toute façon.
+                 */
+                soumettre() {
+                    this.tableErreur = '';
+
+                    if (this.typeService === 'sur_place' && ! this.tableId) {
+                        this.tableErreur = this.tables.length === 0
+                            ? 'Aucune table active : créez la salle avant d\'ouvrir une commande sur place.'
+                            : 'Choisissez une table pour un service sur place.';
+
+                        this.$nextTick(() => this.$refs.blocTable?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+
+                        return;
+                    }
+
+                    // `submit()` natif : on a déjà tout vérifié, et cela évite
+                    // de repasser par ce gestionnaire (boucle infinie).
+                    this.envoi = true;
+                    this.$refs.formulaire.submit();
                 },
 
                 format(montant) {

@@ -207,6 +207,18 @@ class RestaurantCommandeRepriseTest extends TestCase
             ->assertViewHas('codeInitial', null);
     }
 
+    public function test_le_formulaire_bloque_l_envoi_sans_table_cote_navigateur(): void
+    {
+        // Le contrôle doit exister dans la page : c'est lui qui affiche le
+        // message sans attendre un aller-retour serveur (lent sur mobile).
+        $this->actingAs($this->admin)
+            ->get(route('dashboard.restaurant.commandes.create'))
+            ->assertOk()
+            ->assertSee('@submit.prevent="soumettre()"', false)
+            ->assertSee('tableErreur', false)
+            ->assertSee('Choisissez une table pour un service sur place.');
+    }
+
     public function test_la_table_choisie_est_reprise(): void
     {
         $table = $this->table();

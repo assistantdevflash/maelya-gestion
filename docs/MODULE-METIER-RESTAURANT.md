@@ -498,6 +498,28 @@ devenu invalide entre-temps est ignoré : il est simplement à ressaisir.
 Le message d'erreur est affiché en haut **et** sous le champ concerné
 (`@error('table_id')`).
 
+### 7.1.3. Contrôle de la table côté navigateur
+
+Oublier la table est l'erreur la plus fréquente au service. Un aller-retour
+serveur (POST + redirection + re-rendu de la page, ~35 requêtes) donnait
+l'impression que le bouton ne répondait pas, surtout sur mobile.
+
+`soumettre()` tranche donc dans le navigateur : si le service est « sur place »
+sans table choisie, le message s'affiche immédiatement sous le bloc des tables
+(et le bloc est cadré en rouge), sans aucune requête. Dès qu'une table est
+touchée ou que le type de service change, le message disparaît. Le serveur
+continue de valider (`@error('table_id')` couvre les cas qu'il est seul à
+connaître : table occupée, table supprimée entre-temps).
+
+Deux pièges traités :
+
+- le script global `app.js` désactive le bouton et lance la barre de
+  progression sur `submit` ; il ignore désormais les envois annulés
+  (`event.defaultPrevented`), sinon un formulaire bloqué côté navigateur
+  restait avec un bouton mort et une barre qui tournait dans le vide ;
+- pendant un vrai envoi, le bouton passe en « Ouverture… » avec un spinner,
+  pour que l'attente réseau soit lisible.
+
 ### 7.2. Ajouter une ligne à une commande ouverte
 
 Possible tant que la commande est `en_cours` ou `servie` et non payée. La ligne
@@ -759,10 +781,10 @@ dans la sidebar.
 | `tests/Feature/Restaurant/RestaurantSelecteurTest.php` | sections marquées `restaurant` seules proposées, repli sur tout le catalogue si aucune section n'est marquée, création de section marquée, rattachement d'une catégorie existante, grille (tuiles, stock, rupture désactivée) à la place de la liste déroulante, ajout depuis la fiche par recherche, champs soumis toujours valides |
 | `tests/Feature/Restaurant/RestaurantProduitTest.php` | vente d'un produit dans la commande (ligne `servi`, prix en base, prix promo), prix falsifié ignoré, sortie de stock tracée (`mouvements_stock`), refus si stock insuffisant sans créer de ligne, produit d'un autre établissement refusé, produit absent de l'écran Cuisine et du bouton d'envoi, retour en stock au retrait de la ligne et à l'annulation, produits en rupture grisés dans le formulaire |
 | `tests/Feature/Restaurant/RestaurantRemiseTest.php` | code en pourcentage et avoir en montant fixe, code inconnu / épuisé refusé sans créer de commande, code réservé à un client, avoir lié passé en `utilise`, plafond au brut, répercussion sur le pourcentage quand on ajoute un plat, montant fixe inchangé, dépassement d'encaissement refusé, rattachement de l'utilisation à la vente, libération du code à l'annulation, endpoint de vérification (200 / 422), présence du champ dans le formulaire, affichage sur la fiche |
-| `tests/Feature/Restaurant/RestaurantCommandeRepriseTest.php` | oublier la table conserve les plats (lignes, notes), le type de service, la table choisie, le client et le code (remise recalculée) ; code invalide non rechargé ; aucune commande créée |
+| `tests/Feature/Restaurant/RestaurantCommandeRepriseTest.php` | oublier la table conserve les plats (lignes, notes), le type de service, la table choisie, le client et le code (remise recalculée) ; code invalide non rechargé ; aucune commande créée ; contrôle de la table présent dans la page (sans aller-retour) |
 
-Total livré : **92 tests, 424 assertions** pour le module restaurant (dont 17
-sur les codes de réduction et 6 sur la reprise de la saisie).
+Total livré : **93 tests, 428 assertions** pour le module restaurant (dont 17
+sur les codes de réduction et 7 sur la reprise de la saisie).
 
 Points explicitement couverts :
 

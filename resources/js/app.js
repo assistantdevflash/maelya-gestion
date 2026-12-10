@@ -33,6 +33,12 @@ const handleFormSubmit = (e) => {
     // les boutons désactivés pour toujours. On ne touche à rien.
     if (form.hasAttribute('data-ajax')) return;
 
+    // Un gestionnaire (Alpine) a annulé l'envoi — validation côté navigateur,
+    // par exemple une table oubliée. Sans cette garde, le bouton restait
+    // désactivé et la barre de progression tournait dans le vide : l'écran
+    // semblait charger indéfiniment alors que rien n'était envoyé.
+    if (e.defaultPrevented) return;
+
     // Ignorer si déjà en cours de soumission (double-click protection)
     if (form.classList.contains('is-submitting')) {
         e.preventDefault();
