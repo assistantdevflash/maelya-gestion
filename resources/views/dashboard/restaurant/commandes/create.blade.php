@@ -1,6 +1,6 @@
 <x-dashboard-layout>
     <div class="max-w-6xl mx-auto space-y-5"
-         x-data="restaurantCommandeForm(@js($menuData), @js($produitsData), @js($tablesData), @js($tablePreselectionnee))"
+         x-data="restaurantCommandeForm(@js($menuData), @js($produitsData), @js($tablesData), @js($tablePreselectionnee), @js($typeServiceOld ?? 'sur_place'), @js($lignesOld ?? []), @js($codeInitial ?? null))"
          x-init="init()">
         <div class="flex items-center gap-3">
             <a href="{{ route('dashboard.restaurant.commandes.index') }}" class="btn-icon text-gray-400 hover:text-gray-600" title="Retour">
@@ -69,6 +69,9 @@
                         Aucune table active : créez la salle d'abord.
                         <a href="{{ route('dashboard.restaurant.salle') }}" class="underline">Gérer la salle</a>.
                     </p>
+                    @error('table_id')
+                        <p class="text-xs text-red-600 dark:text-red-400">{{ $message }}</p>
+                    @enderror
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -90,7 +93,7 @@
             <div class="card p-5 space-y-4 overflow-visible">
                 <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Client (facultatif)</h2>
 
-                <div x-data="restaurantClientPicker()" class="relative">
+                <div x-data="restaurantClientPicker(@js($clientOld ?? null))" class="relative">
                     <label class="form-label">Rechercher un client existant</label>
                     <div class="relative">
                         <input type="text" x-model="query" @input.debounce.300ms="search()" @focus="open = results.length > 0"
@@ -333,17 +336,17 @@
     @push('scripts')
     <script>
         document.addEventListener('alpine:init', () => {
-            Alpine.data('restaurantCommandeForm', (menu, produits, tables, tablePreselectionnee) => ({
+            Alpine.data('restaurantCommandeForm', (menu, produits, tables, tablePreselectionnee, typeServiceOld, lignesOld, codeInitial) => ({
                 menu: menu || [],
                 produits: produits || [],
                 tables: tables || [],
-                typeService: 'sur_place',
+                typeService: typeServiceOld || 'sur_place',
                 tableId: tablePreselectionnee || '',
                 recherche: '',
                 onglet: 'carte',
                 sectionActive: '',
-                codeSaisi: '',
-                codeApplique: null,
+                codeSaisi: codeInitial?.code ?? '',
+                codeApplique: codeInitial || null,
                 codeErreur: '',
                 chargementCode: false,
                 // Le panier est la source de vérité : les champs soumis en
@@ -357,6 +360,60 @@
                         if (! table || table.occupee) {
                             this.tableId = '';
                         }
+                    }
+
+                    this.restaurerLignes(lignesOld || []);
+                },
+
+                /**
+                 * Recharge la composition après une erreur de validation
+                 * (table oubliée, table occupée, code refusé…).
+                 *
+                 * Prix et libellés sont relus dans le catalogue transmis :
+                 * seuls identifiants, quantités et notes viennent du formulaire.
+                 */
+                restaurerLignes(lignes) {
+                    this.lignes = lignes.map((ligne) => {
+                        const quantite = parseInt(ligne.quantite) || 1;
+                        const notes = ligne.notes || '';
+
+                        if (ligne.produit_id) {
+                            const produit = this.produits.find((p) => p.id === ligne.produit_id);
+                            if (! produit) return null;
+
+                            return {
+                                cle: 'bar:' + produit.id,
+                                prestation_id: '',
+                                produit_id: produit.id,
+                                nom: produit.nom,
+                                prix_unitaire: produit.prix,
+                                quantite,
+                                notes,
+                            };
+                        }
+
+                        if (ligne.prestation_id) {
+                            const plat = this.menu.find((p) => p.id === ligne.prestation_id);
+                            if (! plat) return null;
+
+                            return {
+                                cle: 'plat:' + plat.id,
+                                prestation_id: plat.id,
+                                produit_id: '',
+                                nom: plat.nom,
+                                prix_unitaire: plat.prix,
+                                quantite,
+                                notes,
+                            };
+                        }
+
+                        // Ligne dont l'article a disparu du catalogue : ignorée.
+                        return null;
+                    }).filter(Boolean);
+
+                    // Un onglet vide cacherait la composition restaurée.
+                    if (this.onglet === 'carte' && this.carte.length === 0 && this.bar.length > 0) {
+                        this.onglet = 'bar';
                     }
                 },
 
@@ -554,11 +611,11 @@
                 },
             }));
 
-            Alpine.data('restaurantClientPicker', () => ({
+            Alpine.data('restaurantClientPicker', (clientInitial) => ({
                 query: '',
                 results: [],
                 open: false,
-                selected: null,
+                selected: clientInitial || null,
 
                 async search() {
                     if (this.query.trim().length < 2) {

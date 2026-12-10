@@ -66,14 +66,110 @@ class RestaurantCommandeController extends Controller
     public function create(Request $request)
     {
         $menuData = $this->menu();
+        $produitsData = $this->produits();
         $tablesData = $this->tables();
+
+        // Après une erreur de validation, la composition est rendue côté
+        // navigateur : sans ces valeurs, le serveur perdrait les plats saisis
+        // et le serveur devrait tout retaper.
+        $lignesOld = collect(old('lignes', []))
+            ->filter(fn ($ligne) => is_array($ligne))
+            ->values()
+            ->all();
+
+        $clientOld = null;
+        $clientIdOld = old('client_id');
+
+        if ($clientIdOld) {
+            $client = Client::withoutGlobalScopes()
+                ->where('institut_id', Auth::user()->currentInstitutId())
+                ->find($clientIdOld);
+
+            if ($client) {
+                $clientOld = [
+                    'id' => $client->id,
+                    'nom' => $client->nom_affichage,
+                    'telephone' => $client->telephone ?? '',
+                ];
+            }
+        }
 
         return view('dashboard.restaurant.commandes.create', [
             'menuData' => $menuData,
-            'produitsData' => $this->produits(),
+            'produitsData' => $produitsData,
             'tablesData' => $tablesData,
-            'tablePreselectionnee' => $request->input('table_id'),
+            'tablePreselectionnee' => old('table_id', $request->input('table_id')),
+            'typeServiceOld' => old('type_service', 'sur_place'),
+            'lignesOld' => $lignesOld,
+            'clientOld' => $clientOld,
+            'codeInitial' => $this->codeInitial($lignesOld, $menuData, $produitsData, $clientOld),
         ]);
+    }
+
+    /**
+     * Recharge un code déjà saisi quand la commande revient en erreur.
+     *
+     * Le type et la valeur du code ne sont pas dans le formulaire : ils sont
+     * redemandés en base pour que le récapitulatif affiche de nouveau la
+     * remise. Un code devenu invalide entre-temps est simplement ignoré.
+     *
+     * @param  array<int, array<string, mixed>>  $lignes
+     */
+    private function codeInitial(array $lignes, $menu, $produits, ?array $clientOld): ?array
+    {
+        $code = trim((string) old('code_reduction', ''));
+
+        if ($code === '') {
+            return null;
+        }
+
+        $prixPlats = collect($menu)->pluck('prix', 'id');
+        $prixProduits = collect($produits)->pluck('prix', 'id');
+
+        $brut = 0;
+
+        foreach ($lignes as $ligne) {
+            $quantite = max(1, (int) ($ligne['quantite'] ?? 1));
+
+            if (! empty($ligne['produit_id'])) {
+                $brut += $quantite * (int) ($prixProduits[$ligne['produit_id']] ?? 0);
+            } elseif (! empty($ligne['prestation_id'])) {
+                $brut += $quantite * (int) ($prixPlats[$ligne['prestation_id']] ?? 0);
+            }
+        }
+
+        try {
+            $reduction = $this->service->resoudreCodeReduction(
+                $code,
+                $brut,
+                $clientOld['id'] ?? null,
+                Auth::user()->currentInstitutId()
+            );
+        } catch (\InvalidArgumentException $e) {
+            return null;
+        }
+
+        return $this->payloadCode($reduction, $brut);
+    }
+
+    /**
+     * Réponse JSON décrivant un code appliqué (vérification et rechargement).
+     */
+    private function payloadCode(\App\Models\CodeReduction $code, int $brut): array
+    {
+        $remise = $code->calculerRemise($brut);
+
+        return [
+            'id' => $code->id,
+            'code' => $code->code,
+            'libelle' => $code->libelleRemise(),
+            'type' => $code->type,
+            'valeur' => (int) $code->valeur,
+            'plafond' => $code->plafond_remise,
+            'remise' => $remise,
+            'total' => max(0, $brut - $remise),
+            'description' => $code->description,
+        ];
     }
 
     public function store(Request $request)
@@ -272,19 +368,7 @@ class RestaurantCommandeController extends Controller
             return response()->json(['error' => $e->getMessage()], 422);
         }
 
-        $remise = $code->calculerRemise((int) $data['total']);
-
-        return response()->json([
-            'id' => $code->id,
-            'code' => $code->code,
-            'libelle' => $code->libelleRemise(),
-            'type' => $code->type,
-            'valeur' => (int) $code->valeur,
-            'plafond' => $code->plafond_remise,
-            'remise' => $remise,
-            'total' => max(0, (int) $data['total'] - $remise),
-            'description' => $code->description,
-        ]);
+        return response()->json($this->payloadCode($code, (int) $data['total']));
     }
 
     /**

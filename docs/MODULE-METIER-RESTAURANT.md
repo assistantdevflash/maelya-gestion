@@ -476,6 +476,28 @@ recalcul du total : la remise suit les lignes (pourcentage) ou reste figée
 (montant fixe), la ligne d'historique est mise à jour, et
 `cloturerSiSoldee()` ferme la commande si l'addition tombe à zéro.
 
+### 7.1.2. Reprise de la saisie après une erreur
+
+La composition vit dans le navigateur (Alpine) : un simple `back()` aurait
+laissé un formulaire vide et obligé le serveur à tout retaper (cas typique :
+table oubliée). `create()` relaie donc à la vue :
+
+| Variable | Contenu |
+|---|---|
+| `lignesOld` | `old('lignes')` — identifiants, quantités, notes |
+| `typeServiceOld` | type de service choisi |
+| `tablePreselectionnee` | `old('table_id', ?table_id)` |
+| `clientOld` | client résolu en base (id, nom, téléphone) |
+| `codeInitial` | code de réduction revérifié, avec type / valeur / plafond |
+
+Côté navigateur, `restaurerLignes()` reconstruit les lignes en relisant **prix
+et libellés dans le catalogue transmis** (jamais depuis le formulaire), et
+`restaurantClientPicker(clientOld)` réaffiche le client sélectionné. Un code
+devenu invalide entre-temps est ignoré : il est simplement à ressaisir.
+
+Le message d'erreur est affiché en haut **et** sous le champ concerné
+(`@error('table_id')`).
+
 ### 7.2. Ajouter une ligne à une commande ouverte
 
 Possible tant que la commande est `en_cours` ou `servie` et non payée. La ligne
@@ -737,9 +759,10 @@ dans la sidebar.
 | `tests/Feature/Restaurant/RestaurantSelecteurTest.php` | sections marquées `restaurant` seules proposées, repli sur tout le catalogue si aucune section n'est marquée, création de section marquée, rattachement d'une catégorie existante, grille (tuiles, stock, rupture désactivée) à la place de la liste déroulante, ajout depuis la fiche par recherche, champs soumis toujours valides |
 | `tests/Feature/Restaurant/RestaurantProduitTest.php` | vente d'un produit dans la commande (ligne `servi`, prix en base, prix promo), prix falsifié ignoré, sortie de stock tracée (`mouvements_stock`), refus si stock insuffisant sans créer de ligne, produit d'un autre établissement refusé, produit absent de l'écran Cuisine et du bouton d'envoi, retour en stock au retrait de la ligne et à l'annulation, produits en rupture grisés dans le formulaire |
 | `tests/Feature/Restaurant/RestaurantRemiseTest.php` | code en pourcentage et avoir en montant fixe, code inconnu / épuisé refusé sans créer de commande, code réservé à un client, avoir lié passé en `utilise`, plafond au brut, répercussion sur le pourcentage quand on ajoute un plat, montant fixe inchangé, dépassement d'encaissement refusé, rattachement de l'utilisation à la vente, libération du code à l'annulation, endpoint de vérification (200 / 422), présence du champ dans le formulaire, affichage sur la fiche |
+| `tests/Feature/Restaurant/RestaurantCommandeRepriseTest.php` | oublier la table conserve les plats (lignes, notes), le type de service, la table choisie, le client et le code (remise recalculée) ; code invalide non rechargé ; aucune commande créée |
 
-Total livré : **86 tests, 398 assertions** pour le module restaurant (dont 17
-sur les codes de réduction).
+Total livré : **92 tests, 424 assertions** pour le module restaurant (dont 17
+sur les codes de réduction et 6 sur la reprise de la saisie).
 
 Points explicitement couverts :
 
