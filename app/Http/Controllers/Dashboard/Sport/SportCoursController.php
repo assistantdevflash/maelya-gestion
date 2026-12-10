@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Dashboard\Sport;
 use App\Http\Controllers\Controller;
 use App\Models\SportCours;
 use App\Models\SportCoursInscription;
+use App\Models\SportFormule;
 use App\Models\SportMembre;
 use App\Models\User;
 use App\Services\SportService;
@@ -35,10 +36,14 @@ class SportCoursController extends Controller
         $coachs = $this->coachs($request);
         $membres = SportMembre::actifs()->with('client')->orderBy('numero')->get();
         $institutId = (string) session('current_institut_id', $request->user()->institut_id);
-        $prixSeance = app(SportService::class)->prixSeanceUnite($institutId);
+        $service = app(SportService::class);
+        $formuleSeance = $service->formuleSeanceUnite($institutId);
+        $prixSeance = (int) $formuleSeance?->prix;
+        // Une formule existe mais a été retirée : il faut la réactiver, pas en créer une autre.
+        $seanceRetiree = ! $formuleSeance && SportFormule::where('type', 'seance')->exists();
 
         return view('dashboard.sport.cours.index', compact(
-            'cours', 'coursDuJour', 'inscriptions', 'date', 'coachs', 'membres', 'prixSeance'
+            'cours', 'coursDuJour', 'inscriptions', 'date', 'coachs', 'membres', 'prixSeance', 'seanceRetiree'
         ));
     }
 

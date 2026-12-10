@@ -378,4 +378,76 @@ class SportPassageTest extends TestCase
             ->assertDontSee('sont actives')
             ->assertSee('Tarif appliqué');
     }
+
+    public function test_une_seconde_seance_a_l_unite_ne_peut_pas_etre_creee(): void
+    {
+        $user = $this->adminSport();
+        $this->formuleSeance($user, 2000);
+
+        $this->actingAs($user)
+            ->post(route('dashboard.sport.formules.store'), [
+                'nom' => 'Cours collectif 2',
+                'type' => 'seance',
+                'duree_jours' => 1,
+                'prix' => 3000,
+                'actif' => 1,
+            ])
+            ->assertSessionHasErrors('type');
+
+        $this->assertSame(1, SportFormule::where('type', 'seance')->count());
+    }
+
+    public function test_une_formule_ne_peut_pas_basculer_vers_seance_si_elle_existe_deja(): void
+    {
+        $user = $this->adminSport();
+        $this->formuleSeance($user, 2000);
+        $mensuel = $this->formule($user, 25000);
+
+        $this->actingAs($user)
+            ->put(route('dashboard.sport.formules.update', $mensuel), [
+                'nom' => $mensuel->nom,
+                'type' => 'seance',
+                'duree_jours' => 30,
+                'prix' => 25000,
+                'actif' => 1,
+            ])
+            ->assertSessionHasErrors('type');
+
+        $this->assertSame('mois', $mensuel->fresh()->type);
+    }
+
+    public function test_la_seance_existante_reste_modifiable_et_la_creation_est_desactivee(): void
+    {
+        $user = $this->adminSport();
+        $seance = $this->formuleSeance($user, 2000);
+
+        $this->actingAs($user)->put(route('dashboard.sport.formules.update', $seance), [
+            'nom' => 'Séance à l’unité',
+            'type' => 'seance',
+            'duree_jours' => 1,
+            'prix' => 2500,
+            'actif' => 1,
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame(2500, (int) $seance->fresh()->prix);
+
+        $this->actingAs($user)
+            ->get(route('dashboard.sport.formules'))
+            ->assertOk()
+            ->assertSee('déjà configurée')
+            ->assertSee('Elle existe déjà');
+    }
+
+    public function test_la_page_des_cours_propose_de_reactiver_une_seance_retiree(): void
+    {
+        $user = $this->adminSport();
+        $seance = $this->formuleSeance($user, 2000);
+        $seance->update(['actif' => false]);
+
+        $this->actingAs($user)
+            ->get(route('dashboard.sport.cours.index'))
+            ->assertOk()
+            ->assertSee('a été retirée du comptoir')
+            ->assertSee('Réactiver le tarif');
+    }
 }

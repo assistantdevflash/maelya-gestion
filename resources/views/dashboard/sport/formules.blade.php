@@ -1,5 +1,9 @@
 <x-dashboard-layout>
-    @php $typeDemande = request('type'); @endphp
+    @php
+        $typeDemande = request('type');
+        // Une seule « Séance à l'unité » : on ne la propose plus à la création.
+        $typeDemande = $typeDemande === 'seance' && $seanceExistante ? null : $typeDemande;
+    @endphp
     <div class="space-y-5" x-data="{ creation: {{ $errors->any() || $typeDemande ? 'true' : 'false' }} }">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
@@ -37,9 +41,21 @@
                     <label class="form-label" for="f-type">Type *</label>
                     <select id="f-type" name="type" required class="form-select dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
                         @foreach(\App\Models\SportFormule::TYPES as $code => $libelle)
-                            <option value="{{ $code }}" @selected(old('type', $typeDemande) === $code)>{{ $libelle }}</option>
+                            <option value="{{ $code }}" @selected(old('type', $typeDemande) === $code)
+                                    @if($code === 'seance' && $seanceExistante) disabled @endif>
+                                {{ $libelle }}{{ $code === 'seance' && $seanceExistante ? ' — déjà configurée' : '' }}
+                            </option>
                         @endforeach
                     </select>
+                </div>
+                <div class="sm:col-span-3 -mt-1">
+                    <p class="text-[11px] text-gray-500 dark:text-slate-400">
+                        Une seule formule « Séance à l’unité » par établissement : c’est elle qui fixe le prix
+                        d’une entrée ou d’une séance de cours non couverte.
+                        @if($seanceExistante)
+                            Elle existe déjà (« {{ $seanceExistante->nom }} ») : modifiez-la ci-dessous au lieu d’en créer une autre.
+                        @endif
+                    </p>
                 </div>
                 <div>
                     <label class="form-label" for="f-prix">Prix (FCFA) *</label>
@@ -133,7 +149,10 @@
                             <input name="nom" value="{{ $formule->nom }}" required class="form-input text-sm sm:col-span-2 dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
                             <select name="type" class="form-select text-sm dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
                                 @foreach(\App\Models\SportFormule::TYPES as $code => $libelle)
-                                    <option value="{{ $code }}" @selected($formule->type === $code)>{{ $libelle }}</option>
+                                    <option value="{{ $code }}" @selected($formule->type === $code)
+                                            @if($code === 'seance' && $seanceExistante && $seanceExistante->getKey() !== $formule->getKey()) disabled @endif>
+                                        {{ $libelle }}{{ $code === 'seance' && $seanceExistante && $seanceExistante->getKey() !== $formule->getKey() ? ' — déjà configurée' : '' }}
+                                    </option>
                                 @endforeach
                             </select>
                             <input type="number" name="prix" value="{{ $formule->prix }}" min="0" required class="form-input text-sm dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">

@@ -29,13 +29,20 @@
             <div class="alert-warning">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <p class="text-sm">
-                        Aucune formule « Séance à l’unité » active : une présence de membre sans abonnement
-                        n’est pas facturée et ne peut donc pas être encaissée.
+                        @if($seanceRetiree)
+                            La formule « Séance à l’unité » a été retirée du comptoir : les séances de membre sans
+                            abonnement ne sont plus facturées. Réactivez-la pour les encaisser.
+                        @else
+                            Aucune formule « Séance à l’unité » active : une présence de membre sans abonnement
+                            n’est pas facturée et ne peut donc pas être encaissée.
+                        @endif
                     </p>
                     @if(auth()->user()->role !== 'employe')
-                        <a href="{{ route('dashboard.sport.formules', ['type' => 'seance']) }}"
+                        <a href="{{ $seanceRetiree
+                                ? route('dashboard.sport.formules')
+                                : route('dashboard.sport.formules', ['type' => 'seance']) }}"
                            class="btn-secondary text-xs sm:text-sm !px-3 min-h-[2.5rem] whitespace-nowrap">
-                            Configurer le tarif
+                            {{ $seanceRetiree ? 'Réactiver le tarif' : 'Configurer le tarif' }}
                         </a>
                     @endif
                 </div>

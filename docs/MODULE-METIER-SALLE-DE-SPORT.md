@@ -391,14 +391,21 @@ qu'à saisir le nom et le prix. C'est cette formule (`type = seance`, la moins
 chère active) que `SportService::prixSeanceUnite()` utilise pour facturer une
 entrée ou une séance de cours non couverte.
 
-**Plusieurs « Séance à l'unité » actives.** C'est la **moins chère** qui est
-appliquée (`SportService::formuleSeanceUnite()` : `type = seance`, active,
-triée par prix puis par nom) ; les autres sont ignorées au comptoir. Pour
-éviter toute ambiguïté, la page Formules :
+**Une seule « Séance à l'unité » par établissement.** Le tarif unitaire est
+unique : dès qu'une formule de ce type existe (même retirée), sa création est
+refusée côté serveur (`SportFormuleController::refuserSecondeSeance()` →
+erreur de validation sur le champ `type`) et l'option est **désactivée** dans
+les formulaires de création et d'édition (« Séance à l'unité — déjà
+configurée »). Pour changer le prix, on modifie la formule existante.
 
-- marque la formule retenue d'un badge **« Tarif appliqué »** ;
-- affiche un avertissement dès que plusieurs « Séance à l'unité » sont actives,
-  en nommant le prix et la formule retenus, et invite à retirer les autres.
+Si une formule retirée (`actif = false`) est à l'origine d'une absence de
+tarif, la page des cours propose **« Réactiver le tarif »** (retour sur
+Formules) au lieu d'une création.
+
+Cas hérité de plusieurs formules : `SportService::formuleSeanceUnite()`
+retient la **moins chère** des actives (`type = seance`, active, triée par prix
+puis par nom) ; la page Formules marque celle qui s'applique d'un badge
+**« Tarif appliqué »** et invite à retirer ou supprimer les autres.
 
 Détail des règles :
 - **Présent** crée le pointage (`type = cours`) via `pointer()` :

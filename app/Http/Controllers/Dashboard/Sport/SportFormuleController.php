@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\SportFormule;
 use App\Services\SportService;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 /** Catalogue des formules vendues au comptoir. */
 class SportFormuleController extends Controller
@@ -19,13 +20,19 @@ class SportFormuleController extends Controller
             (string) session('current_institut_id', $request->user()->institut_id)
         );
         $seancesActives = $formules->where('type', 'seance')->where('actif', true)->values();
+        // Une seule formule « Séance à l'unité » par établissement : tant qu'il
+        // en existe une (même retirée), on n'en propose plus la création.
+        $seanceExistante = $formules->firstWhere('type', 'seance');
 
-        return view('dashboard.sport.formules', compact('formules', 'tarifUnitaire', 'seancesActives'));
+        return view('dashboard.sport.formules', compact(
+            'formules', 'tarifUnitaire', 'seancesActives', 'seanceExistante'
+        ));
     }
 
     public function store(Request $request)
     {
         $data = $this->valider($request);
+        $this->refuserSecondeSeance($data['type']);
 
         SportFormule::create($data + ['institut_id' => session('current_institut_id', $request->user()->institut_id)]);
 
@@ -35,6 +42,7 @@ class SportFormuleController extends Controller
     public function update(Request $request, SportFormule $formule)
     {
         $data = $this->valider($request);
+        $this->refuserSecondeSeance($data['type'], $formule);
 
         $formule->update($data);
 
@@ -58,6 +66,28 @@ class SportFormuleController extends Controller
         $formule->delete();
 
         return back()->with('success', 'Formule supprimée.');
+    }
+
+    /**
+     * Le tarif unitaire est unique : une « Séance à l'unité » existe déjà ?
+     * On renvoie vers sa modification au lieu d'en créer une seconde.
+     */
+    private function refuserSecondeSeance(string $type, ?SportFormule $formule = null): void
+    {
+        if ($type !== 'seance') {
+            return;
+        }
+
+        $existante = SportFormule::where('type', 'seance')
+            ->when($formule, fn ($q) => $q->whereKeyNot($formule->getKey()))
+            ->first();
+
+        if ($existante) {
+            throw ValidationException::withMessages([
+                'type' => 'La formule « Séance à l’unité » existe déjà (« '.$existante->nom.' ») : '
+                    .'modifiez-la plutôt que d’en créer une autre.',
+            ]);
+        }
     }
 
     /** @return array<string, mixed> */
