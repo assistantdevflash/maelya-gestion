@@ -26,7 +26,7 @@ class SportCoursController extends Controller
 
         $inscriptions = SportCoursInscription::query()
             ->whereDate('date_seance', $date->toDateString())
-            ->with(['membre.client', 'cours'])
+            ->with(['membre.client', 'cours', 'passage'])
             ->get()
             ->groupBy('cours_id');
 
@@ -118,12 +118,23 @@ class SportCoursController extends Controller
         ]);
 
         try {
-            $service->marquerPresence($inscription, $data['statut'], $request->user());
+            $presence = $service->marquerPresence($inscription, $data['statut'], $request->user());
         } catch (\InvalidArgumentException $e) {
             return back()->with('error', $e->getMessage());
         }
 
         $libelle = SportCoursInscription::STATUTS[$data['statut']] ?? $data['statut'];
+        $passage = $presence->passage;
+
+        // Séance non couverte par la formule : on annonce le montant restant
+        // pour que le comptoir l'encaisse tout de suite depuis la feuille.
+        if ($data['statut'] === 'present' && $passage && $passage->montant_restant > 0) {
+            return back()->with(
+                'success',
+                'Présence enregistrée : '.$libelle.'. Séance à encaisser : '
+                .number_format($passage->montant_restant, 0, ',', ' ').' F.'
+            );
+        }
 
         return back()->with('success', 'Présence enregistrée : '.$libelle.'.');
     }

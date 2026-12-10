@@ -105,8 +105,19 @@
                                 <div class="min-w-0">
                                     <span class="font-medium text-gray-900 dark:text-white">{{ $ins->membre?->nom_complet }}</span>
                                     <span class="text-[11px] text-gray-400">({{ $ins->membre?->numero }})</span>
+                                    @if($ins->statut === 'present' && $ins->passage)
+                                        @if($ins->passage->montant_restant > 0)
+                                            <span class="ml-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                                                · {{ number_format($ins->passage->montant_restant, 0, ',', ' ') }} F à encaisser
+                                            </span>
+                                        @else
+                                            <span class="ml-1 text-[11px] text-emerald-600 dark:text-emerald-400">
+                                                · {{ $ins->passage->abonnement_id ? 'couvert par l’abonnement' : 'payé' }}
+                                            </span>
+                                        @endif
+                                    @endif
                                 </div>
-                                <div class="flex items-center gap-2">
+                                <div class="flex flex-wrap items-center gap-2">
                                     <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full
                                         {{ $ins->statut === 'present' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' : '' }}
                                         {{ $ins->statut === 'inscrit' ? 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-200' : '' }}
@@ -123,6 +134,20 @@
                                             @csrf
                                             <input type="hidden" name="statut" value="absent">
                                             <button type="submit" class="text-xs text-gray-400 hover:underline">Absent</button>
+                                        </form>
+                                    @endif
+                                    @if($ins->statut === 'present' && $ins->passage && $ins->passage->montant_restant > 0)
+                                        <form method="POST" action="{{ route('dashboard.sport.passages.paiement', $ins->passage) }}"
+                                              class="flex items-center gap-1.5">
+                                            @csrf
+                                            <input type="number" name="montant" value="{{ $ins->passage->montant_restant }}" min="1" max="{{ $ins->passage->montant_restant }}"
+                                                   class="form-input !w-24 !py-1 text-xs dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                                            <select name="mode" class="form-select !w-auto !py-1 text-xs dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                                                <option value="cash">Espèces</option>
+                                                <option value="mobile_money">Mobile</option>
+                                                <option value="carte">Carte</option>
+                                            </select>
+                                            <button type="submit" class="btn-primary !py-1 !px-2 text-xs">Encaisser</button>
                                         </form>
                                     @endif
                                 </div>

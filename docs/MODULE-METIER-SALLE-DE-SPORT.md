@@ -345,11 +345,12 @@ sert à la feuille de présence et à l'affichage.
 `SportService::inscrire()` :
 - le planning lui-même, avec la date choisie (`POST cours/{cours}/inscrire`) ;
 - la fiche membre : encart « Inscrire à un cours » qui propose les créneaux
-  actifs et retient **la prochaine occurrence** de chacun
-  (`POST membres/{membre}/cours/{cours}`) ;
-- l'accueil / pointage : la liste « Cours du jour » affiche les créneaux du
-  jour avec `inscrits / capacité` et un bouton **Inscrire** actif dès qu'un
-  membre est sélectionné.
+  actifs et retient **la prochaine occurrence** de chacun ;
+- l'accueil : la carte « Cours du jour » liste les créneaux du jour avec
+  `inscrits / capacité` et un bouton **Inscrire** par ligne, qui déplie une
+  recherche de membre autonome (aucune sélection préalable dans le pointage) ;
+- les deux derniers passent par la même route `POST cours/inscrire`
+  (`cours.inscrire-rapide`, membre + cours + date optionnelle).
 
 Règles communes : cours actif, séance non passée, pas de doublon pour le même
 membre et la même date, capacité non dépassée (`inscrit + present`). Si le
@@ -358,8 +359,12 @@ membre a un abonnement en cours dont la formule **n'ouvre pas** les cours
 le comptoir peut passer outre avec l'option **« Inscrire malgré la formule »**
 (`forcer`), la séance sera alors facturée à l'unité.
 
-**Présence.** Bouton **Présent** / **Absent** par inscrit :
-- **Présent** crée le pointage (`type = cours`) via `pointer()` :
+**Présence.** Bouton **Présent** / **Absent** par inscrit. La feuille affiche
+ensuite l'état financier de la séance (« *X* F à encaisser », « payé » ou
+« couvert par l'abonnement ») :
+- **Présent** crée le pointage (`type = cours`) via `pointer()` et le message
+  de confirmation annonce le montant restant le cas échéant :
+
   - abonnement valide **avec** accès aux cours → entrée couverte, une séance
     décomptée du quota ;
   - abonnement valide **sans** accès aux cours, ou aucun abonnement →
@@ -368,6 +373,15 @@ le comptoir peut passer outre avec l'option **« Inscrire malgré la formule »*
     réelle (donc de la recette) une fois encaissé ;
 - **Absent** libère la place (statut `absent`, non compté dans la capacité),
   aucun pointage n'est créé.
+
+**Encaissement d'une séance de cours.** Deux chemins, tous deux avec la même
+règle (vente réelle rattachée au passage, donc comptée une fois dans la
+recette) :
+1. directement dans la feuille de présence, sur la ligne du membre
+   (« *X* F à encaisser » + montant, mode et bouton **Encaisser**) ;
+2. plus tard, sur l'accueil, la ligne du passage « Cours collectif » dans
+   « Entrées du jour » propose les mêmes champs, et le montant apparaît dans
+   la carte « Reste à encaisser ».
 
 **Ce que les cours alimentent ailleurs.** Entrées du jour et « Reste à
 encaisser » de l'accueil (via les passages), quota de séances de l'abonnement,
@@ -458,10 +472,12 @@ cartes :
    cours » avec le montant, le mode d'encaissement et le bouton
    **Encaisser et pointer**. Aucun champ inutile n'est montré avant le choix
    du membre.
-2. **Cours du jour** : créneaux du jour avec heure, coach, `inscrits/capacité`,
-   badge *complet* et bouton **Inscrire** (actif dès qu'un membre est
-   sélectionné) ; l'en-tête rappelle le membre en cours d'inscription et un
-   lien mène au planning complet.
+2. **Cours du jour** : créneaux du jour avec heure, coach, `inscrits/capacité`
+   et badge *complet*. Chaque ligne a son propre bouton **Inscrire** qui
+   déplie une recherche de membre autonome (« Membre à inscrire à *cours* ») :
+   cliquer un résultat inscrit immédiatement, sans dépendre du pointage ni
+   d'une sélection préalable. Une case « Inscrire malgré la formule » permet
+   de facturer la séance à l'unité. Un lien mène au planning complet.
 
 Sous ces cartes, la liste des présents du jour avec leur heure d'arrivée,
 leur type et leur reste à payer.

@@ -375,4 +375,43 @@ class SportCoursTest extends TestCase
 
         $this->assertFalse($cours->fresh()->actif);
     }
+
+    public function test_une_presence_non_couverte_annonce_le_montant_a_encaisser(): void
+    {
+        $user = $this->adminSport();
+        $cours = $this->cours($user);
+        $membre = $this->membre($user);
+        $this->formuleSeance($user, 2000);
+
+        $this->actingAs($user)->post(route('dashboard.sport.cours.inscrire', $cours), [
+            'membre_id' => $membre->id,
+            'date_seance' => now()->toDateString(),
+        ])->assertSessionHas('success');
+
+        $inscription = SportCoursInscription::first();
+
+        $this->actingAs($user)->post(route('dashboard.sport.cours.presence', $inscription), [
+            'statut' => 'present',
+        ])->assertSessionHas('success', fn ($message) => str_contains($message, 'à encaisser')
+            && str_contains($message, '2 000'));
+
+        // La feuille de présence propose l'encaissement direct.
+        $this->actingAs($user)
+            ->get(route('dashboard.sport.cours.index'))
+            ->assertOk()
+            ->assertSee('2 000 F à encaisser')
+            ->assertSee(route('dashboard.sport.passages.paiement', SportPassage::first()), false);
+    }
+
+    public function test_l_accueil_permet_d_inscrire_un_membre_sans_passage_par_le_pointage(): void
+    {
+        $user = $this->adminSport();
+        $cours = $this->cours($user, 5);
+
+        $this->actingAs($user)
+            ->get(route('dashboard.sport.accueil'))
+            ->assertOk()
+            ->assertSee('coursInscription()', false)
+            ->assertSee('Membre à inscrire à « Crossfit »');
+    }
 }
