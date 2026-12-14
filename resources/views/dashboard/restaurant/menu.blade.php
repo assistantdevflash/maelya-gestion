@@ -274,7 +274,7 @@
             <div x-show="modale === 'plat'" x-cloak
                  class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 sm:items-center"
                  style="background: rgba(0,0,0,0.5);" @keydown.escape.window="modale = null">
-                <div class="w-full max-w-lg rounded-2xl bg-white shadow-xl dark:bg-slate-800"
+                <div class="w-full max-w-lg sm:max-w-xl rounded-2xl bg-white shadow-xl dark:bg-slate-800"
                      role="dialog" aria-modal="true" aria-labelledby="titre-modale-plat"
                      @click.outside="modale = null">
                     <div class="flex items-center justify-between border-b border-gray-100 px-4 py-3 dark:border-slate-700">
@@ -294,27 +294,27 @@
                                    placeholder="Poulet braisé, Attiéké poisson…"
                                    class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
                         </div>
-                        <div>
-                            <label class="form-label" for="plat-section">Section *</label>
-                            <select id="plat-section" name="categorie_id" required
-                                    class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
-                                @foreach($sections as $section)
-                                    <option value="{{ $section->id }}"
-                                            @selected(old('_formulaire') === 'plat' && old('categorie_id') === $section->id)>
-                                        {{ $section->nom }}
-                                    </option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div class="grid grid-cols-2 gap-3">
+                        <div class="sm:col-span-2 grid gap-3 sm:grid-cols-3 items-end">
                             <div>
-                                <label class="form-label" for="plat-prix">Prix (FCFA) *</label>
+                                <label class="form-label whitespace-nowrap" for="plat-section">Section *</label>
+                                <select id="plat-section" name="categorie_id" required
+                                        class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                                    @foreach($sections as $section)
+                                        <option value="{{ $section->id }}"
+                                                @selected(old('_formulaire') === 'plat' && old('categorie_id') === $section->id)>
+                                            {{ $section->nom }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div>
+                                <label class="form-label whitespace-nowrap" for="plat-prix">Prix (FCFA) *</label>
                                 <input id="plat-prix" type="number" name="prix" required min="0"
                                        value="{{ old('_formulaire') === 'plat' ? old('prix', 0) : 0 }}"
                                        class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
                             </div>
                             <div>
-                                <label class="form-label" for="plat-duree">Préparation (min)</label>
+                                <label class="form-label whitespace-nowrap" for="plat-duree">Préparation (min)</label>
                                 <input id="plat-duree" type="number" name="duree" min="0" max="480"
                                        value="{{ old('_formulaire') === 'plat' ? old('duree') : '' }}"
                                        class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
