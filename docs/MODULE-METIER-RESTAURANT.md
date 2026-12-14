@@ -131,13 +131,24 @@ Le menu réutilise le catalogue existant (`categories_prestations` +
 
 L'écran **Menu** reprend l'ergonomie des pages Formules / Tarifs :
 
-- bouton **« Nouveau plat »** (formulaire replié au chargement) ;
+- **aucun formulaire visible au chargement** : la création passe par deux
+  fenêtres modales (Alpine), ouvertes à la demande — **« Ajouter une section »**
+  et **« Nouveau plat »** (bouton dans l'en-tête de la page). La modale de
+  section porte deux onglets : **Nouvelle section** et, si le catalogue
+  contient des sections non rattachées, **Rattacher une section existante**.
+  Les modales se ferment par la croix, « Annuler », `Échap` ou un clic à
+  l'extérieur ; le focus est placé sur le premier champ à l'ouverture ;
+- une **erreur de validation** rouvre la modale concernée avec la saisie
+  conservée (champ caché `_formulaire` : `plat`, `section` ou `rattacher`) ;
+- une carte encore vide affiche un état vide qui propose de **créer les
+  sections standard** (Entrées, Plats, Grillades, Boissons, Desserts) ;
 - sections de la carte présentées en puces : chacune porte deux boutons
   **libellés et visibles** — **« Retirer de la carte »** (détache la section
   du module, la catégorie et ses plats sont conservés) et **« Supprimer »** ;
   une section sans plat n'est retirée que par ces actions explicites ;
 - liste groupée par section, avec **Modifier**, **Désactiver / Activer**,
-  **Supprimer** ;
+  **Supprimer** (l'édition d'un plat reste un formulaire déplié dans la
+  ligne) ;
 - un plat désactivé n'apparaît plus dans le formulaire de commande mais reste
   lisible sur les commandes passées (le libellé et le prix sont figés sur la
   ligne).

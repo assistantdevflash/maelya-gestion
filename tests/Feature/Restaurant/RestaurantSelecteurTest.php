@@ -203,4 +203,44 @@ class RestaurantSelecteurTest extends TestCase
             ->assertSee('Supprimer')
             ->assertDontSee('⤺');
     }
+
+    public function test_les_formulaires_du_menu_sont_masques_derriere_des_modales(): void
+    {
+        $section = $this->section('Plats', RestaurantMenuController::MODULE);
+        $this->plat($section, 'Poulet braisé');
+
+        $this->actingAs($this->admin)
+            ->get(route('dashboard.restaurant.menu'))
+            ->assertOk()
+            ->assertSee('Nouveau plat')
+            ->assertSee('Ajouter une section')
+            // Aucune modale ouverte au chargement : les champs ne sont pas affichés d'emblée.
+            ->assertSee('modale: null', false)
+            ->assertSee("modale === 'plat'", false)
+            ->assertSee("modale === 'section'", false);
+    }
+
+    public function test_la_carte_vide_propose_de_creer_les_sections_standard(): void
+    {
+        $this->actingAs($this->admin)
+            ->get(route('dashboard.restaurant.menu'))
+            ->assertOk()
+            ->assertSee('Créer les sections standard')
+            ->assertSee('Aucune section sur la carte');
+    }
+
+    public function test_une_erreur_de_validation_rouvre_la_modale_concernee(): void
+    {
+        $this->section('Plats', RestaurantMenuController::MODULE);
+
+        $this->actingAs($this->admin)
+            ->from(route('dashboard.restaurant.menu'))
+            ->post(route('dashboard.restaurant.menu.sections.store'), ['nom' => '', '_formulaire' => 'section'])
+            ->assertSessionHasErrors('nom');
+
+        $this->actingAs($this->admin)
+            ->get(route('dashboard.restaurant.menu'))
+            ->assertOk()
+            ->assertSee("modale: 'section'", false);
+    }
 }
