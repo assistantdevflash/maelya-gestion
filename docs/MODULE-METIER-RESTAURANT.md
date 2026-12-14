@@ -313,6 +313,93 @@ appliqué en plus compact : un champ de recherche, une liste de résultats
 - **Fiche client** : la timeline existante n'est pas modifiée ; les commandes
   apparaissent via la vente rattachée et la recherche.
 
+### 3.11. Commandes en ligne (vendre les plats sur la boutique)
+
+Un restaurant dont la **boutique en ligne est active** peut proposer ses plats
+en plus de ses produits. La commande en ligne reste une `Commande` boutique
+(paiement, suivi signé, e-mails, Pixel, zones de livraison) et reçoit un
+**miroir** `RestaurantCommande` pour la préparation, la livraison et
+l'encaissement : le restaurant traite tout dans **Commandes**, jusqu'à la
+livraison.
+
+**Côté Menu** — chaque plat porte deux réglages :
+
+- `prestations.visible_boutique` : « Proposer en ligne » (désactivé par défaut) ;
+- `prestations.prix_boutique` : prix en ligne optionnel (repli sur `prix`).
+
+Un bouton **« En ligne »** sur la ligne du plat bascule la visibilité sans
+ouvrir de formulaire ; la modale « Nouveau plat » et le formulaire d'édition
+portent la case « Proposer en ligne » et le champ « Prix en ligne ».
+La page Menu rappelle l'état de la boutique (active ou non, droit d'accès).
+
+**Côté boutique publique**
+
+- la page d'accueil affiche une section **« Notre carte »** avec les plats
+  publiés, groupés par section de la carte, en plus de la grille de produits ;
+- catalogue des plats : `prestations` des sections
+  `categories_prestations.module_metier = 'restaurant'`, `actif = true` et
+  `visible_boutique = true` ;
+- un plat n'a **pas de stock** : la ligne du panier porte un `type`
+  (`produit` ou `plat`) en plus de son `id` ;
+- la recherche filtre produits **et** plats ; un filtre de catégorie produits
+  masque la carte ;
+- le prix est **relu en base** (`prix_boutique` si défini, sinon `prix`) — un
+  prix posté par le navigateur est ignoré ;
+- un établissement sans module restaurant (ou sans plat publié) garde la
+  boutique exactement comme avant.
+
+**Côté restaurant** — à la validation du panier, dès que l'établissement a le
+module `restaurant` actif, un miroir est créé dans `restaurant_commandes` :
+
+- `commande_id` (lien unique vers la commande boutique), `type_service =
+  livraison`, `statut = en_cours`, `statut_paiement` = `impaye` (ou `paye` si le
+  paiement en ligne a déjà été encaissé) ;
+- une ligne par article : plat `en_attente` (part en cuisine), produit `servi`
+  (le bar ne prépare rien) ;
+- une ligne « Frais de livraison » (`servi`) si la boutique facture la
+  livraison : le total restaurant est donc **égal au total payé par le client** ;
+- **aucune sortie de stock côté restaurant** : le stock d'un produit est réservé
+  par la boutique (`CommandeService::reserverStock`) à l'acceptation ;
+- les lignes d'une commande en ligne ne sont pas modifiables (ni ajout ni
+  retrait) : le client a commandé une liste précise.
+
+La fiche commande restaurant affiche un badge **« En ligne »**, le numéro
+boutique (`CMD-…`), le client, le téléphone, l'adresse, la date et le créneau,
+les notes, et un **fil d'étapes** qui pilote le statut de la commande boutique
+(visible par le client sur son lien de suivi) :
+
+| Étape restaurant | Effet boutique |
+|---|---|
+| Accepter la commande | `nouvelle → acceptee` + réservation du stock des produits |
+| Envoyer en cuisine | `acceptee → en_preparation` (accepte d'abord si besoin) |
+| Commande prête (ou toutes les lignes prêtes) | statut restaurant `servie` |
+| Expédier en livraison | `en_preparation → en_livraison` |
+| Marquer livrée | `en_livraison → livree` ; si la commande était payée, statut restaurant `payee` |
+
+**Paiement**
+
+- **À la livraison** : l'encaissement reste celui du module (`encaisser()` crée
+  la `Vente`, reliée par `ventes.restaurant_commande_id`) ; la commande boutique
+  est marquée payée (`payee = true`, `payee_at`, `vente_id`).
+- **En ligne (GeniusPay)** : `CommandeService::encaisser` crée la vente, renseigne
+  `ventes.restaurant_commande_id` et solde la commande restaurant **sans**
+  seconde vente (`montant_paye = montant_total`, `statut_paiement = paye`). La
+  recette du jour n'est donc comptée qu'une fois. La commande reste `en_cours`
+  pour que la cuisine continue de la voir.
+
+**Annulation**
+
+- Côté restaurant : la commande boutique est annulée
+  (`CommandeService::annuler`), le stock réservé est libéré, le miroir passe
+  `annulee` sans second mouvement de stock. Une commande déjà entièrement payée
+  garde la règle existante (avoir obligatoire).
+- Côté client (lien signé) : l'annulation de la commande boutique annule le
+  miroir.
+
+**Non-régression** : les commandes boutique sans miroir (autres types
+d'établissement, restaurants sans module métier) suivent le flux d'avant, sans
+changement.
+
 ---
 
 ## 4. Ce que le module n'apporte pas (volontairement)
@@ -322,7 +409,7 @@ appliqué en plus compact : un champ de recherche, une liste de résultats
 | Plan de salle graphique (glisser-déposer) | la grille par zone suffit à un service ; un éditeur visuel est un chantier à part |
 | Impression automatique en cuisine | dépend d'une imprimante thermique réseau ; l'écran Cuisine le remplace |
 | Gestion des recettes et du coût matière | la vente de produits avec stock est là (§3.5) ; la fiche technique d'un plat (ingrédients, coût matière) est un chantier à part |
-| Commandes en ligne / QR code de table | la boutique en ligne existante couvre déjà la vente à emporter |
+| QR code de table | le parcours en ligne (§3.11) couvre la vente à livrer ; commander à table sans serveur est une autre fonctionnalité |
 | Pourboire par serveur | le pourboire est déjà encaissé par la caisse |
 
 ---
@@ -347,6 +434,19 @@ appliqué en plus compact : un champ de recherche, une liste de résultats
    sortie et toute entrée de stock passent par `StockService`, déjà utilisé par
    la caisse, la boutique et les factures : les règles (verrou, refus si
    insuffisant, traçabilité avant/après) sont identiques.
+8. **`prestations`** : deux colonnes nullables ajoutées, `visible_boutique`
+   (défaut `false`) et `prix_boutique`. Un plat existant reste donc non publié
+   tant que l'utilisateur ne l'a pas coché ; les modules pressing / lavage /
+   salon ignorent ces colonnes.
+9. **`commande_items`** : une colonne nullable ajoutée, `prestation_id` (index,
+   `nullOnDelete`). Un article sans `prestation_id` reste un produit : le
+   tunnel d'avant est inchangé.
+10. **`restaurant_commandes`** : une colonne nullable ajoutée, `commande_id`
+    (unique, `nullOnDelete`). Les commandes existantes ont `commande_id` NULL :
+    elles se comportent exactement comme avant.
+11. **`BoutiqueController` / `CommandeService`** : le comportement ne diffère
+    que lorsqu'une `Commande` est reliée à une commande restaurant (miroir
+    existant) ; sinon, rien ne change.
 
 ---
 
@@ -386,8 +486,9 @@ Contraintes : unique `(institut_id, nom)`, index `(institut_id, active)`.
 | `institut_id` | uuid | établissement |
 | `client_id` | uuid nullable | client identifié |
 | `table_id` | uuid nullable | table (sur place) |
-| `user_id` | uuid | serveur / caissier ayant ouvert la commande |
+| `user_id` | uuid | serveur / caissier ayant ouvert la commande (propriétaire pour une commande en ligne) |
 | `numero` | string(30) | `R-YYMMDD-0001`, unique par établissement |
+| `commande_id` | uuid nullable | commande boutique d'origine (§3.11), unique, `nullOnDelete` |
 | `type_service` | string(20) | `sur_place`, `emporter`, `livraison` |
 | `couverts` | integer | nombre de couverts |
 | `statut` | string(20) | `en_cours`, `servie`, `payee`, `annulee` |
@@ -459,6 +560,18 @@ qu'on l'appelle depuis l'intérieur du modèle : `$this->table` renvoie la chaî
 
 Colonne nullable, indexée, `nullOnDelete` : la vente survit à la suppression de
 la commande, comme pour le pressing et le lavage.
+
+### 6.6. Colonnes des commandes en ligne
+
+| Table | Colonne | Type | Description |
+|---|---|---|---|
+| `prestations` | `visible_boutique` | boolean nullable | plat publié sur la boutique (défaut faux) |
+| `prestations` | `prix_boutique` | integer nullable | prix en ligne ; NULL → `prix` |
+| `commande_items` | `prestation_id` | uuid nullable | plat commandé en ligne (`nullOnDelete`), exclusif avec `produit_id` |
+| `restaurant_commandes` | `commande_id` | uuid nullable | commande boutique d'origine (unique, `nullOnDelete`) |
+
+`Prestation::prixBoutique()` renvoie `prix_boutique ?: prix` : un seul point de
+vérité pour la boutique et pour les tests.
 
 ---
 
@@ -656,6 +769,44 @@ fois le même stock.
 validées deviennent des avoirs (`AvoirService`), la commande passe `annulee`
 avec horodatage, auteur et motif. La table est libérée.
 
+Pour une commande **en ligne** (`commande_id` non nul) : le stock est géré par
+la boutique, donc `annuler()` ne remet **pas** les produits en stock une
+seconde fois ; il appelle `CommandeService::annuler()` (qui libère le stock
+réservé) puis annule le miroir.
+
+### 7.7. Commandes en ligne : pont boutique ↔ restaurant
+
+Service dédié `App\Services\RestaurantEnLigneService` :
+
+| Méthode | Rôle |
+|---|---|
+| `creerDepuisCommande(Commande)` | crée le miroir `RestaurantCommande` + lignes (+ frais de livraison). Ne fait rien si le module restaurant n'est pas actif ou si un miroir existe déjà |
+| `accepter(RestaurantCommande)` | `nouvelle → acceptee` + `reserverStock()` |
+| `demarrerPreparation(RestaurantCommande)` | accepte si besoin puis `acceptee → en_preparation` |
+| `expedier(RestaurantCommande)` | `en_preparation → en_livraison` |
+| `livrer(RestaurantCommande)` | `en_livraison → livree` ; passe le miroir `servie` puis `payee` s'il était déjà soldé |
+| `annuler(RestaurantCommande, motif)` | annule la commande boutique |
+| `annulerMiroir(Commande)` | annule le miroir quand le client annule sa commande |
+| `solderEnLigne(Commande, Vente)` | paiement en ligne : solde le miroir sans nouvelle vente |
+| `solderEnRestaurant(RestaurantCommande, Vente)` | encaissement restaurant : marque la commande boutique payée |
+
+Points d'appel :
+
+- `BoutiqueController::commander()` → `creerDepuisCommande()` juste après la
+  création des `CommandeItem` ;
+- `RestaurantService::envoyerEnCuisine()` / `envoyerLigneEnCuisine()` →
+  `demarrerPreparation()` quand `commande_id` est renseigné ;
+- `RestaurantService::encaisser()` → `solderEnRestaurant()` ;
+- `CommandeService::encaisser()` → renseigne `ventes.restaurant_commande_id` et
+  appelle `solderEnLigne()` ;
+- `CommandeService::annuler()` → `annulerMiroir()` ;
+- `RestaurantService::annuler()` → `annuler()` du pont (et pas de remise en
+  stock locale).
+
+Le pont est idempotent : chaque avancée compare le statut courant au statut
+cible et ne fait rien s'il est déjà atteint (ou terminal : `annulee`,
+`refusee`, `livree`).
+
 ---
 
 ## 8. Procédure technique d'implémentation
@@ -780,6 +931,30 @@ dans la sidebar.
 5. `npm run build` **en local**, puis commit de `public/build`
 6. `./vendor/bin/pint app/... tests/Feature/Restaurant`
 
+### Étape 10 — Commandes en ligne (§3.11)
+
+1. **Migrations** (idempotentes, colonnes nullables) :
+   `prestations.visible_boutique` + `prix_boutique`,
+   `commande_items.prestation_id`, `restaurant_commandes.commande_id`
+   (unique, `nullOnDelete`).
+2. **Modèles** : `Prestation` (`visible_boutique`, `prix_boutique`,
+   `prixBoutique()`), `CommandeItem` (`prestation_id`),
+   `Commande::restaurantCommande()` / `RestaurantCommande::commandeBoutique()`.
+3. **Service** `RestaurantEnLigneService` (§7.7) et branchements :
+   `BoutiqueController::commander()`, `CommandeService`, `RestaurantService`.
+4. **Boutique publique** : `platsBoutique()` dans `BoutiqueController`,
+   catalogue mixte (`$catalogue` avec `type`), validation `type` +
+   `prestation_id`, section « Notre carte » dans `boutique/index.blade.php`,
+   champs `type` dans `boutique/commander.blade.php`.
+5. **Menu restaurant** : `toggleEnLigne` (route
+   `dashboard.restaurant.menu.plats.en-ligne`), champs dans
+   `storePlat` / `updatePlat`, bouton « En ligne » et champs dans la vue.
+6. **Fiche commande** : encart « Livraison » + fil d'étapes
+   (`commandes.en-ligne.accepter`, `…expedier`, `…livrer`), gardes
+   interdisant l'ajout/retrait de lignes sur une commande en ligne,
+   badge « En ligne » dans la liste.
+7. **Tests** : `tests/Feature/Restaurant/RestaurantCommandeEnLigneTest.php`.
+
 ---
 
 ## 9. Tests prévus
@@ -795,6 +970,7 @@ dans la sidebar.
 | `tests/Feature/Restaurant/RestaurantProduitTest.php` | vente d'un produit dans la commande (ligne `servi`, prix en base, prix promo), prix falsifié ignoré, sortie de stock tracée (`mouvements_stock`), refus si stock insuffisant sans créer de ligne, produit d'un autre établissement refusé, produit absent de l'écran Cuisine et du bouton d'envoi, retour en stock au retrait de la ligne et à l'annulation, produits en rupture grisés dans le formulaire |
 | `tests/Feature/Restaurant/RestaurantRemiseTest.php` | code en pourcentage et avoir en montant fixe, code inconnu / épuisé refusé sans créer de commande, code réservé à un client, avoir lié passé en `utilise`, plafond au brut, répercussion sur le pourcentage quand on ajoute un plat, montant fixe inchangé, dépassement d'encaissement refusé, rattachement de l'utilisation à la vente, libération du code à l'annulation, endpoint de vérification (200 / 422), présence du champ dans le formulaire, affichage sur la fiche |
 | `tests/Feature/Restaurant/RestaurantCommandeRepriseTest.php` | oublier la table conserve les plats (lignes, notes), le type de service, la table choisie, le client et le code (remise recalculée) ; code invalide non rechargé ; aucune commande créée ; contrôle de la table présent dans la page (sans aller-retour) |
+| `tests/Feature/Restaurant/RestaurantCommandeEnLigneTest.php` | bascule « En ligne » sur un plat, prix en ligne (repli sur `prix`), plat publié visible sur la boutique, plat non publié absent, commande publique avec plat → `commande_items.prestation_id` + miroir `RestaurantCommande` (lignes, frais de livraison, total), prix falsifié ignoré, bouton d'étape (accepter, expédier, livrer), réservation du stock à l'acceptation, envoi en cuisine → boutique `en_preparation`, encaissement restaurant → vente + commande boutique payée, paiement en ligne → miroir soldé sans seconde vente, annulation restaurant / client, non-régression : établissement sans module (aucun miroir), produit seul dans un restaurant, garde de modification des lignes |
 
 Total livré : **93 tests, 428 assertions** pour le module restaurant (dont 17
 sur les codes de réduction et 7 sur la reprise de la saisie).
@@ -861,6 +1037,22 @@ chargement ; il reste au catalogue, dans le stock et vendable en caisse.
    `sortie_vente` / motif `commande_restaurant` dans **Mouvements de stock**.
 4. À 0, le produit est grisé : il faut réapprovisionner
    (**Produits** → entrée de stock) avant de le revendre.
+
+### Vendre les plats en ligne
+
+1. **Boutique en ligne** : activer la boutique (**Configuration** →
+   « Boutique active ») et vérifier que l'option boutique est payée (ou que le
+   plan l'inclut).
+2. **Menu** : sur chaque plat à publier, cliquer **« En ligne »** (ou cocher
+   « Proposer en ligne » dans le formulaire) ; renseigner un **prix en ligne**
+   si le prix livré diffère du prix sur place.
+3. Le client voit la section **« Notre carte »** sur `/shop/{slug}` et peut
+   commander.
+4. La commande arrive dans **Restaurant → Commandes** avec le badge
+   **« En ligne »** : suivre le fil d'étapes (Accepter → Envoyer en cuisine →
+   Commande prête → Expédier en livraison → Marquer livrée), puis encaisser si
+   le client n'a pas payé en ligne.
+5. Le client suit l'avancement sur son lien de suivi signé (statuts boutique).
 
 ### Désactiver le module
 

@@ -8,7 +8,12 @@
                 <div class="min-w-0">
                     <h1 class="truncate text-2xl font-display font-bold text-gray-900 dark:text-white tracking-tight">#{{ $commande->numero }}</h1>
                     <p class="text-sm text-gray-500 dark:text-slate-400 mt-0.5">
-                        {{ $commande->emplacement_label }} · {{ $commande->couverts }} couvert(s) · {{ $commande->type_service_label }}
+                        @if($commande->commande_id)
+                            <span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide bg-primary-100 text-primary-700 dark:bg-primary-900/40 dark:text-primary-300 align-middle">En ligne</span>
+                            {{ $commande->commandeBoutique?->numero }} · Livraison
+                        @else
+                            {{ $commande->emplacement_label }} · {{ $commande->couverts }} couvert(s) · {{ $commande->type_service_label }}
+                        @endif
                     </p>
                 </div>
             </div>
@@ -47,13 +52,13 @@
 
                 @if($commande->statut === 'en_cours')
                     <form method="POST" action="{{ route('dashboard.restaurant.commandes.servie', $commande) }}"
-                          data-confirm="Confirmer que les plats ont été remis au client ?">
+                          data-confirm="{{ $commande->commande_id ? 'Confirmer que la commande est prête à partir en livraison ?' : 'Confirmer que les plats ont été remis au client ?' }}">
                         @csrf
-                        <button type="submit" title="Plats remis au client"
-                                aria-label="Plats remis au client"
+                        <button type="submit" title="{{ $commande->commande_id ? 'Commande prête' : 'Plats remis au client' }}"
+                                aria-label="{{ $commande->commande_id ? 'Commande prête' : 'Plats remis au client' }}"
                                 class="btn-primary text-sm !px-3 sm:!px-4 min-w-[2.5rem] min-h-[2.5rem]">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                            <span class="hidden sm:inline">Plats remis au client</span>
+                            <span class="hidden sm:inline">{{ $commande->commande_id ? 'Commande prête' : 'Plats remis au client' }}</span>
                         </button>
                     </form>
                 @endif
@@ -127,7 +132,7 @@
                                         </form>
                                     @endif
                                     <span class="ml-auto text-sm font-semibold text-gray-900 dark:text-white sm:ml-0">{{ number_format($ligne->sous_total, 0, ',', ' ') }} F</span>
-                                    @if($commande->est_ouverte && in_array(auth()->user()->role, ['admin', 'gerant'], true))
+                                    @if($commande->est_ouverte && ! $commande->commande_id && in_array(auth()->user()->role, ['admin', 'gerant'], true))
                                         <form method="POST" action="{{ route('dashboard.restaurant.commandes.ligne.destroy', [$commande, $ligne]) }}"
                                               data-confirm="Retirer « {{ $ligne->designation }} » de la commande ?">
                                             @csrf
@@ -165,7 +170,11 @@
                     </div>
                 </div>
 
-                @if($commande->est_ouverte)
+                @if($commande->est_ouverte && $commande->commande_id)
+                    <p class="text-xs text-gray-500 dark:text-slate-400">
+                        Commande en ligne : la liste des articles a été fixée par le client et ne peut pas être modifiée ici.
+                    </p>
+                @elseif($commande->est_ouverte)
                     <div id="ajouter-plat" class="card p-5 space-y-3">
                         <div>
                             <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Ajouter un article</h2>
@@ -296,6 +305,85 @@
 
             {{-- Paiement et historique --}}
             <div class="space-y-5">
+                @if($commande->commande_id && $commande->commandeBoutique)
+                    @php
+                        $commandeEnLigne = $commande->commandeBoutique;
+                        $libellesEnLigne = [
+                            'nouvelle' => 'Nouvelle',
+                            'acceptee' => 'Acceptée',
+                            'en_preparation' => 'En préparation',
+                            'en_livraison' => 'En livraison',
+                            'livree' => 'Livrée',
+                            'annulee' => 'Annulée',
+                            'refusee' => 'Refusée',
+                        ];
+                        $statutEnLigne = $commandeEnLigne->statut;
+                    @endphp
+                    <div class="card p-5 space-y-3">
+                        <div class="flex items-center justify-between gap-2">
+                            <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Livraison</h2>
+                            <span class="inline-flex px-2.5 py-1 rounded-full text-[11px] font-semibold
+                                {{ $statutEnLigne === 'livree' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' : '' }}
+                                {{ in_array($statutEnLigne, ['annulee', 'refusee'], true) ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300' : '' }}
+                                {{ ! in_array($statutEnLigne, ['livree', 'annulee', 'refusee'], true) ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300' : '' }}">
+                                {{ $libellesEnLigne[$statutEnLigne] ?? ucfirst((string) $statutEnLigne) }}
+                            </span>
+                        </div>
+
+                        <div class="space-y-1.5 text-sm text-gray-600 dark:text-slate-300">
+                            <p>Client : <strong>{{ $commandeEnLigne->client_prenom }} {{ $commandeEnLigne->client_nom }}</strong></p>
+                            <p>Téléphone :
+                                <a href="tel:{{ $commandeEnLigne->client_telephone }}" class="font-semibold text-primary-600 dark:text-primary-400">{{ $commandeEnLigne->client_telephone }}</a>
+                            </p>
+                            @if($commandeEnLigne->client_email)
+                                <p class="break-all text-xs">{{ $commandeEnLigne->client_email }}</p>
+                            @endif
+                            <p>Adresse : <strong class="break-words">{{ $commandeEnLigne->client_adresse }}</strong></p>
+                            @if($commandeEnLigne->date_livraison_prevue || $commandeEnLigne->creneau_livraison)
+                                <p>
+                                    Créneau :
+                                    <strong>
+                                        @if($commandeEnLigne->date_livraison_prevue){{ $commandeEnLigne->date_livraison_prevue->format('d/m/Y') }}@endif
+                                        @if($commandeEnLigne->creneau_livraison){{ $commandeEnLigne->creneau_livraison }}@endif
+                                    </strong>
+                                </p>
+                            @endif
+                            @if((int) $commandeEnLigne->frais_livraison > 0)
+                                <p>Frais de livraison : <strong>{{ number_format((int) $commandeEnLigne->frais_livraison, 0, ',', ' ') }} F</strong></p>
+                            @endif
+                        </div>
+
+                        @if($statutEnLigne === 'nouvelle')
+                            <form method="POST" action="{{ route('dashboard.restaurant.commandes.en-ligne.accepter', $commande) }}">
+                                @csrf
+                                <button type="submit" class="btn-primary w-full text-sm">Accepter la commande</button>
+                            </form>
+                        @elseif(in_array($statutEnLigne, ['acceptee', 'en_preparation'], true))
+                            <form method="POST" action="{{ route('dashboard.restaurant.commandes.en-ligne.expedier', $commande) }}"
+                                  data-confirm="Confirmer le départ en livraison ?">
+                                @csrf
+                                <button type="submit" class="btn-primary w-full text-sm">Expédier en livraison</button>
+                            </form>
+                        @elseif($statutEnLigne === 'en_livraison')
+                            <form method="POST" action="{{ route('dashboard.restaurant.commandes.en-ligne.livrer', $commande) }}"
+                                  data-confirm="Confirmer la livraison de la commande ?">
+                                @csrf
+                                <button type="submit" class="btn-primary w-full text-sm">Marquer livrée</button>
+                            </form>
+                        @elseif($statutEnLigne === 'livree')
+                            <p class="text-xs text-emerald-600 dark:text-emerald-400">Commande livrée au client.</p>
+                        @else
+                            <p class="text-xs text-red-600 dark:text-red-400">Commande en ligne annulée.</p>
+                        @endif
+
+                        @if(! in_array($statutEnLigne, ['livree', 'annulee', 'refusee'], true))
+                            <p class="text-[11px] text-gray-400 dark:text-slate-500">
+                                Le client suit l'avancement sur son lien de suivi.
+                            </p>
+                        @endif
+                    </div>
+                @endif
+
                 <div class="card p-5 space-y-3">
                     <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Paiement</h2>
 

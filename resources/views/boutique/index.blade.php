@@ -176,6 +176,45 @@
             </div>
         </div>
 
+        {{-- Carte du restaurant (§3.11) : plats publiés, groupés par section.
+             Rendue côté serveur pour rester lisible sans JavaScript ; Alpine ne
+             sert qu'au panier. --}}
+        @if(($platsParSection ?? collect())->isNotEmpty())
+            <section class="mb-10 space-y-5" aria-label="Notre carte">
+                <div>
+                    <h2 class="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">Notre carte</h2>
+                    <p class="text-sm text-gray-500 dark:text-slate-400 mt-0.5">Nos plats, livrés à domicile.</p>
+                </div>
+
+                @foreach($platsParSection as $sectionCarte => $platsDeLaSection)
+                    <div class="space-y-3">
+                        <h3 class="text-sm font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">{{ $sectionCarte }}</h3>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+                            @foreach($platsDeLaSection as $plat)
+                                <div class="bg-white dark:bg-slate-800 rounded-2xl border border-gray-200 dark:border-slate-700 p-4 flex items-start gap-3">
+                                    <div class="min-w-0 flex-1">
+                                        <h4 class="font-semibold text-gray-900 dark:text-white text-sm sm:text-base">{{ $plat->nom }}</h4>
+                                        @if($plat->description)
+                                            <p class="text-xs text-gray-500 dark:text-slate-400 line-clamp-2 mt-0.5">{{ $plat->description }}</p>
+                                        @endif
+                                        <p class="mt-2 text-base sm:text-lg font-bold boutique-accent">
+                                            {{ number_format($plat->prixBoutique(), 0, ',', ' ') }} <span class="text-sm font-normal">F</span>
+                                        </p>
+                                    </div>
+                                    <button type="button" @click="ajouterAuPanier('{{ $plat->id }}')"
+                                            aria-label="Ajouter {{ $plat->nom }} au panier"
+                                            class="boutique-btn inline-flex items-center gap-1 px-3 py-2 rounded-xl font-medium text-sm shadow-md hover:shadow-lg transition-all hover:scale-105 shrink-0">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
+                                        <span class="hidden sm:inline">Ajouter</span>
+                                    </button>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                @endforeach
+            </section>
+        @endif
+
         {{-- Grille produits — RENDUE CÔTÉ SERVEUR.
              Les produits sont donc toujours visibles, même si le JavaScript
              (Alpine) ne se charge pas ou échoue. Alpine ne sert plus qu'au
@@ -463,8 +502,8 @@
                 fraisLivraison: {{ $institut->boutique_frais_livraison ?? 0 }},
                 toast: { show: false, message: '' },
                 // Seule la page affichée est transmise : le panier n'a besoin
-                // que des articles visibles.
-                produits: @json($produitsJson),
+                // que des articles visibles (produits + plats de la carte).
+                produits: @json(($produitsJson ?? collect())->concat($platsJson ?? collect())),
 
                 init() {
                     this.panier = this.lirePanier();
@@ -506,7 +545,13 @@
                         const produit = this.produits.find(p => String(p.id) === String(item.id));
                         if (!produit) return item;
 
-                        const fusion = { ...item, nom: produit.nom, prix: produit.prix, stock: produit.stock };
+                        const fusion = {
+                            ...item,
+                            type: produit.type || item.type || 'produit',
+                            nom: produit.nom,
+                            prix: produit.prix,
+                            stock: produit.stock,
+                        };
                         const max = this.stockMax(fusion);
                         if (max !== Infinity) {
                             fusion.quantite = Math.min(fusion.quantite, max);

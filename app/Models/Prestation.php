@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Traits\Auditable;
 use App\Traits\BelongsToInstitut;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -9,7 +10,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Prestation extends Model
 {
-    use \App\Traits\Auditable, \App\Traits\EnregistreActivite, BelongsToInstitut, HasUuids, SoftDeletes;
+    use \App\Traits\EnregistreActivite, Auditable, BelongsToInstitut, HasUuids, SoftDeletes;
 
     public function auditLabel(): string
     {
@@ -17,12 +18,15 @@ class Prestation extends Model
     }
 
     protected $fillable = [
-        'institut_id', 'categorie_id', 'nom', 'prix', 'duree', 'description', 'actif',
+        'institut_id', 'categorie_id', 'nom', 'prix', 'prix_boutique', 'duree', 'description',
+        'actif', 'visible_boutique',
     ];
 
     protected $casts = [
         'actif' => 'boolean',
+        'visible_boutique' => 'boolean',
         'prix' => 'integer',
+        'prix_boutique' => 'integer',
         'duree' => 'integer',
     ];
 
@@ -63,6 +67,21 @@ class Prestation extends Model
     public function scopeActif($query)
     {
         return $query->where('actif', true);
+    }
+
+    /** Plats publiés sur la boutique en ligne du restaurant. */
+    public function scopeVisibleBoutique($query)
+    {
+        return $query->where('visible_boutique', true);
+    }
+
+    /**
+     * Prix facturé en ligne : le prix « boutique » s'il est défini, sinon le
+     * prix de la carte. Un seul point de vérité pour la boutique et les tests.
+     */
+    public function prixBoutique(): int
+    {
+        return $this->prix_boutique !== null ? (int) $this->prix_boutique : (int) $this->prix;
     }
 
     public function getPrixFormateAttribute(): string

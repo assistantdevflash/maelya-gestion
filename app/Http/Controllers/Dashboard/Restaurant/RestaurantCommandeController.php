@@ -5,12 +5,15 @@ namespace App\Http\Controllers\Dashboard\Restaurant;
 use App\Http\Controllers\Controller;
 use App\Models\CategoriePrestation;
 use App\Models\Client;
+use App\Models\CodeReduction;
+use App\Models\Commande;
 use App\Models\Prestation;
 use App\Models\Produit;
 use App\Models\RestaurantCommande;
 use App\Models\RestaurantCommandeLigne;
 use App\Models\RestaurantTable;
 use App\Models\Vente;
+use App\Services\RestaurantEnLigneService;
 use App\Services\RestaurantService;
 use App\Services\RestaurantTicketPdfService;
 use Illuminate\Http\Request;
@@ -29,14 +32,22 @@ class RestaurantCommandeController extends Controller
         $date = $request->input('date');
 
         $commandes = RestaurantCommande::query()
-            ->with(['client', 'tableSalle'])
+            ->with(['client', 'tableSalle', 'commandeBoutique'])
             ->when($statut, fn ($q) => $q->where('statut', $statut))
             ->when($date, fn ($q) => $q->whereDate('ouverte_le', $date))
             ->when($search !== '', function ($q) use ($search) {
                 $q->where(function ($q2) use ($search) {
                     $q2->where('numero', 'like', "%{$search}%")
                         ->orWhereHas('tableSalle', fn ($q3) => $q3->where('nom', 'like', "%{$search}%"))
-                        ->orWhereHas('client', fn ($q3) => $q3->recherche($search));
+                        ->orWhereHas('client', fn ($q3) => $q3->recherche($search))
+                        // Commande en ligne : le numéro boutique et le client
+                        // saisi sur la boutique sont aussi cherchables.
+                        ->orWhereHas('commandeBoutique', function ($q3) use ($search) {
+                            $q3->where('numero', 'like', "%{$search}%")
+                                ->orWhere('client_nom', 'like', "%{$search}%")
+                                ->orWhere('client_prenom', 'like', "%{$search}%")
+                                ->orWhere('client_telephone', 'like', "%{$search}%");
+                        });
                 });
             })
             ->latest('ouverte_le')
@@ -155,7 +166,7 @@ class RestaurantCommandeController extends Controller
     /**
      * Réponse JSON décrivant un code appliqué (vérification et rechargement).
      */
-    private function payloadCode(\App\Models\CodeReduction $code, int $brut): array
+    private function payloadCode(CodeReduction $code, int $brut): array
     {
         $remise = $code->calculerRemise($brut);
 
@@ -189,13 +200,89 @@ class RestaurantCommandeController extends Controller
 
     public function show(RestaurantCommande $commande)
     {
-        $commande->load(['lignes.prestation', 'client', 'tableSalle', 'user', 'statuts.user', 'ventes']);
+        $commande->load([
+            'lignes.prestation', 'client', 'tableSalle', 'user', 'statuts.user', 'ventes', 'commandeBoutique',
+        ]);
 
         return view('dashboard.restaurant.commandes.show', [
             'commande' => $commande,
             'menuData' => $this->menu(),
             'produitsData' => $this->produits(),
         ]);
+    }
+
+    /**
+     * Commandes en ligne (§3.11) : accepter la commande.
+     *
+     * Le statut boutique passe « acceptée » et le stock des produits est
+     * réservé ; le client voit l'avancement sur son lien de suivi.
+     */
+    public function enLigneAccepter(RestaurantCommande $commande, RestaurantEnLigneService $enLigne)
+    {
+        if (! $commande->commande_id) {
+            return back()->with('error', 'Cette commande n\'est pas une commande en ligne.');
+        }
+
+        try {
+            $enLigne->accepter($commande);
+        } catch (\InvalidArgumentException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Commande acceptée.');
+    }
+
+    /** Commandes en ligne : expédier (départ en livraison). */
+    public function enLigneExpedier(RestaurantCommande $commande, RestaurantEnLigneService $enLigne)
+    {
+        $boutique = $this->boutiqueEnLigne($commande);
+
+        if (! $boutique) {
+            return back()->with('error', 'Cette commande n\'est pas une commande en ligne.');
+        }
+
+        if (in_array($boutique->statut, ['annulee', 'refusee', 'livree'], true)) {
+            return back()->with('error', 'Cette commande en ligne est terminée.');
+        }
+
+        if (! $commande->lignesPretes()) {
+            return back()->with('error', 'Les plats ne sont pas encore tous prêts : la commande ne peut pas partir en livraison.');
+        }
+
+        try {
+            $enLigne->expedier($commande);
+        } catch (\InvalidArgumentException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Commande expédiée en livraison.');
+    }
+
+    /** Commandes en ligne : marquer livrée. */
+    public function enLigneLivrer(RestaurantCommande $commande, RestaurantEnLigneService $enLigne)
+    {
+        $boutique = $this->boutiqueEnLigne($commande);
+
+        if (! $boutique) {
+            return back()->with('error', 'Cette commande n\'est pas une commande en ligne.');
+        }
+
+        if ($boutique->statut !== 'en_livraison') {
+            return back()->with('error', 'La commande doit d\'abord être expédiée en livraison.');
+        }
+
+        $enLigne->livrer($commande);
+
+        return back()->with('success', 'Commande marquée livrée.');
+    }
+
+    private function boutiqueEnLigne(RestaurantCommande $commande): ?Commande
+    {
+        if (! $commande->commande_id) {
+            return null;
+        }
+
+        return $commande->commandeBoutique()->first();
     }
 
     /**

@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Dashboard\Restaurant;
 
 use App\Http\Controllers\Controller;
 use App\Models\CategoriePrestation;
+use App\Models\Institut;
 use App\Models\Prestation;
 use App\Models\RestaurantCommandeLigne;
+use App\Scopes\InstitutScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
@@ -54,7 +56,26 @@ class RestaurantMenuController extends Controller
             ->orderBy('nom')
             ->get(['id', 'nom', 'module_metier']);
 
-        return view('dashboard.restaurant.menu', compact('sections', 'sectionsDisponibles', 'carteCadree'));
+        // État de la boutique en ligne : sans elle, un plat marqué « En ligne »
+        // ne sera vu par personne. On informe sans bloquer le réglage.
+        $institut = Institut::find(Auth::user()->currentInstitutId());
+        $boutiquePrete = false;
+
+        if ($institut) {
+            $proprietaire = $institut->proprietaireEffectif();
+            $boutiquePrete = (bool) $institut->boutique_active
+                && ($proprietaire ? $proprietaire->hasBoutiqueAccess($institut) : $institut->hasBoutiqueOption());
+        }
+
+        $platsEnLigne = Prestation::query()
+            ->whereHas('categorie', fn ($q) => $q->withoutGlobalScope(InstitutScope::class)
+                ->where('categories_prestations.module_metier', self::MODULE))
+            ->where('visible_boutique', true)
+            ->count();
+
+        return view('dashboard.restaurant.menu', compact(
+            'sections', 'sectionsDisponibles', 'carteCadree', 'boutiquePrete', 'platsEnLigne'
+        ));
     }
 
     public function storePlat(Request $request)
@@ -65,6 +86,8 @@ class RestaurantMenuController extends Controller
             'categorie_id' => ['required', 'uuid'],
             'duree' => ['nullable', 'integer', 'min:0', 'max:480'],
             'description' => ['nullable', 'string', 'max:500'],
+            'prix_boutique' => ['nullable', 'integer', 'min:0'],
+            'visible_boutique' => ['nullable', 'boolean'],
         ]);
 
         $this->verifierSection($data['categorie_id']);
@@ -73,9 +96,11 @@ class RestaurantMenuController extends Controller
             'categorie_id' => $data['categorie_id'],
             'nom' => $data['nom'],
             'prix' => max(0, (int) $data['prix']),
+            'prix_boutique' => $data['prix_boutique'] ?? null,
             'duree' => $data['duree'] ?? null,
             'description' => $data['description'] ?? null,
             'actif' => true,
+            'visible_boutique' => $request->boolean('visible_boutique'),
         ]);
 
         $this->purgerCacheCaisse();
@@ -91,6 +116,8 @@ class RestaurantMenuController extends Controller
             'categorie_id' => ['required', 'uuid'],
             'duree' => ['nullable', 'integer', 'min:0', 'max:480'],
             'description' => ['nullable', 'string', 'max:500'],
+            'prix_boutique' => ['nullable', 'integer', 'min:0'],
+            'visible_boutique' => ['nullable', 'boolean'],
         ]);
 
         $this->verifierSection($data['categorie_id']);
@@ -99,13 +126,29 @@ class RestaurantMenuController extends Controller
             'categorie_id' => $data['categorie_id'],
             'nom' => $data['nom'],
             'prix' => max(0, (int) $data['prix']),
+            'prix_boutique' => $data['prix_boutique'] ?? null,
             'duree' => $data['duree'] ?? null,
             'description' => $data['description'] ?? null,
+            'visible_boutique' => $request->boolean('visible_boutique'),
         ]);
 
         $this->purgerCacheCaisse();
 
         return back()->with('success', 'Plat mis à jour.');
+    }
+
+    /** Publie ou retire un plat de la boutique en ligne (§3.11). */
+    public function toggleEnLigne(Prestation $plat)
+    {
+        $plat->update(['visible_boutique' => ! $plat->visible_boutique]);
+        $this->purgerCacheCaisse();
+
+        return back()->with(
+            'success',
+            $plat->visible_boutique
+                ? '« '.$plat->nom.' » est proposé sur la boutique en ligne.'
+                : '« '.$plat->nom.' » n\'est plus proposé en ligne.'
+        );
     }
 
     public function togglePlat(Prestation $plat)

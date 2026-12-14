@@ -9,6 +9,7 @@ use App\Models\Client;
 use App\Models\Commande;
 use App\Models\CommandeItem;
 use App\Models\Institut;
+use App\Models\Prestation;
 use App\Models\Produit;
 use App\Scopes\InstitutScope;
 use App\Services\NotificationService;
@@ -95,6 +96,51 @@ class BoutiqueController extends Controller
     }
 
     /**
+     * Plats du restaurant publiés sur la boutique (§3.11).
+     *
+     * Réservé au module restaurant : un établissement d'un autre type ne voit
+     * jamais son catalogue de prestations (pressing, lavage…) dans la boutique.
+     */
+    private function platsBoutique(Institut $institut)
+    {
+        return Prestation::withoutGlobalScope(InstitutScope::class)
+            ->where('prestations.institut_id', $institut->id)
+            ->where('prestations.actif', true)
+            ->where('prestations.visible_boutique', true)
+            ->whereHas('categorie', function ($q) use ($institut) {
+                $q->withoutGlobalScope(InstitutScope::class)
+                  ->where('categories_prestations.institut_id', $institut->id)
+                  ->where('categories_prestations.module_metier', 'restaurant');
+            });
+    }
+
+    /**
+     * Carte en ligne, groupée par section de carte.
+     *
+     * Vide hors module restaurant, ou dès qu'un filtre de catégorie produits
+     * est actif : la carte et la boutique ne mélangent pas leurs filtres.
+     */
+    private function platsEnVente(Institut $institut, string $recherche = '', $categorie = null): Collection
+    {
+        if ($categorie || ! $institut->aModule('restaurant')) {
+            return collect();
+        }
+
+        return $this->platsBoutique($institut)
+            ->when($recherche !== '', function ($q) use ($recherche) {
+                $like = '%'.$recherche.'%';
+                $q->where(function ($w) use ($like) {
+                    $w->where('prestations.nom', 'like', $like)
+                      ->orWhere('prestations.description', 'like', $like);
+                });
+            })
+            ->with('categorie')
+            ->orderBy('nom')
+            ->get()
+            ->groupBy(fn ($plat) => $plat->categorie?->nom ?? 'Carte');
+    }
+
+    /**
      * Page principale de la boutique d'un établissement
      */
     public function index(Request $request, string $slug)
@@ -158,6 +204,7 @@ class BoutiqueController extends Controller
 
         // Données du panier : uniquement la page affichée
         $produitsJson = $produits->getCollection()->map(fn ($p) => [
+            'type'               => 'produit',
             'id'                 => $p->id,
             'nom'                => $p->nom,
             'prix'               => $p->prix_promo ?: $p->prix_vente,
@@ -170,6 +217,20 @@ class BoutiqueController extends Controller
             'description_courte' => $p->description_courte,
             'featured'           => (bool) $p->featured,
         ]);
+
+        // Carte du restaurant : plats publiés, groupés par section (§3.11)
+        $platsParSection = $this->platsEnVente($institut, $recherche, $categorie);
+
+        $platsJson = $platsParSection
+            ->flatten(1)
+            ->map(fn ($plat) => [
+                'type'  => 'plat',
+                'id'    => $plat->id,
+                'nom'   => $plat->nom,
+                'prix'  => $plat->prixBoutique(),
+                'stock' => null,
+            ])
+            ->values();
 
         $zonesLivraison = is_array($institut->boutique_zones_livraison)
             ? $institut->boutique_zones_livraison
@@ -188,6 +249,8 @@ class BoutiqueController extends Controller
             'institut'      => $institut,
             'produits'      => $produits,
             'produitsJson'  => $produitsJson,
+            'platsParSection' => $platsParSection,
+            'platsJson'     => $platsJson,
             'categories'    => $categories,
             'compteurs'     => $compteurs,
             'recherche'     => $recherche,
@@ -290,10 +353,23 @@ class BoutiqueController extends Controller
             ->select(['produits.id', 'produits.nom', 'produits.prix_vente', 'produits.prix_promo', 'produits.stock'])
             ->get()
             ->mapWithKeys(fn ($p) => [$p->id => [
+                'type'  => 'produit',
                 'nom'   => $p->nom,
                 'prix'  => (int) ($p->prix_promo ?: $p->prix_vente),
                 'stock' => $p->stock === null ? null : (int) $p->stock,
             ]]);
+
+        // Carte du restaurant : un plat n'a ni stock ni rupture (§3.11).
+        if ($institut->aModule('restaurant')) {
+            foreach ($this->platsBoutique($institut)->get() as $plat) {
+                $catalogue->put($plat->id, [
+                    'type'  => 'plat',
+                    'nom'   => $plat->nom,
+                    'prix'  => $plat->prixBoutique(),
+                    'stock' => null,
+                ]);
+            }
+        }
 
         return view('boutique.commander', compact(
             'institut', 'zones', 'paiementEnLigneDisponible', 'catalogue'
@@ -321,7 +397,9 @@ class BoutiqueController extends Controller
             'notes' => 'nullable|string|max:1000',
             'mode_paiement' => 'nullable|string|max:30',
             'panier' => 'required|array|min:1',
-            'panier.*.produit_id' => 'required|uuid|exists:produits,id',
+            'panier.*.type' => 'nullable|in:produit,plat',
+            'panier.*.produit_id' => 'nullable|uuid',
+            'panier.*.prestation_id' => 'nullable|uuid',
             'panier.*.quantite' => 'required|integer|min:1|max:999',
             'zone_index' => 'nullable|integer|min:0',
             'date_livraison_prevue' => 'nullable|date|after_or_equal:today',
@@ -332,25 +410,28 @@ class BoutiqueController extends Controller
         try {
             DB::beginTransaction();
 
+            // Chaque ligne du panier est soit un produit, soit un plat. `type`
+            // est facultatif (ancien panier, fiche produit) : sans type, la
+            // présence d'un `prestation_id` suffit à reconnaître un plat.
+            $lignesPanier = collect($data['panier'])->map(function (array $item) {
+                $item['type'] = $item['type'] ?? (! empty($item['prestation_id']) ? 'plat' : 'produit');
+
+                return $item;
+            });
+
+            $produitIds = $lignesPanier->where('type', 'produit')->pluck('produit_id')->filter()->unique();
+            $prestationIds = $lignesPanier->where('type', 'plat')->pluck('prestation_id')->filter()->unique();
+
             // Récupérer tous les produits du panier
-            $produitIds = collect($data['panier'])->pluck('produit_id');
             $produits = $this->produitsBoutique($institut, false)
                 ->whereIn('produits.id', $produitIds)
                 ->get()
                 ->keyBy('id');
 
-            // Vérifier les stocks
-            foreach ($data['panier'] as $item) {
-                $produit = $produits->get($item['produit_id']);
-
-                if (!$produit) {
-                    throw new \Exception('Produit non trouvé ou indisponible.');
-                }
-
-                if ($produit->stock < $item['quantite']) {
-                    throw new \Exception("Stock insuffisant pour {$produit->nom}. Disponible : {$produit->stock}");
-                }
-            }
+            // Plats publiés du restaurant : hors module, aucun plat n'est vendable
+            $plats = $prestationIds->isNotEmpty() && $institut->aModule('restaurant')
+                ? $this->platsBoutique($institut)->whereIn('prestations.id', $prestationIds)->get()->keyBy('id')
+                : collect();
 
             // Créer ou récupérer le client — unicité par téléphone OU email
             // (sans le scope « établissement courant » : commande publique)
@@ -380,9 +461,41 @@ class BoutiqueController extends Controller
             $sousTotal = 0;
             $items = [];
 
-            foreach ($data['panier'] as $item) {
-                $produit = $produits->get($item['produit_id']);
-                $quantite = $item['quantite'];
+            foreach ($lignesPanier as $item) {
+                $quantite = (int) $item['quantite'];
+
+                if ($item['type'] === 'plat') {
+                    $plat = $plats->get($item['prestation_id'] ?? null);
+
+                    if (! $plat) {
+                        throw new \Exception('Plat non trouvé ou indisponible.');
+                    }
+
+                    // Prix relu en base : un prix posté par le navigateur est ignoré.
+                    $prixUnitaire = $plat->prixBoutique();
+                    $sousTotal += $prixUnitaire * $quantite;
+
+                    $items[] = [
+                        'prestation_id' => $plat->id,
+                        'nom_snapshot' => $plat->nom,
+                        'prix_snapshot' => $prixUnitaire,
+                        'quantite' => $quantite,
+                        'sous_total' => $prixUnitaire * $quantite,
+                    ];
+
+                    continue;
+                }
+
+                $produit = $produits->get($item['produit_id'] ?? null);
+
+                if (! $produit) {
+                    throw new \Exception('Produit non trouvé ou indisponible.');
+                }
+
+                if ($produit->stock < $quantite) {
+                    throw new \Exception("Stock insuffisant pour {$produit->nom}. Disponible : {$produit->stock}");
+                }
+
                 $prixUnitaire = $produit->prix_promo ?: $produit->prix_vente;
                 $sousTotal += $prixUnitaire * $quantite;
 
@@ -434,6 +547,18 @@ class BoutiqueController extends Controller
             }
 
             DB::commit();
+
+            // Commande en ligne d'un restaurant : le miroir restaurant est créé
+            // pour la préparation, la livraison et l'encaissement (§3.11). Une
+            // erreur ici ne doit pas annuler la commande du client.
+            try {
+                app(\App\Services\RestaurantEnLigneService::class)
+                    ->creerDepuisCommande($commande->fresh('items'));
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::error('[Boutique] miroir restaurant impossible : '.$e->getMessage(), [
+                    'commande' => $commande->numero,
+                ]);
+            }
 
             // Envoyer l'événement Purchase au Pixel Facebook
             \App\Jobs\SendFacebookPurchaseEvent::dispatch($commande);

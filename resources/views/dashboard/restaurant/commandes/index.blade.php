@@ -85,9 +85,14 @@
                     <a href="{{ route('dashboard.restaurant.commandes.show', $commande) }}" class="block p-4 hover:bg-gray-50 dark:hover:bg-slate-800/50 transition">
                         <div class="flex items-start justify-between gap-3">
                             <div class="min-w-0">
-                                <p class="font-semibold text-sm text-gray-900 dark:text-white">#{{ $commande->numero }}</p>
+                                <p class="font-semibold text-sm text-gray-900 dark:text-white">
+                                    #{{ $commande->numero }}
+                                    @if($commande->commande_id)
+                                        <span class="ml-1 inline-flex px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wide bg-primary-100 text-primary-700 dark:bg-primary-900/40 dark:text-primary-300">En ligne</span>
+                                    @endif
+                                </p>
                                 <p class="text-xs text-gray-500 dark:text-slate-400 truncate">
-                                    {{ $commande->emplacement_label }}
+                                    {{ $commande->commande_id ? 'Livraison en ligne' : $commande->emplacement_label }}
                                     · {{ $commande->couverts }} couvert(s)
                                     · {{ $commande->client?->nom_affichage ?? 'Client de passage' }}
                                 </p>
@@ -121,9 +126,14 @@
                         @forelse($commandes as $commande)
                             <tr class="hover:bg-gray-50 dark:hover:bg-slate-800/40 transition cursor-pointer"
                                 onclick="window.location='{{ route('dashboard.restaurant.commandes.show', $commande) }}'">
-                                <td class="px-4 py-3 font-medium text-gray-900 dark:text-white">#{{ $commande->numero }}</td>
+                                <td class="px-4 py-3 font-medium text-gray-900 dark:text-white">
+                                    #{{ $commande->numero }}
+                                    @if($commande->commande_id)
+                                        <span class="ml-1 inline-flex px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wide bg-primary-100 text-primary-700 dark:bg-primary-900/40 dark:text-primary-300">En ligne</span>
+                                    @endif
+                                </td>
                                 <td class="px-4 py-3 text-gray-600 dark:text-slate-300">
-                                    {{ $commande->emplacement_label }}
+                                    {{ $commande->commande_id ? 'Livraison en ligne' : $commande->emplacement_label }}
                                     <span class="text-xs text-gray-400">· {{ $commande->couverts }} cv</span>
                                 </td>
                                 <td class="px-4 py-3 text-gray-600 dark:text-slate-300">{{ $commande->client?->nom_affichage ?? '—' }}</td>

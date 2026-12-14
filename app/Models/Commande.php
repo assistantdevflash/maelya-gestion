@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Facades\DB;
 
 class Commande extends Model
@@ -128,6 +129,16 @@ class Commande extends Model
     public function items(): HasMany
     {
         return $this->hasMany(CommandeItem::class);
+    }
+
+    /**
+     * Commande restaurant dont cette commande boutique est le miroir
+     * (module restaurant, §3.11 de docs/MODULE-METIER-RESTAURANT.md).
+     */
+    public function restaurantCommande(): HasOne
+    {
+        return $this->hasOne(RestaurantCommande::class, 'commande_id')
+            ->withoutGlobalScope(\App\Scopes\InstitutScope::class);
     }
 
     /**

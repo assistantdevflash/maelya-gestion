@@ -29,6 +29,28 @@
 
 ---
 
+## 🍽️ Extension : plats du restaurant en ligne
+
+Depuis le 14/12/2026, une boutique dont l'établissement possède le **module
+restaurant** vend aussi les **plats** publiés depuis l'écran **Menu**
+(`prestations.visible_boutique`, prix en ligne optionnel `prix_boutique`).
+
+- une ligne de panier porte un `type` (`produit` ou `plat`) ; le checkout
+  transmet `produit_id` **ou** `prestation_id` ;
+- `commande_items.prestation_id` référence le plat, le prix est relu en base ;
+- la commande crée un **miroir** `restaurant_commandes` (`commande_id`,
+  `type_service = livraison`) que le restaurant traite dans **Commandes**
+  jusqu'à la livraison ; les statuts de la commande boutique reflètent chaque
+  étape et restent visibles par le client sur son lien de suivi ;
+- paiement en ligne : la vente boutique est rattachée au miroir
+  (`ventes.restaurant_commande_id`), qui est soldé sans seconde vente.
+
+Spécification complète : [MODULE-METIER-RESTAURANT.md](./MODULE-METIER-RESTAURANT.md) §3.11 et §7.7.
+Hors module restaurant (ou sans plat publié), le tunnel décrit dans ce document
+est inchangé.
+
+---
+
 ## 📱 Aperçu rapide : Partage social et UX
 
 ### Liens uniques partageables

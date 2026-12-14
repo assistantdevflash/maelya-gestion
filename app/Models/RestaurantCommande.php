@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Scopes\InstitutScope;
 use App\Traits\Auditable;
 use App\Traits\BelongsToInstitut;
 use App\Traits\EnregistreActivite;
@@ -43,7 +44,7 @@ class RestaurantCommande extends Model
     protected $table = 'restaurant_commandes';
 
     protected $fillable = [
-        'institut_id', 'client_id', 'table_id', 'user_id', 'numero',
+        'institut_id', 'client_id', 'table_id', 'user_id', 'numero', 'commande_id',
         'type_service', 'couverts', 'statut', 'statut_paiement',
         'montant_total', 'montant_paye', 'remise', 'code_reduction_id',
         'notes', 'ouverte_le', 'servie_le',
@@ -99,6 +100,19 @@ class RestaurantCommande extends Model
     public function lignes()
     {
         return $this->hasMany(RestaurantCommandeLigne::class, 'commande_id');
+    }
+
+    /** Commande boutique dont cette commande est le miroir (commande en ligne). */
+    public function commandeBoutique()
+    {
+        return $this->belongsTo(Commande::class, 'commande_id')
+            ->withoutGlobalScope(InstitutScope::class);
+    }
+
+    /** Commande passée en ligne par un client, sans serveur. */
+    public function getEstEnLigneAttribute(): bool
+    {
+        return $this->commande_id !== null;
     }
 
     public function statuts()

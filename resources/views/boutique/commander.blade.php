@@ -124,7 +124,17 @@
 
             <template x-for="(item, index) in panier" :key="index">
                 <div>
-                    <input type="hidden" :name="'panier[' + index + '][produit_id]'" :value="item.id">
+                    {{-- Un article est soit un produit, soit un plat de la carte
+                         (§3.11). Le champ caché vide est ignoré par la validation. --}}
+                    <input type="hidden" :name="'panier[' + index + '][type]'" :value="item.type || 'produit'">
+                    <input type="hidden"
+                           x-show="(item.type || 'produit') === 'produit'"
+                           :disabled="(item.type || 'produit') !== 'produit'"
+                           :name="'panier[' + index + '][produit_id]'" :value="item.id">
+                    <input type="hidden"
+                           x-show="item.type === 'plat'"
+                           :disabled="item.type !== 'plat'"
+                           :name="'panier[' + index + '][prestation_id]'" :value="item.id">
                     <input type="hidden" :name="'panier[' + index + '][quantite]'" :value="item.quantite">
                 </div>
             </template>
@@ -216,6 +226,7 @@ function checkout(zonesData, fraisDefaut) {
                 }
 
                 item.nom = fiche.nom;
+                item.type = fiche.type || item.type || 'produit';
                 conserve.push(item);
             });
 

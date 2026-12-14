@@ -3,11 +3,14 @@
 namespace App\Services;
 
 use App\Models\Commande;
+use App\Models\Institut;
 use App\Models\Produit;
+use App\Models\User;
 use App\Models\Vente;
 use App\Models\VenteItem;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Règles métier des commandes boutique.
@@ -41,9 +44,9 @@ class CommandeService
                 }
 
                 app(StockService::class)->sortir($item->produit, (int) $item->quantite, [
-                    'type'  => StockService::SORTIE_VENTE,
+                    'type' => StockService::SORTIE_VENTE,
                     'motif' => StockService::MOTIF_RESERVATION,
-                    'note'  => 'Réservation commande ' . $commande->numero,
+                    'note' => 'Réservation commande '.$commande->numero,
                 ]);
             }
 
@@ -69,9 +72,9 @@ class CommandeService
                 $produit = Produit::withoutGlobalScopes()->find($item->produit_id);
                 if ($produit) {
                     app(StockService::class)->entrer($produit, (int) $item->quantite, [
-                        'type'  => StockService::ENTREE,
+                        'type' => StockService::ENTREE,
                         'motif' => StockService::MOTIF_LIBERATION,
-                        'note'  => 'Libération commande ' . $commande->numero,
+                        'note' => 'Libération commande '.$commande->numero,
                     ]);
                 }
             }
@@ -94,53 +97,64 @@ class CommandeService
         return DB::transaction(function () use ($commande, $mode) {
             $modeVente = match ($mode ?: $commande->mode_paiement) {
                 'mobile_money', 'en_ligne' => 'mobile_money',
-                'mixte'                    => 'mixte',
-                default                    => 'cash',
+                'mixte' => 'mixte',
+                default => 'cash',
             };
 
             $vente = Vente::create([
-                'institut_id'    => $commande->institut_id,
-                'client_id'      => $commande->client_id,
-                'user_id'        => Auth::id(),
-                'total'          => $commande->total,
-                'montant_paye'   => $commande->total,
-                'mode_paiement'  => $modeVente,
-                'montant_cash'   => $modeVente === 'mobile_money' ? 0 : $commande->total,
+                'institut_id' => $commande->institut_id,
+                'client_id' => $commande->client_id,
+                // Paiement en ligne : la confirmation arrive sans session
+                // (retour prestataire / webhook). `ventes.user_id` est
+                // obligatoire : on rattache la vente au propriétaire.
+                'user_id' => $this->utilisateurFacturation($commande),
+                'total' => $commande->total,
+                'montant_paye' => $commande->total,
+                'mode_paiement' => $modeVente,
+                'montant_cash' => $modeVente === 'mobile_money' ? 0 : $commande->total,
                 'montant_mobile' => $modeVente === 'mobile_money' ? $commande->total : 0,
-                'statut'         => 'validee',
-                'remise'         => 0,
-                'pourboire'      => 0,
+                'statut' => 'validee',
+                'remise' => 0,
+                'pourboire' => 0,
             ]);
 
             $stockDejaSorti = $commande->stockReserve();
 
             foreach ($commande->items as $item) {
+                $estPlat = $item->prestation_id !== null;
+
                 VenteItem::create([
-                    'vente_id'      => $vente->id,
-                    'type'          => 'produit',
-                    'item_id'       => $item->produit_id,
-                    'nom_snapshot'  => $item->nom_snapshot,
+                    'vente_id' => $vente->id,
+                    'type' => $estPlat ? 'prestation' : 'produit',
+                    'item_id' => $estPlat ? $item->prestation_id : $item->produit_id,
+                    'nom_snapshot' => $item->nom_snapshot,
                     'prix_snapshot' => $item->prix_snapshot,
-                    'quantite'      => $item->quantite,
-                    'sous_total'    => $item->sous_total,
+                    'quantite' => $item->quantite,
+                    'sous_total' => $item->sous_total,
                 ]);
 
                 // Commandes antérieures à la réservation : le stock n'est pas
                 // encore sorti, on le décrémente maintenant.
                 if (! $stockDejaSorti && $item->produit) {
                     app(StockService::class)->sortir($item->produit, (int) $item->quantite, [
-                        'type'  => StockService::SORTIE_VENTE,
+                        'type' => StockService::SORTIE_VENTE,
                         'motif' => StockService::MOTIF_RESERVATION,
                     ]);
                 }
             }
 
             $commande->update([
-                'payee'               => true,
-                'payee_at'            => now(),
-                'vente_id'            => $vente->id,
+                'payee' => true,
+                'payee_at' => now(),
+                'vente_id' => $vente->id,
                 'stock_decremente_at' => $commande->stock_decremente_at ?: now(),
             ]);
+
+            // Commande en ligne d'un restaurant : la vente est rattachée au
+            // miroir restaurant, qui est soldé sans créer de seconde vente.
+            if ($this->aUnMiroirRestaurant($commande)) {
+                app(RestaurantEnLigneService::class)->solderEnLigne($commande, $vente);
+            }
 
             return $vente;
         });
@@ -152,11 +166,50 @@ class CommandeService
         DB::transaction(function () use ($commande, $statut, $motif, $par) {
             $commande->changerStatut($statut);
             $commande->update([
-                'annulee_par'      => $par,
+                'annulee_par' => $par,
                 'motif_annulation' => $motif,
             ]);
 
             $this->libererStock($commande);
+
+            // Le miroir restaurant suit l'annulation (sans second mouvement
+            // de stock : il est géré par la boutique).
+            if ($this->aUnMiroirRestaurant($commande)) {
+                app(RestaurantEnLigneService::class)->annulerMiroir($commande);
+            }
         });
+    }
+
+    /**
+     * La commande boutique est-elle le miroir d'une commande restaurant ?
+     *
+     * Les tables restaurant peuvent être absentes d'un déploiement antérieur :
+     * dans ce cas, aucune requête n'est tentée et le flux boutique reste
+     * identique à avant.
+     */
+    private function aUnMiroirRestaurant(Commande $commande): bool
+    {
+        if (! Schema::hasTable('restaurant_commandes')
+            || ! Schema::hasColumn('restaurant_commandes', 'commande_id')) {
+            return false;
+        }
+
+        return $commande->restaurantCommande !== null;
+    }
+
+    /**
+     * Auteur de la vente : l'utilisateur connecté, sinon le propriétaire de
+     * l'établissement (paiement en ligne sans session).
+     */
+    private function utilisateurFacturation(Commande $commande): ?string
+    {
+        if (Auth::id()) {
+            return Auth::id();
+        }
+
+        $institut = Institut::find($commande->institut_id);
+
+        return $institut?->proprietaire_id
+            ?: User::where('institut_id', $commande->institut_id)->value('id');
     }
 }

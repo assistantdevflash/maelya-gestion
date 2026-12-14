@@ -300,6 +300,10 @@ Route::middleware(['auth', 'abonnement.actif', 'email.verifie'])->prefix('dashbo
         Route::post('commandes/{commande}/annuler', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantCommandeController::class, 'annuler'])
             ->middleware('role:admin,gerant')
             ->name('commandes.annuler');
+        // Parcours d'une commande en ligne (miroir boutique) — §3.11.
+        Route::post('commandes/{commande}/en-ligne/accepter', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantCommandeController::class, 'enLigneAccepter'])->name('commandes.en-ligne.accepter');
+        Route::post('commandes/{commande}/en-ligne/expedier', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantCommandeController::class, 'enLigneExpedier'])->name('commandes.en-ligne.expedier');
+        Route::post('commandes/{commande}/en-ligne/livrer', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantCommandeController::class, 'enLigneLivrer'])->name('commandes.en-ligne.livrer');
         Route::get('commandes/{commande}/ticket', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantCommandeController::class, 'ticket'])->name('commandes.ticket');
 
         Route::get('clients/recherche', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantCommandeController::class, 'rechercheClients'])->name('clients.recherche');
@@ -321,6 +325,7 @@ Route::middleware(['auth', 'abonnement.actif', 'email.verifie'])->prefix('dashbo
             Route::post('menu/plats', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantMenuController::class, 'storePlat'])->name('menu.plats.store');
             Route::put('menu/plats/{plat}', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantMenuController::class, 'updatePlat'])->name('menu.plats.update');
             Route::patch('menu/plats/{plat}/toggle', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantMenuController::class, 'togglePlat'])->name('menu.plats.toggle');
+            Route::patch('menu/plats/{plat}/en-ligne', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantMenuController::class, 'toggleEnLigne'])->name('menu.plats.en-ligne');
             Route::delete('menu/plats/{plat}', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantMenuController::class, 'destroyPlat'])->name('menu.plats.destroy');
 
             Route::post('menu/sections/defaut', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantMenuController::class, 'sectionsParDefaut'])->name('menu.sections.defaut');

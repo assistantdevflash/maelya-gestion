@@ -36,6 +36,23 @@
             </div>
         @endif
 
+        @if(! ($boutiquePrete ?? false))
+            <div class="rounded-xl border border-amber-200 dark:border-amber-700/50 bg-amber-50/60 dark:bg-amber-900/20 px-3 py-2">
+                <p class="text-xs text-amber-700 dark:text-amber-300">
+                    La <strong>boutique en ligne</strong> n'est pas active : les plats marqués
+                    « En ligne » ne sont visibles par personne. Activez la boutique pour vendre
+                    la carte en ligne.
+                </p>
+            </div>
+        @elseif(($platsEnLigne ?? 0) === 0)
+            <div class="rounded-xl border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-800/60 px-3 py-2">
+                <p class="text-xs text-gray-600 dark:text-slate-300">
+                    Boutique en ligne prête : cliquez <strong>« En ligne »</strong> sur un plat
+                    pour le proposer à la commande en ligne.
+                </p>
+            </div>
+        @endif
+
         {{-- Sections de la carte --}}
         <div class="card p-5 space-y-4">
             <div class="flex flex-wrap items-start justify-between gap-3">
@@ -142,7 +159,22 @@
                                         @endif
                                     </div>
                                     <div class="flex items-center gap-3 shrink-0">
-                                        <span class="text-sm font-semibold text-gray-900 dark:text-white">{{ number_format($plat->prix, 0, ',', ' ') }} F</span>
+                                        <div class="text-right">
+                                            <span class="block text-sm font-semibold text-gray-900 dark:text-white">{{ number_format($plat->prix, 0, ',', ' ') }} F</span>
+                                            @if($plat->visible_boutique)
+                                                <span class="block text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">En ligne · {{ number_format($plat->prixBoutique(), 0, ',', ' ') }} F</span>
+                                            @endif
+                                        </div>
+                                        <form method="POST" action="{{ route('dashboard.restaurant.menu.plats.en-ligne', $plat) }}">
+                                            @csrf
+                                            @method('PATCH')
+                                            <button type="submit"
+                                                    class="btn btn-ghost btn-sm !px-2 !py-1 min-h-[2rem] whitespace-nowrap {{ $plat->visible_boutique ? 'text-emerald-700 bg-emerald-50 dark:text-emerald-300 dark:bg-emerald-900/30' : 'text-gray-500 dark:text-slate-300' }}"
+                                                    title="{{ $plat->visible_boutique ? 'Retirer de la boutique en ligne' : 'Proposer sur la boutique en ligne' }}"
+                                                    aria-label="{{ $plat->visible_boutique ? 'Retirer « ' . $plat->nom . ' » de la boutique en ligne' : 'Proposer « ' . $plat->nom . ' » sur la boutique en ligne' }}">
+                                                En ligne
+                                            </button>
+                                        </form>
                                         <button type="button" class="text-gray-400 hover:text-primary-600 px-1" title="Modifier"
                                                 onclick="document.getElementById('plat-edit-{{ $plat->id }}').classList.toggle('hidden')">✏️</button>
                                         <form method="POST" action="{{ route('dashboard.restaurant.menu.plats.toggle', $plat) }}">
@@ -166,24 +198,38 @@
                                       class="hidden grid grid-cols-1 sm:grid-cols-12 gap-2 items-end pt-2 border-t border-gray-100 dark:border-slate-700">
                                     @csrf
                                     @method('PUT')
-                                    <div class="sm:col-span-5">
-                                        <input type="text" name="nom" value="{{ $plat->nom }}" required maxlength="150"
+                                    <div class="sm:col-span-4">
+                                        <input type="text" name="nom" value="{{ old('nom', $plat->nom) }}" required maxlength="150"
+                                               aria-label="Désignation"
                                                class="form-input text-sm dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
                                     </div>
-                                    <div class="sm:col-span-3">
-                                        <select name="categorie_id" class="form-input text-sm dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                                    <div class="sm:col-span-2">
+                                        <select name="categorie_id" aria-label="Section"
+                                                class="form-input text-sm dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
                                             @foreach($sections as $choix)
                                                 <option value="{{ $choix->id }}" @selected($choix->id === $plat->categorie_id)>{{ $choix->nom }}</option>
                                             @endforeach
                                         </select>
                                     </div>
                                     <div class="sm:col-span-2">
-                                        <input type="number" name="prix" value="{{ $plat->prix }}" min="0" required
+                                        <input type="number" name="prix" value="{{ old('prix', $plat->prix) }}" min="0" required
+                                               aria-label="Prix sur place" title="Prix sur place"
+                                               class="form-input text-sm dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                                    </div>
+                                    <div class="sm:col-span-2">
+                                        <input type="number" name="prix_boutique" value="{{ old('prix_boutique', $plat->prix_boutique) }}" min="0"
+                                               placeholder="Prix en ligne" aria-label="Prix en ligne"
+                                               title="Prix en ligne (vide : prix sur place)"
                                                class="form-input text-sm dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
                                     </div>
                                     <div class="sm:col-span-2">
                                         <button type="submit" class="btn-primary w-full text-xs py-1.5">Enregistrer</button>
                                     </div>
+                                    <label class="sm:col-span-12 inline-flex items-center gap-2 text-xs text-gray-600 dark:text-slate-300 cursor-pointer">
+                                        <input type="checkbox" name="visible_boutique" value="1" @checked(old('visible_boutique', $plat->visible_boutique))
+                                               class="rounded border-gray-300 text-primary-600 focus:ring-primary-500 dark:bg-slate-700 dark:border-slate-600">
+                                        <span>Proposer sur la boutique en ligne (prix en ligne si renseigné, sinon prix sur place)</span>
+                                    </label>
                                 </form>
                             </div>
                         @endforeach
@@ -319,6 +365,20 @@
                                        value="{{ old('_formulaire') === 'plat' ? old('duree') : '' }}"
                                        class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
                             </div>
+                        </div>
+                        <div class="sm:col-span-2 grid gap-3 sm:grid-cols-2 sm:items-end">
+                            <div>
+                                <label class="form-label whitespace-nowrap" for="plat-prix-boutique">Prix en ligne (FCFA)</label>
+                                <input id="plat-prix-boutique" type="number" name="prix_boutique" min="0"
+                                       placeholder="Prix de la carte"
+                                       value="{{ old('_formulaire') === 'plat' ? old('prix_boutique') : '' }}"
+                                       class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                            </div>
+                            <label class="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-slate-200 min-h-[2.5rem] cursor-pointer">
+                                <input type="checkbox" name="visible_boutique" value="1" @checked(old('_formulaire') === 'plat' && old('visible_boutique'))
+                                       class="rounded border-gray-300 text-primary-600 focus:ring-primary-500 dark:bg-slate-700 dark:border-slate-600">
+                                <span>Proposer en ligne</span>
+                            </label>
                         </div>
                         <div class="sm:col-span-2 flex items-center justify-end gap-2 pt-1">
                             <button type="button" @click="modale = null" class="btn-secondary text-sm">Annuler</button>

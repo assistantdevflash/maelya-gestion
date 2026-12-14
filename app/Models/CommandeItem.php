@@ -13,6 +13,7 @@ class CommandeItem extends Model
     protected $fillable = [
         'commande_id',
         'produit_id',
+        'prestation_id',
         'nom_snapshot',
         'prix_snapshot',
         'quantite',
@@ -36,5 +37,11 @@ class CommandeItem extends Model
     public function produit(): BelongsTo
     {
         return $this->belongsTo(Produit::class);
+    }
+
+    /** Plat du restaurant commandé en ligne (exclusif avec `produit_id`). */
+    public function prestation(): BelongsTo
+    {
+        return $this->belongsTo(Prestation::class);
     }
 }

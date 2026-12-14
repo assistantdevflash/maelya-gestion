@@ -102,6 +102,10 @@ class RestaurantService
             throw new \InvalidArgumentException('Cette commande n\'est plus ouverte.');
         }
 
+        if ($commande->commande_id) {
+            throw new \InvalidArgumentException('Une commande en ligne ne peut pas être modifiée : le client a commandé une liste précise.');
+        }
+
         return DB::transaction(function () use ($commande, $data, $user) {
             $ligne = $this->creerLigne($commande, $data, $commande->institut_id, $user);
 
@@ -129,6 +133,10 @@ class RestaurantService
             throw new \InvalidArgumentException('Cette commande n\'est plus modifiable.');
         }
 
+        if ($commande->commande_id) {
+            throw new \InvalidArgumentException('Une commande en ligne ne peut pas être modifiée.');
+        }
+
         DB::transaction(function () use ($ligne, $commande, $user) {
             $this->remettreEnStock($ligne, 'Retrait ligne commande '.$commande->numero);
             $ligne->delete();
@@ -154,13 +162,21 @@ class RestaurantService
             return 0;
         }
 
-        foreach ($lignes as $ligne) {
-            $ligne->update(['statut' => 'en_preparation', 'envoye_le' => now()]);
-        }
+        return DB::transaction(function () use ($commande, $lignes) {
+            foreach ($lignes as $ligne) {
+                $ligne->update(['statut' => 'en_preparation', 'envoye_le' => now()]);
+            }
 
-        $this->purgerCaches($commande->institut_id);
+            // Commande en ligne : la boutique passe « en préparation » (et
+            // accepte la commande, stock compris, si ce n'est déjà fait).
+            if ($commande->commande_id) {
+                app(RestaurantEnLigneService::class)->demarrerPreparation($commande);
+            }
 
-        return $lignes->count();
+            $this->purgerCaches($commande->institut_id);
+
+            return $lignes->count();
+        });
     }
 
     /**
@@ -189,6 +205,10 @@ class RestaurantService
                 $commande->statut = 'en_cours';
                 $commande->servie_le = null;
                 $commande->save();
+            }
+
+            if ($commande->commande_id) {
+                app(RestaurantEnLigneService::class)->demarrerPreparation($commande);
             }
 
             app(RestaurantTicketPdfService::class)->oublier($commande);
@@ -336,6 +356,10 @@ class RestaurantService
                 'sous_total' => $montant,
             ]);
 
+            if ($commande->commande_id) {
+                app(RestaurantEnLigneService::class)->solderEnRestaurant($commande, $vente);
+            }
+
             // Le code est rattaché à la première vente encaissée, pour que
             // l'historique des remises reste lisible côté caisse.
             if ($commande->code_reduction_id) {
@@ -404,9 +428,23 @@ class RestaurantService
                 ]);
             }
 
-            // Les produits déjà sortis du stock reviennent au frigo.
-            foreach ($commande->lignes()->whereNotNull('produit_id')->get() as $ligne) {
-                $this->remettreEnStock($ligne, 'Annulation commande '.$commande->numero);
+            // Commande en ligne : le stock est celui de la boutique, qui le
+            // libère lui-même ; on n'y touche pas une seconde fois. Le miroir
+            // est marqué annulé avant d'appeler la boutique pour que celle-ci
+            // n'ajoute pas un second événement d'annulation.
+            if ($commande->commande_id) {
+                $commande->statut = 'annulee';
+                $commande->annule_le = now();
+                $commande->annule_par = $user->id;
+                $commande->motif_annulation = $motif;
+                $commande->save();
+
+                app(RestaurantEnLigneService::class)->annuler($commande, $motif);
+            } else {
+                // Les produits déjà sortis du stock reviennent au frigo.
+                foreach ($commande->lignes()->whereNotNull('produit_id')->get() as $ligne) {
+                    $this->remettreEnStock($ligne, 'Annulation commande '.$commande->numero);
+                }
             }
 
             // Le code redevient utilisable : il n'a servi à rien.
