@@ -189,4 +189,18 @@ class RestaurantSelecteurTest extends TestCase
         $this->assertSame(10000, (int) $commande->montant_total);
         $this->assertSame('Bien cuit', $commande->lignes()->first()->notes);
     }
+
+    public function test_la_section_de_la_carte_affiche_un_bouton_retirer_lisible(): void
+    {
+        $this->section('Plats africains', RestaurantMenuController::MODULE);
+
+        $this->actingAs($this->admin)
+            ->get(route('dashboard.restaurant.menu'))
+            ->assertOk()
+            // Bouton libellé (et non un glyphe quasi invisible).
+            ->assertSee('Retirer de la carte')
+            ->assertSee('aria-label="Retirer « Plats africains » de la carte"', false)
+            ->assertSee('Supprimer')
+            ->assertDontSee('⤺');
+    }
 }

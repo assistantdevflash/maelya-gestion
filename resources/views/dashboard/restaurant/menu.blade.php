@@ -56,21 +56,37 @@
 
             <div class="flex flex-wrap gap-2">
                 @foreach($sections as $section)
-                    <div class="inline-flex items-center gap-1 rounded-full border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-800 pl-3 pr-1 py-1 text-xs">
+                    <div class="inline-flex flex-wrap items-center gap-1.5 rounded-xl border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-800 pl-3 pr-1.5 py-1.5 text-xs">
                         <span class="font-medium text-gray-700 dark:text-slate-200">{{ $section->nom }}</span>
                         <span class="text-gray-400 dark:text-slate-500">{{ $section->prestations->count() }}</span>
+
                         @if($section->module_metier === \App\Http\Controllers\Dashboard\Restaurant\RestaurantMenuController::MODULE)
                             <form method="POST" action="{{ route('dashboard.restaurant.menu.sections.detacher', $section) }}"
                                   data-confirm="Retirer « {{ $section->nom }} » de la carte ? Les plats et la catégorie sont conservés.">
                                 @csrf
-                                <button type="submit" class="text-gray-400 hover:text-amber-600 px-1" title="Retirer de la carte">⤺</button>
+                                <button type="submit"
+                                        class="btn btn-ghost btn-sm !px-2 !py-1 min-h-[2rem] text-amber-700 hover:bg-amber-100 dark:text-amber-300 dark:hover:bg-amber-900/30 whitespace-nowrap"
+                                        title="Retirer de la carte" aria-label="Retirer « {{ $section->nom }} » de la carte">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                                    </svg>
+                                    Retirer de la carte
+                                </button>
                             </form>
                         @endif
+
                         <form method="POST" action="{{ route('dashboard.restaurant.menu.sections.destroy', $section) }}"
                               data-confirm="Supprimer la section « {{ $section->nom }} » ?">
                             @csrf
                             @method('DELETE')
-                            <button type="submit" class="text-gray-400 hover:text-red-600 px-1" title="Supprimer">🗑</button>
+                            <button type="submit"
+                                    class="btn btn-ghost btn-sm !px-2 !py-1 min-h-[2rem] text-red-600 hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-900/30 whitespace-nowrap"
+                                    title="Supprimer la section" aria-label="Supprimer la section « {{ $section->nom }} »">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                                </svg>
+                                Supprimer
+                            </button>
                         </form>
                     </div>
                 @endforeach

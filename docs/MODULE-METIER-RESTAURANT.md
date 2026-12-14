@@ -132,8 +132,10 @@ Le menu réutilise le catalogue existant (`categories_prestations` +
 L'écran **Menu** reprend l'ergonomie des pages Formules / Tarifs :
 
 - bouton **« Nouveau plat »** (formulaire replié au chargement) ;
-- bouton **« Nouvelle section »** et gestion des sections (renommer,
-  désactiver, supprimer si vide) ;
+- sections de la carte présentées en puces : chacune porte deux boutons
+  **libellés et visibles** — **« Retirer de la carte »** (détache la section
+  du module, la catégorie et ses plats sont conservés) et **« Supprimer »** ;
+  une section sans plat n'est retirée que par ces actions explicites ;
 - liste groupée par section, avec **Modifier**, **Désactiver / Activer**,
   **Supprimer** ;
 - un plat désactivé n'apparaît plus dans le formulaire de commande mais reste
