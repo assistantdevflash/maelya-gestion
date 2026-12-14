@@ -98,7 +98,8 @@
                                     <div class="mt-1.5 flex flex-wrap gap-1.5">
                                         @foreach($recents as $recent)
                                             @php
-                                                $aboRecent = $recent->abonnementValide();
+                                                $abosRecents = $recent->abonnementsValides();
+                                                $aboRecent = $abosRecents->first();
                                                 $payloadRecent = [
                                                     'id' => $recent->id,
                                                     'nom' => $recent->nom_complet,
@@ -106,6 +107,7 @@
                                                     'telephone' => $recent->client?->telephone,
                                                     'abonnement' => $aboRecent?->libelle,
                                                     'seances_restantes' => $aboRecent?->seancesRestantes(),
+                                                    'abonnements' => $abosRecents->pluck('libelle')->values()->all(),
                                                 ];
                                             @endphp
                                             <button type="button" @click="choisir(@js($payloadRecent))"
@@ -137,6 +139,11 @@
                                class="mt-2 inline-flex flex-wrap items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
                                 ✓ Couvert par <span x-text="abonnement"></span>
                                 <span x-text="seances === null ? ' · séances illimitées' : ' · ' + seances + ' séance(s) restante(s)'"></span>
+                            </p>
+                            <p x-show="autresAbonnements > 0" x-cloak
+                               class="mt-1 text-[11px] text-gray-500 dark:text-slate-400">
+                                <span x-text="autresAbonnements === 1 ? '1 autre abonnement en cours' : autresAbonnements + ' autres abonnements en cours'"></span>,
+                                utilisé ensuite.
                             </p>
                             <p x-show="membreId && !abonnement" x-cloak
                                class="mt-2 block text-[11px] font-semibold text-amber-600 dark:text-amber-400">
@@ -443,6 +450,7 @@
                 membreTelephone: initial?.telephone ?? '',
                 abonnement: initial?.abonnement ?? null,
                 seances: initial?.seances_restantes ?? null,
+                autresAbonnements: initial?.autres_abonnements ?? 0,
                 async chercher() {
                     if (this.q.trim().length < 2) { this.resultats = []; return; }
                     const r = await fetch(`{{ route('dashboard.sport.membres.recherche') }}?q=${encodeURIComponent(this.q)}`, {
@@ -457,6 +465,7 @@
                     this.membreTelephone = m.telephone;
                     this.abonnement = m.abonnement;
                     this.seances = m.seances_restantes ?? null;
+                    this.autresAbonnements = Math.max(0, (m.abonnements?.length ?? 0) - 1);
                     this.resultats = [];
                     this.q = '';
                 },
@@ -467,6 +476,7 @@
                     this.membreTelephone = '';
                     this.abonnement = null;
                     this.seances = null;
+                    this.autresAbonnements = 0;
                     this.q = '';
                     this.resultats = [];
                 },

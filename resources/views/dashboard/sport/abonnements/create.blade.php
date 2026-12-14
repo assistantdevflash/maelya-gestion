@@ -16,6 +16,7 @@
                 'numero' => $membre->numero,
                 'telephone' => $membre->client?->telephone,
                 'abonnement' => $abonnementActif?->libelle,
+                'abonnements' => $abonnementsEnCours->pluck('libelle')->values()->all(),
             ] : null),
             {{ auth()->user()->aFonctionnalite('credits') ? 'true' : 'false' }}
          )">
@@ -105,8 +106,14 @@
                         <p class="text-[11px] text-gray-500 dark:text-slate-400">
                             <span x-text="membreNumero"></span> · <span x-text="membreTelephone || 'sans téléphone'"></span>
                         </p>
-                        <p x-show="abonnementEnCours" x-cloak class="mt-1 text-[11px] text-emerald-600 dark:text-emerald-400">
-                            Abonnement en cours : <span x-text="abonnementEnCours"></span>
+                        <p x-show="abonnementsEnCours.length" x-cloak class="mt-1 text-[11px] text-emerald-600 dark:text-emerald-400">
+                            <span x-text="abonnementsEnCours.length > 1
+                                ? abonnementsEnCours.length + ' abonnements en cours : ' + abonnementsEnCours.join(', ')
+                                : 'Abonnement en cours : ' + abonnementsEnCours[0]"></span>
+                        </p>
+                        <p x-show="abonnementsEnCours.length > 1" x-cloak class="mt-0.5 text-[11px] text-gray-500 dark:text-slate-400">
+                            Ils sont décomptés l’un après l’autre (le plus proche de son échéance d’abord) :
+                            le nouvel abonnement ne sera utilisé qu’ensuite.
                         </p>
                         <button type="button" @click="reinitialiser()" class="mt-2 text-xs text-gray-500 dark:text-slate-400 hover:underline">Changer de membre</button>
                     </div>
@@ -293,6 +300,7 @@
                 membreNumero: membre?.numero ?? '',
                 membreTelephone: membre?.telephone ?? '',
                 abonnementEnCours: membre?.abonnement ?? null,
+                abonnementsEnCours: membre?.abonnements ?? [],
                 formuleId: '',
                 total: 0,
                 mode: 'comptant',
@@ -336,6 +344,7 @@
                     this.membreNumero = m.numero;
                     this.membreTelephone = m.telephone;
                     this.abonnementEnCours = m.abonnement;
+                    this.abonnementsEnCours = m.abonnements ?? (m.abonnement ? [m.abonnement] : []);
                     this.resultats = [];
                     this.q = '';
                 },
@@ -345,6 +354,7 @@
                     this.membreNumero = '';
                     this.membreTelephone = '';
                     this.abonnementEnCours = null;
+                    this.abonnementsEnCours = [];
                 },
 
                 // Création éclair d'un membre depuis l'écran de souscription

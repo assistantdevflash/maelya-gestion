@@ -463,4 +463,207 @@ class SportAbonnementTest extends TestCase
         $this->assertSame(0, Credit::count());
         $this->assertSame(0, SportAbonnement::count());
     }
+
+    private function souscrireAvecDates(User $user, SportMembre $membre, SportFormule $formule, string $debut): SportAbonnement
+    {
+        $this->actingAs($user)->post(route('dashboard.sport.abonnements.store'), [
+            'membre_id' => $membre->id,
+            'formule_id' => $formule->id,
+            'paiement_mode' => 'comptant',
+            'mode' => 'cash',
+            'date_debut' => $debut,
+        ])->assertRedirect();
+
+        return SportAbonnement::where('membre_id', $membre->id)
+            ->where('formule_id', $formule->id)
+            ->whereDate('date_debut', $debut)
+            ->firstOrFail();
+    }
+
+    private function formuleSeances(User $user, string $nom, int $duree, int $seances): SportFormule
+    {
+        return $this->formule($user, [
+            'nom' => $nom,
+            'duree_jours' => $duree,
+            'nb_seances' => $seances,
+            'prix' => 30000,
+        ]);
+    }
+
+    public function test_avec_plusieurs_abonnements_celui_qui_expire_le_plus_tot_est_consomme(): void
+    {
+        $user = $this->adminSport();
+        $membre = $this->membre($user);
+
+        $mensuel = $this->formuleSeances($user, 'Abonnement mensuel', 30, 8);
+        $trimestriel = $this->formuleSeances($user, 'Abonnement trimestriel', 90, 24);
+
+        // L'ancien abonnement expire dans 10 jours ; le nouveau dans 3 mois.
+        $ancien = $this->souscrireAvecDates($user, $membre, $mensuel, now()->subDays(20)->toDateString());
+        $nouveau = $this->souscrireAvecDates($user, $membre, $trimestriel, now()->toDateString());
+
+        $this->assertTrue($ancien->date_fin->lt($nouveau->date_fin));
+
+        $valide = $membre->fresh()->abonnementValide();
+
+        $this->assertSame($ancien->id, $valide->id);
+        $this->assertSame(2, $membre->abonnementsValides()->count());
+    }
+
+    public function test_le_pointage_decompte_un_seul_abonnement_a_la_fois(): void
+    {
+        $user = $this->adminSport();
+        $membre = $this->membre($user);
+
+        $mensuel = $this->formuleSeances($user, 'Abonnement mensuel', 30, 8);
+        $trimestriel = $this->formuleSeances($user, 'Abonnement trimestriel', 90, 24);
+
+        $ancien = $this->souscrireAvecDates($user, $membre, $mensuel, now()->subDays(20)->toDateString());
+        $nouveau = $this->souscrireAvecDates($user, $membre, $trimestriel, now()->toDateString());
+
+        $this->actingAs($user)->post(route('dashboard.sport.passages.store'), [
+            'membre_id' => $membre->id,
+        ])->assertSessionHas('success');
+
+        $this->assertSame(1, (int) $ancien->fresh()->seances_utilisees);
+        $this->assertSame(0, (int) $nouveau->fresh()->seances_utilisees);
+    }
+
+    public function test_un_abonnement_epuise_laisse_la_main_au_suivant(): void
+    {
+        $user = $this->adminSport();
+        $membre = $this->membre($user);
+
+        $mensuel = $this->formuleSeances($user, 'Abonnement mensuel', 30, 1);
+        $trimestriel = $this->formuleSeances($user, 'Abonnement trimestriel', 90, 24);
+
+        $ancien = $this->souscrireAvecDates($user, $membre, $mensuel, now()->subDays(20)->toDateString());
+        $nouveau = $this->souscrireAvecDates($user, $membre, $trimestriel, now()->toDateString());
+
+        $this->actingAs($user)->post(route('dashboard.sport.passages.store'), ['membre_id' => $membre->id]);
+        $this->assertSame(1, (int) $ancien->fresh()->seances_utilisees);
+
+        $this->assertSame($nouveau->id, $membre->fresh()->abonnementValide()->id);
+
+        $this->actingAs($user)->post(route('dashboard.sport.passages.store'), ['membre_id' => $membre->id]);
+        $this->assertSame(1, (int) $nouveau->fresh()->seances_utilisees);
+    }
+
+    public function test_a_echeance_egale_le_choix_reste_deterministe(): void
+    {
+        $user = $this->adminSport();
+        $membre = $this->membre($user);
+
+        $a = $this->formuleSeances($user, 'Formule A', 30, 8);
+        $b = $this->formuleSeances($user, 'Formule B', 30, 8);
+
+        $premier = $this->souscrireAvecDates($user, $membre, $a, now()->toDateString());
+        $second = $this->souscrireAvecDates($user, $membre, $b, now()->toDateString());
+
+        $this->assertSame($premier->date_fin->toDateString(), $second->date_fin->toDateString());
+
+        // Le plus ancien passe d'abord, et le résultat ne varie pas d'un appel à l'autre.
+        $this->assertSame($premier->id, $membre->fresh()->abonnementValide()->id);
+        $this->assertSame($premier->id, $membre->fresh()->abonnementValide()->id);
+    }
+
+    public function test_un_abonnement_sans_echeance_passe_apres_ceux_qui_expirent(): void
+    {
+        $user = $this->adminSport();
+        $membre = $this->membre($user);
+
+        $annuel = $this->formuleSeances($user, 'Annuel', 30, 8);
+        $sansFin = $this->formule($user, [
+            'nom' => 'Illimité', 'duree_jours' => null, 'nb_seances' => null, 'prix' => 30000,
+        ]);
+
+        $date = $this->souscrireAvecDates($user, $membre, $annuel, now()->toDateString());
+        $illimite = $this->souscrireAvecDates($user, $membre, $sansFin, now()->toDateString());
+
+        $this->assertNull($illimite->fresh()->date_fin);
+        $this->assertSame($date->id, $membre->fresh()->abonnementValide()->id);
+    }
+
+    public function test_la_fiche_membre_signale_le_plusieurs_abonnements_et_le_prioritaire(): void
+    {
+        $user = $this->adminSport();
+        $membre = $this->membre($user);
+
+        $mensuel = $this->formuleSeances($user, 'Abonnement mensuel', 30, 8);
+        $trimestriel = $this->formuleSeances($user, 'Abonnement trimestriel', 90, 24);
+
+        $this->souscrireAvecDates($user, $membre, $mensuel, now()->subDays(20)->toDateString());
+        $this->souscrireAvecDates($user, $membre, $trimestriel, now()->toDateString());
+
+        $this->actingAs($user)
+            ->get(route('dashboard.sport.membres.show', $membre))
+            ->assertOk()
+            ->assertSee('2 abonnements en cours')
+            ->assertSee('utilisé en priorité')
+            ->assertSee('d’abord');
+    }
+
+    public function test_l_accueil_signale_l_autre_abonnement_en_cours(): void
+    {
+        $user = $this->adminSport();
+        $membre = $this->membre($user);
+
+        $mensuel = $this->formuleSeances($user, 'Abonnement mensuel', 30, 8);
+        $trimestriel = $this->formuleSeances($user, 'Abonnement trimestriel', 90, 24);
+
+        $this->souscrireAvecDates($user, $membre, $mensuel, now()->subDays(20)->toDateString());
+        $this->souscrireAvecDates($user, $membre, $trimestriel, now()->toDateString());
+
+        $this->actingAs($user)
+            ->get(route('dashboard.sport.accueil', ['membre' => $membre->id]))
+            ->assertOk()
+            ->assertSee('autre abonnement en cours')
+            ->assertSee('autresAbonnements > 0', false);
+
+        $this->actingAs($user)
+            ->getJson(route('dashboard.sport.membres.recherche', ['q' => $membre->numero]))
+            ->assertOk()
+            ->assertJsonPath('0.abonnements', ['Abonnement mensuel', 'Abonnement trimestriel']);
+    }
+
+    public function test_l_ecran_de_souscription_liste_les_abonnements_en_cours(): void
+    {
+        $user = $this->adminSport();
+        $membre = $this->membre($user);
+
+        $mensuel = $this->formuleSeances($user, 'Abonnement mensuel', 30, 8);
+        $trimestriel = $this->formuleSeances($user, 'Abonnement trimestriel', 90, 24);
+
+        $this->souscrireAvecDates($user, $membre, $mensuel, now()->subDays(20)->toDateString());
+        $this->souscrireAvecDates($user, $membre, $trimestriel, now()->toDateString());
+
+        $this->actingAs($user)
+            ->get(route('dashboard.sport.abonnements.create', ['membre' => $membre->id]))
+            ->assertOk()
+            ->assertSee('abonnementsEnCours', false);
+    }
+
+    public function test_le_renouvellement_anticipe_attend_la_fin_du_precedent(): void
+    {
+        $user = $this->adminSport();
+        $membre = $this->membre($user);
+        $formule = $this->formule($user, ['nom' => 'Mensuel', 'duree_jours' => 30, 'nb_seances' => 8]);
+
+        $courant = $this->souscrireAvecDates($user, $membre, $formule, now()->subDays(10)->toDateString());
+
+        $this->actingAs($user)->post(route('dashboard.sport.abonnements.renouveler', $courant), [
+            'paiement_mode' => 'comptant',
+            'mode' => 'cash',
+        ])->assertRedirect();
+
+        $suivant = SportAbonnement::where('membre_id', $membre->id)
+            ->where('id', '!=', $courant->id)
+            ->first();
+
+        $this->assertNotNull($suivant);
+        $this->assertSame($courant->date_fin->copy()->addDay()->toDateString(), $suivant->date_debut->toDateString());
+
+        // Tant que le courant court, c'est lui qui est consommé.
+        $this->assertSame($courant->id, $membre->fresh()->abonnementValide()->id);
+    }
 }

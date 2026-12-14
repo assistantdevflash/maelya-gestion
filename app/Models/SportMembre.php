@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Traits\BelongsToInstitut;
 use App\Traits\EnregistreActivite;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -72,15 +73,36 @@ class SportMembre extends Model
         return $query->where('actif', true);
     }
 
-    /** Abonnement utilisable aujourd'hui, s'il en existe un. */
-    public function abonnementValide(): ?SportAbonnement
+    /**
+     * Abonnements utilisables aujourd'hui, dans l'ordre où ils sont consommés.
+     *
+     * Un membre peut avoir plusieurs abonnements en cours (renouvellement
+     * anticipé, changement de formule…) : ils sont décomptés **un seul à la
+     * fois**, en commençant par celui qui expire le plus tôt, pour ne pas
+     * perdre de séances à l'échéance. À échéance égale, le plus ancien passe
+     * d'abord. Les abonnements sans échéance viennent en dernier.
+     */
+    public function abonnementsValides(): Collection
     {
         return $this->abonnements()
+            ->reorder()
             ->where('statut', 'actif')
             ->whereDate('date_debut', '<=', now()->toDateString())
             ->where(fn ($q) => $q->whereNull('date_fin')->orWhereDate('date_fin', '>=', now()->toDateString()))
+            ->orderByRaw('date_fin IS NULL')
+            ->orderBy('date_fin')
+            ->orderBy('date_debut')
+            ->orderBy('created_at')
+            ->orderBy('id')
             ->get()
-            ->first(fn (SportAbonnement $abo) => $abo->seancesRestantes() !== 0);
+            ->filter(fn (SportAbonnement $abo) => $abo->seancesRestantes() !== 0)
+            ->values();
+    }
+
+    /** Abonnement utilisable aujourd'hui, s'il en existe un. */
+    public function abonnementValide(): ?SportAbonnement
+    {
+        return $this->abonnementsValides()->first();
     }
 
     public function getNomCompletAttribute(): string

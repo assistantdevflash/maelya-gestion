@@ -214,7 +214,8 @@ class SportMembreController extends Controller
             ->get();
 
         return response()->json($membres->map(function (SportMembre $m) {
-            $abo = $m->abonnementValide();
+            $valides = $m->abonnementsValides();
+            $abo = $valides->first();
 
             return [
                 'id' => $m->id,
@@ -223,6 +224,7 @@ class SportMembreController extends Controller
                 'telephone' => $m->client?->telephone,
                 'abonnement' => $abo?->libelle,
                 'seances_restantes' => $abo?->seancesRestantes(),
+                'abonnements' => $valides->pluck('libelle')->values()->all(),
             ];
         }));
     }

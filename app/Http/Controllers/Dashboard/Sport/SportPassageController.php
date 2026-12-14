@@ -36,7 +36,8 @@ class SportPassageController extends Controller
             ? SportMembre::with('client')->find($request->input('membre'))
             : null;
 
-        $abonnementSelectionne = $membreSelectionne?->abonnementValide();
+        $abonnementsSelectionnes = $membreSelectionne?->abonnementsValides() ?? collect();
+        $abonnementSelectionne = $abonnementsSelectionnes->first();
 
         $membreInitial = $membreSelectionne ? [
             'id' => $membreSelectionne->id,
@@ -45,6 +46,7 @@ class SportPassageController extends Controller
             'telephone' => $membreSelectionne->client?->telephone,
             'abonnement' => $abonnementSelectionne?->libelle,
             'seances_restantes' => $abonnementSelectionne?->seancesRestantes(),
+            'autres_abonnements' => max(0, $abonnementsSelectionnes->count() - 1),
         ] : null;
 
         // Planning du jour : cours actifs du jour avec leurs places restantes.

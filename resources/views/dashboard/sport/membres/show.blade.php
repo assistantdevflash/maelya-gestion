@@ -80,15 +80,29 @@
 
             {{-- Abonnements --}}
             <div class="card p-4 sm:p-5 lg:col-span-2 space-y-3">
-                <div class="flex items-center justify-between">
+                <div class="flex flex-wrap items-center justify-between gap-2">
                     <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Formules souscrites</h2>
-                    @php $aboValide = $membre->abonnementValide(); @endphp
+                    @php
+                        $abosValides = $membre->abonnementsValides();
+                        $aboValide = $abosValides->first();
+                    @endphp
                     @if($aboValide)
                         <span class="inline-flex px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">
-                            En cours : {{ $aboValide->libelle }}
+                            @if($abosValides->count() > 1)
+                                {{ $abosValides->count() }} abonnements en cours
+                            @else
+                                En cours : {{ $aboValide->libelle }}
+                            @endif
                         </span>
                     @endif
                 </div>
+
+                @if($abosValides->count() > 1)
+                    <p class="text-[11px] text-gray-500 dark:text-slate-400">
+                        Ils sont décomptés l’un après l’autre : d’abord <strong>{{ $aboValide->libelle }}</strong>,
+                        celui qui expire le plus tôt.
+                    </p>
+                @endif
 
                 <div class="divide-y divide-gray-100 dark:divide-slate-700">
                     @forelse($abonnements as $abonnement)
@@ -100,6 +114,10 @@
                                 <p class="text-[11px] text-gray-500 dark:text-slate-400">
                                     {{ $abonnement->date_debut?->format('d/m/Y') }} → {{ $abonnement->date_fin?->format('d/m/Y') ?? 'sans échéance' }}
                                     @if($abonnement->nb_seances !== null) · {{ $abonnement->seances_utilisees }}/{{ $abonnement->nb_seances }} séances @endif
+                                    @if($abosValides->count() > 1 && $aboValide && $abonnement->is($aboValide))
+                                        <span class="ml-1 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300"
+                                              title="Cet abonnement est décompté en premier au pointage.">utilisé en priorité</span>
+                                    @endif
                                 </p>
                             </div>
                             <div class="flex items-center gap-2 text-xs">

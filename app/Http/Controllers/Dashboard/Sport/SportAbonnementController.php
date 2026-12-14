@@ -55,9 +55,12 @@ class SportAbonnementController extends Controller
             ? SportMembre::with('client')->find($request->input('membre'))
             : null;
 
-        $abonnementActif = $membre?->abonnementValide();
+        $abonnementsEnCours = $membre?->abonnementsValides() ?? collect();
+        $abonnementActif = $abonnementsEnCours->first();
 
-        return view('dashboard.sport.abonnements.create', compact('formules', 'membre', 'abonnementActif'));
+        return view('dashboard.sport.abonnements.create', compact(
+            'formules', 'membre', 'abonnementActif', 'abonnementsEnCours'
+        ));
     }
 
     public function store(Request $request, SportService $service)

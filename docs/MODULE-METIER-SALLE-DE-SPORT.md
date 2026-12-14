@@ -327,6 +327,27 @@ pointer deux fois la même personne par inadvertance.
 - Un passage peut être **annulé** (erreur de saisie) tant qu'il est impayé :
   la séance est alors recréditée sur l'abonnement.
 
+#### Plusieurs abonnements en cours pour un même membre
+
+Un membre peut cumuler plusieurs abonnements actifs (renouvellement anticipé,
+changement de formule…). Ils ne sont jamais cumulés sur une même entrée : **un
+seul abonnement est décompté à la fois**, choisi par
+`SportMembre::abonnementsValides()` dans cet ordre :
+
+1. celui dont la `date_fin` est la **plus proche** (pour ne pas perdre de
+   séances à l'échéance) ;
+2. à échéance égale, le plus ancien (`date_debut`, puis `created_at`, puis `id`)
+   — l'ordre est donc toujours le même d'un appel à l'autre ;
+3. les abonnements **sans échéance** (`date_fin` nulle) en dernier.
+
+Dès que le premier est épuisé (quota atteint) ou expiré, le suivant prend le
+relais automatiquement. L'écran de pointage nomme l'abonnement qui sera
+décompté (« Couvert par *X* ») et signale « 1 autre abonnement en cours »
+s'il y en a d'autres ; la fiche membre affiche « N abonnements en cours » avec
+la mention **« utilisé en priorité »** sur celui qui passe en premier ; l'écran
+de souscription liste tous les abonnements en cours et rappelle que le nouveau
+ne sera consommé qu'ensuite.
+
 ### 5.4. Cours
 
 **Cycle de vie.** Le cours est un créneau hebdomadaire (`sport_cours`) ; les
