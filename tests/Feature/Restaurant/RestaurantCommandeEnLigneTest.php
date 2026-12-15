@@ -517,6 +517,43 @@ class RestaurantCommandeEnLigneTest extends TestCase
             ->assertSee('ne peut pas être modifiée');
     }
 
+    public function test_une_commande_en_ligne_non_acceptee_ne_propose_que_d_accepter(): void
+    {
+        $plat = $this->creerPlat(['visible_boutique' => true]);
+        $commande = $this->commander([['type' => 'plat', 'prestation_id' => $plat->id, 'quantite' => 1]]);
+        $miroir = $this->miroirDe($commande);
+
+        // Tant que le client n'est pas confirmé, seule l'acceptation est
+        // proposée : ni envoi en cuisine, ni « Commande prête ».
+        $this->actingAs($this->admin)
+            ->get(route('dashboard.restaurant.commandes.show', $miroir))
+            ->assertOk()
+            ->assertSee('Accepter la commande')
+            ->assertDontSee('Envoyer en cuisine')
+            ->assertDontSee('Commande prête');
+
+        // Acceptée : l'envoi en cuisine arrive, « Commande prête » attend que
+        // les plats soient partis (ils sont encore « en attente »).
+        $this->actingAs($this->admin)
+            ->post(route('dashboard.restaurant.commandes.en-ligne.accepter', $miroir));
+
+        $this->actingAs($this->admin)
+            ->get(route('dashboard.restaurant.commandes.show', $miroir->fresh()))
+            ->assertOk()
+            ->assertSee('Envoyer en cuisine')
+            ->assertDontSee('Commande prête');
+
+        // Envoyés en cuisine : « Commande prête » remplace l'envoi en cuisine.
+        $this->actingAs($this->admin)
+            ->post(route('dashboard.restaurant.commandes.cuisine', $miroir));
+
+        $this->actingAs($this->admin)
+            ->get(route('dashboard.restaurant.commandes.show', $miroir->fresh()))
+            ->assertOk()
+            ->assertSee('Commande prête')
+            ->assertDontSee('Envoyer en cuisine');
+    }
+
     public function test_la_liste_des_commandes_signale_les_commandes_en_ligne_et_se_cherche_par_numero_boutique(): void
     {
         $plat = $this->creerPlat(['visible_boutique' => true]);

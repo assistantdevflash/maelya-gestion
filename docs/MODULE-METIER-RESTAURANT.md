@@ -377,7 +377,11 @@ module `restaurant` actif, un miroir est créé dans `restaurant_commandes` :
 La fiche commande restaurant affiche un badge **« En ligne »**, le numéro
 boutique (`CMD-…`), le client, le téléphone, l'adresse, la date et le créneau,
 les notes, et un **fil d'étapes** qui pilote le statut de la commande boutique
-(visible par le client sur son lien de suivi) :
+(visible par le client sur son lien de suivi). Tant que la commande est au
+statut **Nouvelle**, seule l'action **« Accepter la commande »** est proposée :
+« Envoyer en cuisine » et « Commande prête » n'apparaissent qu'après
+l'acceptation (et « Commande prête » seulement une fois les plats sortis de
+« en attente »), pour éviter toute confusion sur l'action à mener :
 
 | Étape restaurant | Effet boutique |
 |---|---|

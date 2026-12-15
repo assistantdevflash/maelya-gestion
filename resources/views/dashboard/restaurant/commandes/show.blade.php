@@ -1,4 +1,27 @@
 <x-dashboard-layout>
+    @php
+        $commandeEnLigne = $commande->commande_id ? $commande->commandeBoutique : null;
+        $statutEnLigne = $commandeEnLigne?->statut;
+        $libellesEnLigne = [
+            'nouvelle' => 'Nouvelle',
+            'acceptee' => 'Acceptée',
+            'en_preparation' => 'En préparation',
+            'en_livraison' => 'En livraison',
+            'livree' => 'Livrée',
+            'annulee' => 'Annulée',
+            'refusee' => 'Refusée',
+        ];
+        // Commande en ligne pas encore acceptée : seule action possible,
+        // « Accepter la commande » (envoyer en cuisine ou marquer prête n'a
+        // aucun sens tant que le client n'est pas confirmé).
+        $enLigneAValider = $commandeEnLigne && $statutEnLigne === 'nouvelle';
+        // Pour une commande en ligne, « Commande prête » n'apparaît qu'une fois
+        // les plats sortis de « en attente » (en cuisine ou déjà prêts) :
+        // inutile de le proposer à côté de « Envoyer en cuisine ».
+        $commandePretePossible = $commande->statut === 'en_cours'
+            && ! $enLigneAValider
+            && (! $commandeEnLigne || $commande->lignes->every(fn ($ligne) => $ligne->statut !== 'en_attente'));
+    @endphp
     <div class="max-w-5xl mx-auto space-y-5">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div class="flex items-center gap-3 min-w-0">
@@ -37,7 +60,7 @@
                     </button>
                 </div>
 
-                @if($commande->est_ouverte && $commande->lignes->contains('statut', 'en_attente'))
+                @if($commande->est_ouverte && ! $enLigneAValider && $commande->lignes->contains('statut', 'en_attente'))
                     <form method="POST" action="{{ route('dashboard.restaurant.commandes.cuisine', $commande) }}">
                         @csrf
                         <button type="submit" title="Envoyer les plats en cuisine"
@@ -50,7 +73,7 @@
                     </form>
                 @endif
 
-                @if($commande->statut === 'en_cours')
+                @if($commandePretePossible)
                     <form method="POST" action="{{ route('dashboard.restaurant.commandes.servie', $commande) }}"
                           data-confirm="{{ $commande->commande_id ? 'Confirmer que la commande est prête à partir en livraison ?' : 'Confirmer que les plats ont été remis au client ?' }}">
                         @csrf
@@ -120,7 +143,7 @@
                                     </p>
                                 </div>
                                 <div class="flex items-center gap-3 shrink-0 sm:justify-end">
-                                    @if($ligne->statut === 'en_attente' && $commande->est_ouverte)
+                                    @if($ligne->statut === 'en_attente' && $commande->est_ouverte && ! $enLigneAValider)
                                         <form method="POST" action="{{ route('dashboard.restaurant.commandes.ligne.cuisine', [$commande, $ligne]) }}">
                                             @csrf
                                             <button type="submit" title="Envoyer ce plat en cuisine"
@@ -305,20 +328,7 @@
 
             {{-- Paiement et historique --}}
             <div class="space-y-5">
-                @if($commande->commande_id && $commande->commandeBoutique)
-                    @php
-                        $commandeEnLigne = $commande->commandeBoutique;
-                        $libellesEnLigne = [
-                            'nouvelle' => 'Nouvelle',
-                            'acceptee' => 'Acceptée',
-                            'en_preparation' => 'En préparation',
-                            'en_livraison' => 'En livraison',
-                            'livree' => 'Livrée',
-                            'annulee' => 'Annulée',
-                            'refusee' => 'Refusée',
-                        ];
-                        $statutEnLigne = $commandeEnLigne->statut;
-                    @endphp
+                @if($commandeEnLigne)
                     <div class="card p-5 space-y-3">
                         <div class="flex items-center justify-between gap-2">
                             <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Livraison</h2>
@@ -358,6 +368,9 @@
                                 @csrf
                                 <button type="submit" class="btn-primary w-full text-sm">Accepter la commande</button>
                             </form>
+                            <p class="text-[11px] text-gray-400 dark:text-slate-500">
+                                L'envoi en cuisine sera proposé dès que la commande sera acceptée.
+                            </p>
                         @elseif(in_array($statutEnLigne, ['acceptee', 'en_preparation'], true))
                             <form method="POST" action="{{ route('dashboard.restaurant.commandes.en-ligne.expedier', $commande) }}"
                                   data-confirm="Confirmer le départ en livraison ?">
