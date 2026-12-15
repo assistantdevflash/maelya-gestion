@@ -4,13 +4,14 @@ namespace App\Models;
 
 use App\Traits\Auditable;
 use App\Traits\BelongsToInstitut;
+use App\Traits\EnregistreActivite;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Prestation extends Model
 {
-    use \App\Traits\EnregistreActivite, Auditable, BelongsToInstitut, HasUuids, SoftDeletes;
+    use Auditable, BelongsToInstitut, EnregistreActivite, HasUuids, SoftDeletes;
 
     public function auditLabel(): string
     {
@@ -19,7 +20,7 @@ class Prestation extends Model
 
     protected $fillable = [
         'institut_id', 'categorie_id', 'nom', 'prix', 'prix_boutique', 'duree', 'description',
-        'actif', 'visible_boutique',
+        'photo', 'actif', 'visible_boutique',
     ];
 
     protected $casts = [
@@ -73,6 +74,32 @@ class Prestation extends Model
     public function scopeVisibleBoutique($query)
     {
         return $query->where('visible_boutique', true);
+    }
+
+    /**
+     * URL affichable pour le visuel d'un plat : fichier téléversé
+     * (`plats/xxx.jpg`) ou adresse distante saisie à la main, comme pour un
+     * produit (`Produit::urlImage`).
+     */
+    public static function urlImage(?string $chemin): ?string
+    {
+        if (blank($chemin)) {
+            return null;
+        }
+
+        return preg_match('#^https?://#i', $chemin) === 1
+            ? $chemin
+            : asset('storage/'.$chemin);
+    }
+
+    public function getPhotoUrlAttribute(): ?string
+    {
+        return self::urlImage($this->photo);
+    }
+
+    public function aUneImage(): bool
+    {
+        return filled($this->photo);
     }
 
     /**

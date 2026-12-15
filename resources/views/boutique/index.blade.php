@@ -191,22 +191,40 @@
                         <h3 class="text-sm font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">{{ $sectionCarte }}</h3>
                         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
                             @foreach($platsDeLaSection as $plat)
-                                <div class="bg-white dark:bg-slate-800 rounded-2xl border border-gray-200 dark:border-slate-700 p-4 flex items-start gap-3">
-                                    <div class="min-w-0 flex-1">
-                                        <h4 class="font-semibold text-gray-900 dark:text-white text-sm sm:text-base">{{ $plat->nom }}</h4>
-                                        @if($plat->description)
-                                            <p class="text-xs text-gray-500 dark:text-slate-400 line-clamp-2 mt-0.5">{{ $plat->description }}</p>
+                                <div class="bg-white dark:bg-slate-800 rounded-2xl overflow-hidden border border-gray-200 dark:border-slate-700 hover:shadow-xl transition-all duration-300 hover:-translate-y-1 flex flex-col">
+                                    {{-- Visuel du plat : fichier téléversé ou adresse distante
+                                         (Prestation::urlImage). Sans photo, un pictogramme
+                                         de remplacement évite une carte vide. --}}
+                                    <div class="relative aspect-[16/10] bg-gray-100 dark:bg-slate-900 overflow-hidden">
+                                        @if($plat->photo)
+                                            <img src="{{ \App\Services\ImageVariants::url($plat->photo, 'thumb') }}"
+                                                 @if($srcset = \App\Services\ImageVariants::srcset($plat->photo)) srcset="{{ $srcset }}" @endif
+                                                 sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                                                 width="400" height="250"
+                                                 alt="{{ $plat->nom }}" class="w-full h-full object-cover" loading="lazy" decoding="async">
+                                        @else
+                                            <div class="w-full h-full flex items-center justify-center">
+                                                <svg class="w-12 h-12 text-gray-300 dark:text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 3h16v8a8 8 0 01-16 0V3zm8 16v2m-4 0h8"/></svg>
+                                            </div>
                                         @endif
-                                        <p class="mt-2 text-base sm:text-lg font-bold boutique-accent">
-                                            {{ number_format($plat->prixBoutique(), 0, ',', ' ') }} <span class="text-sm font-normal">F</span>
-                                        </p>
                                     </div>
-                                    <button type="button" @click="ajouterAuPanier('{{ $plat->id }}')"
-                                            aria-label="Ajouter {{ $plat->nom }} au panier"
-                                            class="boutique-btn inline-flex items-center gap-1 px-3 py-2 rounded-xl font-medium text-sm shadow-md hover:shadow-lg transition-all hover:scale-105 shrink-0">
-                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
-                                        <span class="hidden sm:inline">Ajouter</span>
-                                    </button>
+                                    <div class="p-4 flex items-start gap-3 flex-1">
+                                        <div class="min-w-0 flex-1">
+                                            <h4 class="font-semibold text-gray-900 dark:text-white text-sm sm:text-base">{{ $plat->nom }}</h4>
+                                            @if($plat->description)
+                                                <p class="text-xs text-gray-500 dark:text-slate-400 mt-0.5 line-clamp-3">{{ $plat->description }}</p>
+                                            @endif
+                                            <p class="mt-2 text-base sm:text-lg font-bold boutique-accent">
+                                                {{ number_format($plat->prixBoutique(), 0, ',', ' ') }} <span class="text-sm font-normal">F</span>
+                                            </p>
+                                        </div>
+                                        <button type="button" @click="ajouterAuPanier('{{ $plat->id }}')"
+                                                aria-label="Ajouter {{ $plat->nom }} au panier"
+                                                class="boutique-btn inline-flex items-center gap-1 px-3 py-2 rounded-xl font-medium text-sm shadow-md hover:shadow-lg transition-all hover:scale-105 shrink-0">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
+                                            <span class="hidden sm:inline">Ajouter</span>
+                                        </button>
+                                    </div>
                                 </div>
                             @endforeach
                         </div>

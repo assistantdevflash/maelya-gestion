@@ -11,6 +11,7 @@ use App\Scopes\InstitutScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -80,15 +81,7 @@ class RestaurantMenuController extends Controller
 
     public function storePlat(Request $request)
     {
-        $data = $request->validate([
-            'nom' => ['required', 'string', 'max:150'],
-            'prix' => ['required', 'integer', 'min:0'],
-            'categorie_id' => ['required', 'uuid'],
-            'duree' => ['nullable', 'integer', 'min:0', 'max:480'],
-            'description' => ['nullable', 'string', 'max:500'],
-            'prix_boutique' => ['nullable', 'integer', 'min:0'],
-            'visible_boutique' => ['nullable', 'boolean'],
-        ]);
+        $data = $this->validerPlat($request);
 
         $this->verifierSection($data['categorie_id']);
 
@@ -99,6 +92,7 @@ class RestaurantMenuController extends Controller
             'prix_boutique' => $data['prix_boutique'] ?? null,
             'duree' => $data['duree'] ?? null,
             'description' => $data['description'] ?? null,
+            'photo' => $this->enregistrerPhoto($request, null),
             'actif' => true,
             'visible_boutique' => $request->boolean('visible_boutique'),
         ]);
@@ -110,15 +104,7 @@ class RestaurantMenuController extends Controller
 
     public function updatePlat(Request $request, Prestation $plat)
     {
-        $data = $request->validate([
-            'nom' => ['required', 'string', 'max:150'],
-            'prix' => ['required', 'integer', 'min:0'],
-            'categorie_id' => ['required', 'uuid'],
-            'duree' => ['nullable', 'integer', 'min:0', 'max:480'],
-            'description' => ['nullable', 'string', 'max:500'],
-            'prix_boutique' => ['nullable', 'integer', 'min:0'],
-            'visible_boutique' => ['nullable', 'boolean'],
-        ]);
+        $data = $this->validerPlat($request);
 
         $this->verifierSection($data['categorie_id']);
 
@@ -129,6 +115,7 @@ class RestaurantMenuController extends Controller
             'prix_boutique' => $data['prix_boutique'] ?? null,
             'duree' => $data['duree'] ?? null,
             'description' => $data['description'] ?? null,
+            'photo' => $this->enregistrerPhoto($request, $plat->photo),
             'visible_boutique' => $request->boolean('visible_boutique'),
         ]);
 
@@ -171,6 +158,7 @@ class RestaurantMenuController extends Controller
             return back()->with('error', 'Ce plat a déjà été commandé : désactivez-le plutôt que de le supprimer.');
         }
 
+        $this->supprimerFichierPhoto($plat->photo);
         $plat->delete();
         $this->purgerCacheCaisse();
 
@@ -277,6 +265,68 @@ class RestaurantMenuController extends Controller
             'success',
             $creees > 0 ? $creees.' section(s) créée(s).' : 'Les sections standard existent déjà.'
         );
+    }
+
+    /**
+     * Règles communes de création / mise à jour d'un plat : désignation, prix,
+     * section, description et visuel (fichier ou adresse).
+     */
+    private function validerPlat(Request $request): array
+    {
+        return $request->validate([
+            'nom' => ['required', 'string', 'max:150'],
+            'prix' => ['required', 'integer', 'min:0'],
+            'categorie_id' => ['required', 'uuid'],
+            'duree' => ['nullable', 'integer', 'min:0', 'max:480'],
+            'description' => ['nullable', 'string', 'max:500'],
+            'photo' => ['nullable', 'image', 'max:5120'],
+            'photo_url' => ['nullable', 'url:http,https', 'max:2048'],
+            'supprimer_photo' => ['nullable', 'boolean'],
+            'prix_boutique' => ['nullable', 'integer', 'min:0'],
+            'visible_boutique' => ['nullable', 'boolean'],
+        ], [
+            'photo.image' => 'La photo doit être une image (JPG, PNG, WEBP…).',
+            'photo.max' => 'La photo ne doit pas dépasser 5 Mo.',
+            'photo_url.url' => 'L\'adresse de l\'image doit commencer par http:// ou https://.',
+        ]);
+    }
+
+    /**
+     * Applique le visuel du plat : fichier téléversé, adresse saisie, ou
+     * suppression demandée. L'ancien fichier est effacé à chaque changement
+     * pour ne pas laisser d'orphelins sur le disque.
+     */
+    private function enregistrerPhoto(Request $request, ?string $ancienne): ?string
+    {
+        if ($request->hasFile('photo')) {
+            $nouvelle = $request->file('photo')->store('plats', 'public');
+            $this->supprimerFichierPhoto($ancienne);
+
+            return $nouvelle;
+        }
+
+        if (filled($request->input('photo_url'))) {
+            $this->supprimerFichierPhoto($ancienne);
+
+            return trim((string) $request->input('photo_url'));
+        }
+
+        if ($request->boolean('supprimer_photo')) {
+            $this->supprimerFichierPhoto($ancienne);
+
+            return null;
+        }
+
+        return $ancienne;
+    }
+
+    private function supprimerFichierPhoto(?string $photo): void
+    {
+        if (! $photo || preg_match('#^https?://#i', $photo) === 1) {
+            return;
+        }
+
+        Storage::disk('public')->delete($photo);
     }
 
     /** Une section doit appartenir à l'établissement courant. */

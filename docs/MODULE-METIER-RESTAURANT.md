@@ -322,20 +322,31 @@ en plus de ses produits. La commande en ligne reste une `Commande` boutique
 l'encaissement : le restaurant traite tout dans **Commandes**, jusqu'à la
 livraison.
 
-**Côté Menu** — chaque plat porte deux réglages :
+**Côté Menu** — chaque plat porte quatre réglages :
 
 - `prestations.visible_boutique` : « Proposer en ligne » (désactivé par défaut) ;
-- `prestations.prix_boutique` : prix en ligne optionnel (repli sur `prix`).
+- `prestations.prix_boutique` : prix en ligne optionnel (repli sur `prix`) ;
+- `prestations.description` : description lisible par le client (ingrédients,
+  accompagnement, allergènes…), affichée sur la carte en ligne ;
+- `prestations.photo` : visuel du plat — fichier téléversé (`plats/xxx.jpg` sur
+  le disque public) **ou** adresse `https://…`, comme `produits.photo`
+  (`Prestation::urlImage()` renvoie l'URL intacte pour une adresse distante).
+  Un plat sans photo s'affiche avec un pictogramme de remplacement ; le fichier
+  remplacé ou retiré est supprimé du disque.
 
 Un bouton **« En ligne »** sur la ligne du plat bascule la visibilité sans
 ouvrir de formulaire ; la modale « Nouveau plat » et le formulaire d'édition
-portent la case « Proposer en ligne » et le champ « Prix en ligne ».
-La page Menu rappelle l'état de la boutique (active ou non, droit d'accès).
+portent la description, la photo (fichier ou adresse, case « Retirer la photo
+actuelle ») et le prix en ligne. La vignette du plat apparaît dans la liste du
+menu. La page Menu rappelle l'état de la boutique (active ou non, droit
+d'accès).
 
 **Côté boutique publique**
 
 - la page d'accueil affiche une section **« Notre carte »** avec les plats
-  publiés, groupés par section de la carte, en plus de la grille de produits ;
+  publiés, groupés par section de la carte, en plus de la grille de produits :
+  chaque carte porte le visuel (vignette `ImageVariants`, ou pictogramme),
+  le nom, la description et le prix ;
 - catalogue des plats : `prestations` des sections
   `categories_prestations.module_metier = 'restaurant'`, `actif = true` et
   `visible_boutique = true` ;
@@ -567,6 +578,7 @@ la commande, comme pour le pressing et le lavage.
 |---|---|---|---|
 | `prestations` | `visible_boutique` | boolean nullable | plat publié sur la boutique (défaut faux) |
 | `prestations` | `prix_boutique` | integer nullable | prix en ligne ; NULL → `prix` |
+| `prestations` | `photo` | string nullable | visuel du plat : chemin disque public ou URL `https://…` |
 | `commande_items` | `prestation_id` | uuid nullable | plat commandé en ligne (`nullOnDelete`), exclusif avec `produit_id` |
 | `restaurant_commandes` | `commande_id` | uuid nullable | commande boutique d'origine (unique, `nullOnDelete`) |
 
@@ -934,7 +946,7 @@ dans la sidebar.
 ### Étape 10 — Commandes en ligne (§3.11)
 
 1. **Migrations** (idempotentes, colonnes nullables) :
-   `prestations.visible_boutique` + `prix_boutique`,
+   `prestations.visible_boutique` + `prix_boutique` + `photo`,
    `commande_items.prestation_id`, `restaurant_commandes.commande_id`
    (unique, `nullOnDelete`).
 2. **Modèles** : `Prestation` (`visible_boutique`, `prix_boutique`,
@@ -953,7 +965,8 @@ dans la sidebar.
    (`commandes.en-ligne.accepter`, `…expedier`, `…livrer`), gardes
    interdisant l'ajout/retrait de lignes sur une commande en ligne,
    badge « En ligne » dans la liste.
-7. **Tests** : `tests/Feature/Restaurant/RestaurantCommandeEnLigneTest.php`.
+7. **Tests** : `tests/Feature/Restaurant/RestaurantCommandeEnLigneTest.php`
+   et `tests/Feature/Restaurant/RestaurantPlatVisuelTest.php`.
 
 ---
 
@@ -970,6 +983,7 @@ dans la sidebar.
 | `tests/Feature/Restaurant/RestaurantProduitTest.php` | vente d'un produit dans la commande (ligne `servi`, prix en base, prix promo), prix falsifié ignoré, sortie de stock tracée (`mouvements_stock`), refus si stock insuffisant sans créer de ligne, produit d'un autre établissement refusé, produit absent de l'écran Cuisine et du bouton d'envoi, retour en stock au retrait de la ligne et à l'annulation, produits en rupture grisés dans le formulaire |
 | `tests/Feature/Restaurant/RestaurantRemiseTest.php` | code en pourcentage et avoir en montant fixe, code inconnu / épuisé refusé sans créer de commande, code réservé à un client, avoir lié passé en `utilise`, plafond au brut, répercussion sur le pourcentage quand on ajoute un plat, montant fixe inchangé, dépassement d'encaissement refusé, rattachement de l'utilisation à la vente, libération du code à l'annulation, endpoint de vérification (200 / 422), présence du champ dans le formulaire, affichage sur la fiche |
 | `tests/Feature/Restaurant/RestaurantCommandeRepriseTest.php` | oublier la table conserve les plats (lignes, notes), le type de service, la table choisie, le client et le code (remise recalculée) ; code invalide non rechargé ; aucune commande créée ; contrôle de la table présent dans la page (sans aller-retour) |
+| `tests/Feature/Restaurant/RestaurantPlatVisuelTest.php` | description et photo (adresse `https://…`) d'un plat visibles dans le menu et sur la carte publique ; photo téléversée sur le disque public, remplacée (ancien fichier supprimé) puis retirée ; description modifiable sans toucher à la photo ; adresse `javascript:` refusée ; plat sans photo toujours affiché |
 | `tests/Feature/Restaurant/RestaurantCommandeEnLigneTest.php` | bascule « En ligne » sur un plat, prix en ligne (repli sur `prix`), plat publié visible sur la boutique, plat non publié absent, commande publique avec plat → `commande_items.prestation_id` + miroir `RestaurantCommande` (lignes, frais de livraison, total), prix falsifié ignoré, bouton d'étape (accepter, expédier, livrer), réservation du stock à l'acceptation, envoi en cuisine → boutique `en_preparation`, encaissement restaurant → vente + commande boutique payée, paiement en ligne → miroir soldé sans seconde vente, annulation restaurant / client, non-régression : établissement sans module (aucun miroir), produit seul dans un restaurant, garde de modification des lignes |
 
 Total livré : **93 tests, 428 assertions** pour le module restaurant (dont 17
@@ -1045,7 +1059,8 @@ chargement ; il reste au catalogue, dans le stock et vendable en caisse.
    plan l'inclut).
 2. **Menu** : sur chaque plat à publier, cliquer **« En ligne »** (ou cocher
    « Proposer en ligne » dans le formulaire) ; renseigner un **prix en ligne**
-   si le prix livré diffère du prix sur place.
+   si le prix livré diffère du prix sur place, une **description** et une
+   **photo** (fichier ou adresse `https://…`) pour la carte du client.
 3. Le client voit la section **« Notre carte »** sur `/shop/{slug}` et peut
    commander.
 4. La commande arrive dans **Restaurant → Commandes** avec le badge

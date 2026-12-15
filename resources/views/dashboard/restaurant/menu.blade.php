@@ -146,7 +146,12 @@
                         @foreach($section->prestations as $plat)
                             <div class="px-5 py-3 space-y-2">
                                 <div class="flex items-center justify-between gap-3">
-                                    <div class="min-w-0">
+                                    @if($plat->photo)
+                                        <img src="{{ \App\Services\ImageVariants::url($plat->photo, 'thumb') }}" alt=""
+                                             width="44" height="44" loading="lazy" decoding="async"
+                                             class="w-11 h-11 rounded-lg object-cover shrink-0 border border-gray-100 dark:border-slate-700">
+                                    @endif
+                                    <div class="min-w-0 flex-1">
                                         <p class="text-sm font-medium {{ $plat->actif ? 'text-gray-900 dark:text-white' : 'text-gray-400 dark:text-slate-500 line-through' }}">
                                             {{ $plat->nom }}
                                         </p>
@@ -193,13 +198,13 @@
                                     </div>
                                 </div>
 
-                                <form id="plat-edit-{{ $plat->id }}" method="POST"
+                                <form id="plat-edit-{{ $plat->id }}" method="POST" enctype="multipart/form-data"
                                       action="{{ route('dashboard.restaurant.menu.plats.update', $plat) }}"
                                       class="hidden grid grid-cols-1 sm:grid-cols-12 gap-2 items-end pt-2 border-t border-gray-100 dark:border-slate-700">
                                     @csrf
                                     @method('PUT')
                                     <div class="sm:col-span-4">
-                                        <input type="text" name="nom" value="{{ old('nom', $plat->nom) }}" required maxlength="150"
+                                        <input type="text" name="nom" value="{{ $plat->nom }}" required maxlength="150"
                                                aria-label="Désignation"
                                                class="form-input text-sm dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
                                     </div>
@@ -212,12 +217,12 @@
                                         </select>
                                     </div>
                                     <div class="sm:col-span-2">
-                                        <input type="number" name="prix" value="{{ old('prix', $plat->prix) }}" min="0" required
+                                        <input type="number" name="prix" value="{{ $plat->prix }}" min="0" required
                                                aria-label="Prix sur place" title="Prix sur place"
                                                class="form-input text-sm dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
                                     </div>
                                     <div class="sm:col-span-2">
-                                        <input type="number" name="prix_boutique" value="{{ old('prix_boutique', $plat->prix_boutique) }}" min="0"
+                                        <input type="number" name="prix_boutique" value="{{ $plat->prix_boutique }}" min="0"
                                                placeholder="Prix en ligne" aria-label="Prix en ligne"
                                                title="Prix en ligne (vide : prix sur place)"
                                                class="form-input text-sm dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
@@ -225,8 +230,29 @@
                                     <div class="sm:col-span-2">
                                         <button type="submit" class="btn-primary w-full text-xs py-1.5">Enregistrer</button>
                                     </div>
+                                    <div class="sm:col-span-7">
+                                        <label class="form-label text-xs" for="plat-description-{{ $plat->id }}">Description (carte en ligne)</label>
+                                        <textarea id="plat-description-{{ $plat->id }}" name="description" rows="2" maxlength="500"
+                                                  placeholder="Ingrédients, accompagnement, allergènes…"
+                                                  class="form-textarea text-sm dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">{{ $plat->description }}</textarea>
+                                    </div>
+                                    <div class="sm:col-span-5 space-y-1">
+                                        <label class="form-label text-xs" for="plat-photo-{{ $plat->id }}">Photo du plat</label>
+                                        <input id="plat-photo-{{ $plat->id }}" type="file" name="photo" accept="image/*"
+                                               class="form-input text-xs file:mr-2 file:py-1 file:px-2 file:rounded-lg file:border-0 file:text-xs file:bg-gray-100 dark:file:bg-slate-700 dark:file:text-slate-200 dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                                        <input type="text" name="photo_url" maxlength="2048" placeholder="ou adresse https://…"
+                                               aria-label="Adresse de la photo" title="Adresse de la photo (https://…)"
+                                               class="form-input text-xs dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                                        @if($plat->photo)
+                                            <label class="inline-flex items-center gap-1.5 text-[11px] text-gray-500 dark:text-slate-400 cursor-pointer">
+                                                <input type="checkbox" name="supprimer_photo" value="1"
+                                                       class="rounded border-gray-300 text-primary-600 focus:ring-primary-500 dark:bg-slate-700 dark:border-slate-600">
+                                                <span>Retirer la photo actuelle</span>
+                                            </label>
+                                        @endif
+                                    </div>
                                     <label class="sm:col-span-12 inline-flex items-center gap-2 text-xs text-gray-600 dark:text-slate-300 cursor-pointer">
-                                        <input type="checkbox" name="visible_boutique" value="1" @checked(old('visible_boutique', $plat->visible_boutique))
+                                        <input type="checkbox" name="visible_boutique" value="1" @checked($plat->visible_boutique)
                                                class="rounded border-gray-300 text-primary-600 focus:ring-primary-500 dark:bg-slate-700 dark:border-slate-600">
                                         <span>Proposer sur la boutique en ligne (prix en ligne si renseigné, sinon prix sur place)</span>
                                     </label>
@@ -330,7 +356,8 @@
                         </button>
                     </div>
 
-                    <form method="POST" action="{{ route('dashboard.restaurant.menu.plats.store') }}" class="grid gap-3 p-4 sm:grid-cols-2">
+                    <form method="POST" action="{{ route('dashboard.restaurant.menu.plats.store') }}" enctype="multipart/form-data"
+                          class="grid gap-3 p-4 sm:grid-cols-2">
                         @csrf
                         <input type="hidden" name="_formulaire" value="plat">
                         <div class="sm:col-span-2">
@@ -363,6 +390,26 @@
                                 <label class="form-label whitespace-nowrap" for="plat-duree">Préparation (min)</label>
                                 <input id="plat-duree" type="number" name="duree" min="0" max="480"
                                        value="{{ old('_formulaire') === 'plat' ? old('duree') : '' }}"
+                                       class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                            </div>
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="form-label" for="plat-description">Description</label>
+                            <textarea id="plat-description" name="description" rows="2" maxlength="500"
+                                      placeholder="Ingrédients, accompagnement, allergènes…"
+                                      class="form-textarea dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">{{ old('_formulaire') === 'plat' ? old('description') : '' }}</textarea>
+                        </div>
+                        <div class="sm:col-span-2 grid gap-3 sm:grid-cols-2">
+                            <div>
+                                <label class="form-label" for="plat-photo">Photo du plat</label>
+                                <input id="plat-photo" type="file" name="photo" accept="image/*"
+                                       class="form-input text-xs file:mr-2 file:py-1 file:px-2 file:rounded-lg file:border-0 file:text-xs file:bg-gray-100 dark:file:bg-slate-700 dark:file:text-slate-200 dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
+                            </div>
+                            <div>
+                                <label class="form-label" for="plat-photo-url">ou adresse d'image (https://…)</label>
+                                <input id="plat-photo-url" type="text" name="photo_url" maxlength="2048"
+                                       placeholder="https://exemple.com/plat.jpg"
+                                       value="{{ old('_formulaire') === 'plat' ? old('photo_url') : '' }}"
                                        class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
                             </div>
                         </div>
