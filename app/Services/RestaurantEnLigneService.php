@@ -8,6 +8,7 @@ use App\Models\Institut;
 use App\Models\RestaurantCommande;
 use App\Models\RestaurantCommandeStatut;
 use App\Models\Vente;
+use App\Scopes\InstitutScope;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -378,6 +379,35 @@ class RestaurantEnLigneService
         }
     }
 
+    /**
+     * Nombre de commandes en ligne reçues **à accepter** : miroirs reliés à une
+     * commande boutique encore au statut `nouvelle`. Alimente le badge de
+     * l'entrée « Commandes » de la sidebar et sa mise à jour en direct.
+     * Les commandes boutique sans miroir (antérieures au module, ou saisies
+     * hors boutique) ne sont pas comptées : elles n'apparaissent pas dans la
+     * liste du restaurant.
+     */
+    public function nombreAValider(string $institutId): int
+    {
+        return (int) Cache::remember(
+            'sidebar_restaurant_commandes_'.$institutId,
+            now()->addMinute(),
+            function () use ($institutId) {
+                if (! Schema::hasTable('restaurant_commandes')
+                    || ! Schema::hasColumn('restaurant_commandes', 'commande_id')) {
+                    return 0;
+                }
+
+                return RestaurantCommande::withoutGlobalScope(InstitutScope::class)
+                    ->where('institut_id', $institutId)
+                    ->whereNotNull('commande_id')
+                    ->where('statut', 'en_cours')
+                    ->whereHas('commandeBoutique', fn ($q) => $q->where('statut', 'nouvelle'))
+                    ->count();
+            }
+        );
+    }
+
     /** Même numérotation que les commandes restaurant : R-YYMMDD-0001. */
     private function genererNumero(string $institutId): string
     {
@@ -397,6 +427,7 @@ class RestaurantEnLigneService
     private function purgerCaches(string $institutId): void
     {
         Cache::forget('sidebar_restaurant_cuisine_'.$institutId);
+        Cache::forget('sidebar_restaurant_commandes_'.$institutId);
         Cache::forget('cmd_stats:'.$institutId);
         DashboardController::purgerCache($institutId);
     }

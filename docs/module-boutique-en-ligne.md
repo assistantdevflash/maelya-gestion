@@ -2845,6 +2845,12 @@ layout dashboard) :
 | Message du service worker `maelya:notification-son` | à chaque push reçu, le SW relaie aux onglets ouverts (`clients.matchAll` → `postMessage`) |
 | Polling du compteur | `GET dashboard.boutique.commandes.count-nouvelles` toutes les 15 s ; le son joue si le nombre de commandes `nouvelle` augmente (fonctionne même si les notifications push sont refusées) |
 
+La réponse du compteur porte aussi `restaurant` (nombre de commandes en ligne
+restaurant à accepter, ou `null` hors module restaurant) : le même polling
+met à jour le badge compteur de l'entrée « Commandes » de la sidebar
+(`[data-sidebar-badge-commandes]`, voir `docs/MODULE-METIER-RESTAURANT.md`
+§3.11).
+
 Points d'implémentation :
 
 - **anti-doublon** : un même événement peut venir du push et du polling, le son

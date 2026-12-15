@@ -403,7 +403,14 @@ class CommandeController extends Controller
     {
         $institutId = session('current_institut_id', auth()->user()->institut_id);
         $count = Commande::where('institut_id', $institutId)->nouvelles()->count();
-        return response()->json(['count' => $count]);
+
+        // Restaurant : le badge « Commandes » de la sidebar ne compte que les
+        // commandes en ligne reçues à accepter (mêmes chiffres que la sidebar).
+        $restaurant = auth()->user()->institutActif?->moduleMetier() === 'restaurant'
+            ? app(\App\Services\RestaurantEnLigneService::class)->nombreAValider($institutId)
+            : null;
+
+        return response()->json(['count' => $count, 'restaurant' => $restaurant]);
     }
 
     /**

@@ -420,6 +420,19 @@ changement.
 (relais du push par le service worker + polling du compteur, voir
 `docs/module-boutique-en-ligne.md` §9.4).
 
+**Badge compteur dans la sidebar** : l'entrée **Commandes** du module porte un
+badge rouge (`data-sidebar-badge-commandes`) égal au nombre de commandes en
+ligne **reçues à accepter** — miroirs `restaurant_commandes` reliés à une
+commande boutique encore au statut `nouvelle` (`RestaurantEnLigneService::nombreAValider()`,
+cache 1 min `sidebar_restaurant_commandes_{institut}` purgé par `purgerCaches()`
+à chaque étape du pont). Il reste masqué quand le compte est nul. Le badge est
+rendu par la sidebar à l'ouverture de la page, puis **réactualisé en direct**
+par le polling 15 s de `partials/sound-commande.blade.php` : la réponse de
+`dashboard.boutique.commandes.count-nouvelles` contient un champ `restaurant`
+(chiffre, ou `null` hors module restaurant). Les commandes boutique sans miroir
+(antérieures au module, ou saisies hors boutique) ne sont pas comptées : elles
+n'apparaissent pas dans la liste du restaurant. Affichage plafonné à `99+`.
+
 ---
 
 ## 4. Ce que le module n'apporte pas (volontairement)
@@ -940,8 +953,8 @@ déclarés dans `@push('scripts')` (constante : pas de fonction fléchée pour
 ### Étape 8 — Intégrations
 
 Widget du tableau de bord, entrée de menu (sidebar + barre mobile, la barre
-reprend les 4 premières entrées du module), recherche globale, badge Cuisine
-dans la sidebar.
+reprend les 4 premières entrées du module), recherche globale, badges Cuisine
+et Commandes (commandes en ligne à accepter) dans la sidebar.
 
 ### Étape 9 — Validation
 

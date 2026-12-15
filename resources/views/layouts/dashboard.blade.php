@@ -439,6 +439,7 @@
                         );
                     }
                     $__moduleBadgeCuisine = 0;
+                    $__moduleBadgeCommandes = 0;
                     if (is_array($__moduleConfig) && ($__moduleConfig['actif'] ?? false) && $__moduleMetier === 'restaurant') {
                         $__iidRestaurant = session('current_institut_id', auth()->user()->institut_id);
                         $__moduleBadgeCuisine = \Illuminate\Support\Facades\Cache::remember(
@@ -451,6 +452,8 @@
                                     ->count()
                                 : 0
                         );
+                        $__moduleBadgeCommandes = app(\App\Services\RestaurantEnLigneService::class)
+                            ->nombreAValider($__iidRestaurant);
                     }
                     $__moduleBadgeLavage = 0;
                     if (is_array($__moduleConfig) && ($__moduleConfig['actif'] ?? false) && $__moduleMetier === 'lavage_auto') {
@@ -500,6 +503,10 @@
                                     @endif
                                     @if(($__item['route'] ?? '') === 'dashboard.restaurant.cuisine' && $__moduleBadgeCuisine > 0)
                                     <span class="ml-auto inline-flex items-center justify-center w-5 h-5 text-[10px] font-bold text-white bg-amber-500 rounded-full">{{ $__moduleBadgeCuisine }}</span>
+                                    @endif
+                                    @if(($__item['route'] ?? '') === 'dashboard.restaurant.commandes.index')
+                                    <span data-sidebar-badge-commandes
+                                          class="ml-auto inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1 text-[10px] font-bold text-white bg-rose-500 rounded-full{{ $__moduleBadgeCommandes > 0 ? '' : ' hidden' }}">{{ $__moduleBadgeCommandes > 99 ? '99+' : $__moduleBadgeCommandes }}</span>
                                     @endif
                                 </a>
                                 @endif

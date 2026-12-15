@@ -130,6 +130,27 @@ class RestaurantCommandeEnLigneTest extends TestCase
             ->firstOrFail();
     }
 
+    /**
+     * Valeur visible du badge « Commandes » de la sidebar (null s'il est
+     * absent ou masqué).
+     */
+    private function badgeCommandes(string $html): ?string
+    {
+        if (! preg_match('/<span data-sidebar-badge-commandes\s+class="([^"]*)"[^>]*>\s*([^<]*?)\s*<\/span>/', $html, $m)) {
+            return null;
+        }
+
+        return str_contains($m[1], 'hidden') ? null : trim($m[2]);
+    }
+
+    private function pageDashboard(User $user): string
+    {
+        return $this->actingAs($user)
+            ->get(route('dashboard.index'))
+            ->assertOk()
+            ->getContent();
+    }
+
     // ── Menu : publication d'un plat ─────────────────────────────────────────
 
     public function test_le_bouton_en_ligne_bascule_la_visibilite_du_plat(): void
@@ -646,5 +667,99 @@ class RestaurantCommandeEnLigneTest extends TestCase
 
         $this->assertNotNull($commande);
         $this->assertSame(0, RestaurantCommande::withoutGlobalScopes()->where('commande_id', $commande->id)->count());
+    }
+
+    // ── Badge « Commandes » de la sidebar ────────────────────────────────────
+
+    public function test_le_badge_commandes_de_la_sidebar_compte_les_commandes_en_ligne_a_accepter(): void
+    {
+        $plat = $this->creerPlat(['visible_boutique' => true]);
+
+        $this->assertNull($this->badgeCommandes($this->pageDashboard($this->admin)));
+
+        $premiere = $this->commander([['type' => 'plat', 'prestation_id' => $plat->id, 'quantite' => 1]]);
+        $this->commander([['type' => 'plat', 'prestation_id' => $plat->id, 'quantite' => 2]]);
+
+        $this->assertSame('2', $this->badgeCommandes($this->pageDashboard($this->admin)));
+
+        // L'acceptation purge le cache du badge : le compteur redescend aussitôt.
+        $this->actingAs($this->admin)
+            ->post(route('dashboard.restaurant.commandes.en-ligne.accepter', $this->miroirDe($premiere)))
+            ->assertSessionHas('success');
+
+        $this->assertSame('1', $this->badgeCommandes($this->pageDashboard($this->admin)));
+    }
+
+    public function test_le_compteur_des_nouvelles_commandes_expose_le_total_du_restaurant_au_polling(): void
+    {
+        $plat = $this->creerPlat(['visible_boutique' => true]);
+        $commande = $this->commander([['type' => 'plat', 'prestation_id' => $plat->id, 'quantite' => 1]]);
+
+        $this->actingAs($this->admin)
+            ->getJson(route('dashboard.boutique.commandes.count-nouvelles'))
+            ->assertOk()
+            ->assertJson(['count' => 1, 'restaurant' => 1]);
+
+        $this->actingAs($this->admin)
+            ->post(route('dashboard.restaurant.commandes.en-ligne.accepter', $this->miroirDe($commande)));
+
+        $this->actingAs($this->admin)
+            ->getJson(route('dashboard.boutique.commandes.count-nouvelles'))
+            ->assertOk()
+            ->assertJson(['count' => 0, 'restaurant' => 0]);
+    }
+
+    public function test_une_commande_boutique_sans_miroir_ne_gonfle_pas_le_badge_commandes(): void
+    {
+        $plat = $this->creerPlat(['visible_boutique' => true]);
+        $commande = $this->commander([['type' => 'plat', 'prestation_id' => $plat->id, 'quantite' => 1]]);
+
+        // Commande antérieure au module (ou saisie hors boutique) : pas de miroir.
+        RestaurantCommande::withoutGlobalScopes()->where('commande_id', $commande->id)->forceDelete();
+        Cache::forget('sidebar_restaurant_commandes_'.$this->institut->id);
+
+        $this->assertNull($this->badgeCommandes($this->pageDashboard($this->admin)));
+
+        $this->actingAs($this->admin)
+            ->getJson(route('dashboard.boutique.commandes.count-nouvelles'))
+            ->assertOk()
+            ->assertJson(['count' => 1, 'restaurant' => 0]);
+    }
+
+    public function test_un_etablissement_sans_module_restaurant_n_a_pas_de_badge_commandes(): void
+    {
+        EtablissementType::updateOrCreate(
+            ['code' => 'salon_coiffure'],
+            ['libelle' => 'Salon', 'module_metier' => null, 'actif' => true, 'position' => 1]
+        );
+
+        $adminSalon = $this->creerAdmin([], [
+            'type' => 'salon_coiffure',
+            'boutique_active' => true,
+            'boutique_option_active' => true,
+            'boutique_option_expire_le' => now()->addMonth()->toDateString(),
+        ]);
+
+        $produit = Produit::create([
+            'institut_id' => $adminSalon->institut_id,
+            'nom' => 'Shampoing',
+            'prix_vente' => 2500,
+            'stock' => 5,
+            'actif' => true,
+            'visible_boutique' => true,
+        ]);
+
+        $this->post(route('shop.commander', $adminSalon->institut->slug), [
+            'prenom' => 'Awa', 'nom' => 'Cliente', 'telephone' => '0701020305',
+            'adresse' => 'Yopougon',
+            'panier' => [['produit_id' => $produit->id, 'quantite' => 1]],
+        ])->assertSessionMissing('error');
+
+        $this->assertNull($this->badgeCommandes($this->pageDashboard($adminSalon)));
+
+        $this->actingAs($adminSalon)
+            ->getJson(route('dashboard.boutique.commandes.count-nouvelles'))
+            ->assertOk()
+            ->assertJson(['count' => 1, 'restaurant' => null]);
     }
 }

@@ -82,6 +82,17 @@
         });
     }
 
+    // Restaurant : badge compteur de l'entrée « Commandes » de la sidebar.
+    // Le compteur serveur (rendu à l'ouverture de la page) est rafraîchi à
+    // chaque passage, dans les deux sens : une nouvelle commande fait
+    // apparaître le badge, son acceptation le fait disparaître.
+    function majBadgeCommandes(n) {
+        const badge = document.querySelector('[data-sidebar-badge-commandes]');
+        if (! badge || n === null || n === undefined) return;
+        badge.textContent = n > 99 ? '99+' : String(n);
+        badge.classList.toggle('hidden', n <= 0);
+    }
+
     // Polling de secours : sans abonnement push (permission refusée, navigateur
     // sans Push), le compteur des commandes « nouvelle » sert de déclencheur.
     async function verifier() {
@@ -98,6 +109,7 @@
 
             dernier = n;
             memoriser(n);
+            majBadgeCommandes(data.restaurant);
         } catch (e) { /* hors ligne : nouvel essai au prochain tour */ }
     }
 
