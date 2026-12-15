@@ -70,6 +70,50 @@ class PwaUpdateTest extends TestCase
         $this->assertStringContainsString('setTimeout(relancer, 1500)', $this->partial());
     }
 
+    public function test_la_banniere_disparait_des_le_clic(): void
+    {
+        // La bannière était laissée en place tant que la page n'avait pas
+        // fini de recharger : on la retire immédiatement au clic.
+        $partial = $this->partial();
+
+        $this->assertStringContainsString('function masquerBanniere()', $partial);
+        $this->assertMatchesRegularExpression(
+            '/function relancer\(\) \{[^}]*masquerBanniere\(\);[^}]*reloadPage\(true\);/s',
+            $partial
+        );
+    }
+
+    public function test_un_service_worker_toujours_en_attente_apres_un_clic_est_reinitialise(): void
+    {
+        // Si, au rechargement suivant, le worker est encore en attente alors
+        // que l'utilisateur vient de cliquer, SKIP_WAITING n'a pas abouti :
+        // on désinscrit et on vide les caches au lieu de réafficher la
+        // bannière en boucle.
+        $partial = $this->partial();
+
+        $this->assertStringContainsString("'pwa-click-update'", $partial);
+        $this->assertStringContainsString('function reinitialiserPwa()', $partial);
+        $this->assertStringContainsString('r.unregister()', $partial);
+        $this->assertStringContainsString('Date.now() - lire(CLICK_KEY) < DELAI_CLIC', $partial);
+    }
+
+    public function test_un_nouveau_service_worker_qui_prend_le_controle_recharge_la_page(): void
+    {
+        // skipWaiting active le nouveau worker sans état « waiting » durable :
+        // c'est controllerchange qui déclenche le rechargement (le worker a pu
+        // passer par « installed » avant l'attachement de l'écouteur).
+        $partial = $this->partial();
+
+        $this->assertStringContainsString('avaitControleur', $partial);
+        $this->assertMatchesRegularExpression(
+            '/controllerchange[\s\S]*?if \(!avaitControleur\) return;[\s\S]*?reloadPage\(\)/',
+            $partial
+        );
+        // Étant donné le délai de 600 ms avant d'afficher la bannière, un
+        // worker qui s'auto-active ne la fait pas clignoter.
+        $this->assertStringContainsString('DELAI_BANNIERE', $partial);
+    }
+
     public function test_la_banniere_est_stylisee_par_une_classe(): void
     {
         $this->assertStringContainsString("box.className = 'pwa-update'", $this->partial());

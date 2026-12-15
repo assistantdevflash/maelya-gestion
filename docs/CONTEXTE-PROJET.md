@@ -345,7 +345,21 @@ commandeOpen: {{ session('error') || $errors->any() ? 'true' : 'false' }},
 
 **Fichiers :**
 - `public/sw.js` : gestion offline + push notifications
+- `resources/views/partials/pwa-update.blade.php` : enregistrement, détection
+  d'une mise à jour et bannière « Une nouvelle version est disponible »
 - Cache strategy : `cacheFirst` pour assets statiques
+
+**Mise à jour (partial `pwa-update`) :**
+- `updateViaCache: 'none'` et `reg.update()` (focus, visibilité, réseau, 30 min) ;
+- nouveau SW qui s'auto-active (`skipWaiting`) → `controllerchange` →
+  rechargement automatique (garde anti-boucle 15 s ; si le rechargement est
+  différé, la bannière est proposée) ;
+- SW en attente → bannière ; clic « Télécharger » → la bannière disparaît
+  aussitôt, `SKIP_WAITING` au worker, rechargement forcé (filet 1,5 s) ;
+- si le worker est **encore** en attente au chargement suivant alors que
+  l'utilisateur vient de cliquer (< 10 s) : `unregister()` + purge des caches
+  + rechargement, au lieu d'une bannière qui revient indéfiniment ;
+- `?reset-pwa=1` reste la réparation manuelle.
 
 ### 6. Notifications Push
 **Service :** `PushNotificationService.php`
