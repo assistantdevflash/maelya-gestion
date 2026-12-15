@@ -355,6 +355,12 @@ PushNotificationService::sendToUser($user, $titre, $corps, $url);
 PushNotificationService::sendToAdmins($titre, $corps, $url);
 ```
 
+**Son de nouvelle commande :** le service worker relaie chaque push aux onglets
+ouverts (`{ type: 'maelya:notification-son' }`) ; `partials/sound-commande.blade.php`
+joue `public/sounds/nouvelle-commande.wav` et interroge toutes les 15 s
+`dashboard.boutique.commandes.count-nouvelles` en secours (sans permission
+push). Détails : `docs/module-boutique-en-ligne.md` §9.4.
+
 ### 7. Blade vs Alpine.js
 **Règle :** Pré-calculer les données complexes dans `@php` avant de passer à Alpine.
 

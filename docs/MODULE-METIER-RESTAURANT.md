@@ -411,6 +411,11 @@ les notes, et un **fil d'étapes** qui pilote le statut de la commande boutique
 d'établissement, restaurants sans module métier) suivent le flux d'avant, sans
 changement.
 
+**Alerte sonore** : une commande en ligne déclenche le son
+`sounds/nouvelle-commande.wav` dans les onglets ouverts de l'établissement
+(relais du push par le service worker + polling du compteur, voir
+`docs/module-boutique-en-ligne.md` §9.4).
+
 ---
 
 ## 4. Ce que le module n'apporte pas (volontairement)

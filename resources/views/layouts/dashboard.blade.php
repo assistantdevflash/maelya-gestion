@@ -1627,6 +1627,7 @@
     })();
 </script>
 @include('partials.push-init')
+@include('partials.sound-commande')
 @include('partials.confirm-modal')
 @stack('scripts')
 

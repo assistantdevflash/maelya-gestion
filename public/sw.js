@@ -182,7 +182,22 @@ self.addEventListener('push', event => {
             badge:   absolu(data.badge, '/icons/badge-72.png?v=5'),
             data:    { url: data.url },
             vibrate: [100, 50, 100],
+            // `silent: false` autorise le son et la vibration côté système
+            // (Android/iOS utilisent leur son de notification par défaut ;
+            // le navigateur web n'expose aucun réglage de son personnalisé).
+            silent:  false,
             tag:     'maelya-' + Date.now(),
+        }).then(() => {
+            // Le son de notification du système n'est pas contrôlable depuis
+            // le web : on demande aux onglets ouverts de jouer le nôtre
+            // (sounds/nouvelle-commande.wav) dès que la notification arrive.
+            return self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        }).then(clientList => {
+            clientList.forEach(client => {
+                if ('postMessage' in client) {
+                    client.postMessage({ type: 'maelya:notification-son' });
+                }
+            });
         })
     );
 });

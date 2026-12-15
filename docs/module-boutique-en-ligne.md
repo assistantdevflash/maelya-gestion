@@ -2829,6 +2829,37 @@ foreach ($admins as $admin) {
 }
 ```
 
+### 9.4 Son de « nouvelle commande »
+
+Le navigateur **n'expose aucun réglage de son personnalisé** pour les
+notifications système : Chrome/Firefox ignorent une option `sound` et le son
+(ou la vibration) d'un push dépend de l'appareil (Android/iOS jouent leur son
+de notification par défaut, `silent: false` + `vibrate` sont déjà posés dans
+`public/sw.js`). Pour garantir un son identifiable, l'application joue **son
+propre son** (`public/sounds/nouvelle-commande.wav`, 0,8 s) dans la page,
+depuis `resources/views/partials/sound-commande.blade.php` (inclus dans le
+layout dashboard) :
+
+| Déclencheur | Quand |
+|---|---|
+| Message du service worker `maelya:notification-son` | à chaque push reçu, le SW relaie aux onglets ouverts (`clients.matchAll` → `postMessage`) |
+| Polling du compteur | `GET dashboard.boutique.commandes.count-nouvelles` toutes les 15 s ; le son joue si le nombre de commandes `nouvelle` augmente (fonctionne même si les notifications push sont refusées) |
+
+Points d'implémentation :
+
+- **anti-doublon** : un même événement peut venir du push et du polling, le son
+  n'est joué qu'une fois par fenêtre de 4 s ;
+- **déverrouillage audio** : les navigateurs interdisent `play()` sans geste
+  utilisateur ; au premier clic / touche, le son est joué en sourdine puis
+  remis à zéro (débloque Safari/iOS), et une alerte arrivée avant ce geste est
+  rejouée juste après ;
+- **mémoire par établissement** (`sessionStorage`, clé
+  `maelya_commandes_vues_{institut}`) : une commande arrivée pendant la
+  navigation entre deux pages déclenche le son à la vérification suivante ;
+- **limite** : application fermée → seul le push système est affiché (son de
+  l'appareil). Onglet en arrière-plan : le polling est ralenti par le
+  navigateur (≥ 1 min) mais le push, lui, reste immédiat.
+
 ---
 
 ## 10. Intégration avec les ventes
