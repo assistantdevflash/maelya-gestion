@@ -334,7 +334,12 @@ commandeOpen: {{ session('error') || $errors->any() ? 'true' : 'false' }},
 ```
 
 ### 5. Service Worker et Cache
-**Version actuelle :** `maelya-v5`
+**Version actuelle :** `maelya-v11`
+
+> ℹ️ `CACHE_VERSION` est incrémentée à **chaque modification de `public/sw.js`**
+> (même un simple changement du handler `push`), pas seulement lors d'un
+> changement de `PRECACHE_ASSETS` ou de la stratégie de cache : la nouvelle
+> version est ainsi activée immédiatement et l'ancien cache purgé.
 
 **Assets versionés :** `?v=4` pour bypass cache (icons, manifest)
 

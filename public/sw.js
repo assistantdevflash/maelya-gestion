@@ -1,7 +1,9 @@
-// ⚠️ Incrémenter cette valeur à chaque déploiement qui modifie la liste
-// PRECACHE_ASSETS ou la stratégie de cache : l'activation supprime alors tous
-// les anciens caches et les utilisateurs repartent sur des fichiers frais.
-const CACHE_VERSION  = 'maelya-v10';
+// ⚠️ Incrémenter cette valeur à CHAQUE modification de sw.js (même un simple
+// changement du handler `push`), pas seulement quand PRECACHE_ASSETS ou la
+// stratégie de cache changent : c'est ce qui rend la nouvelle version visible
+// et force l'activation (l'ancien cache est supprimé, les utilisateurs
+// repartent sur des fichiers frais).
+const CACHE_VERSION  = 'maelya-v11';
 const OFFLINE_URL    = '/offline.html';
 
 // Assets statiques à mettre en cache au premier chargement

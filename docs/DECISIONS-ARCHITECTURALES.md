@@ -257,7 +257,7 @@ Le navigateur évalue `disabled` AU MOMENT DU CLIC, et Alpine.js modifie le DOM 
 **Pattern :**
 ```javascript
 // sw.js
-const CACHE_VERSION = 'maelya-v5'; // Bump à chaque changement critique
+const CACHE_VERSION = 'maelya-v11'; // Bump à CHAQUE modification de sw.js
 
 // manifest.json
 {
