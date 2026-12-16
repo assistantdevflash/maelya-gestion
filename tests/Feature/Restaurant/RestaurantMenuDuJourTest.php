@@ -124,8 +124,8 @@ class RestaurantMenuDuJourTest extends TestCase
         $html = $this->actingAs($this->admin)
             ->get(route('dashboard.restaurant.menu'))
             ->assertOk()
-            ->assertSee('platMenuJour', false)
-            ->assertSee('data-url="'.route('dashboard.restaurant.menu.plats.menu-du-jour', $plat).'"', false)
+            ->assertSee('platLigneMenu', false)
+            ->assertSee('data-url-jour="'.route('dashboard.restaurant.menu.plats.menu-du-jour', $plat).'"', false)
             ->assertSee('basculerJour()', false)
             ->getContent();
 
@@ -137,6 +137,40 @@ class RestaurantMenuDuJourTest extends TestCase
         // Plus de formulaire de bascule : l'action passe par AJAX.
         $this->assertStringNotContainsString(
             '<form method="POST" action="'.route('dashboard.restaurant.menu.plats.menu-du-jour', $autre).'"',
+            $html
+        );
+    }
+
+    public function test_la_bascule_actif_repond_en_json_et_passe_par_l_ajax(): void
+    {
+        $plat = $this->creerPlat('Poulet braisé');
+
+        $this->assertTrue($plat->fresh()->actif);
+
+        $this->actingAs($this->admin)
+            ->patchJson(route('dashboard.restaurant.menu.plats.toggle', $plat))
+            ->assertOk()
+            ->assertJson(['ok' => true, 'actif' => false, 'message' => 'Plat désactivé.']);
+
+        $this->assertFalse($plat->fresh()->actif);
+
+        $this->actingAs($this->admin)
+            ->patchJson(route('dashboard.restaurant.menu.plats.toggle', $plat))
+            ->assertOk()
+            ->assertJson(['ok' => true, 'actif' => true, 'message' => 'Plat activé.']);
+
+        $this->assertTrue($plat->fresh()->actif);
+
+        $html = $this->actingAs($this->admin)
+            ->get(route('dashboard.restaurant.menu'))
+            ->assertOk()
+            ->assertSee('data-url-actif="'.route('dashboard.restaurant.menu.plats.toggle', $plat).'"', false)
+            ->assertSee('data-actif="1"', false)
+            ->assertSee('basculerActif()', false)
+            ->getContent();
+
+        $this->assertStringNotContainsString(
+            '<form method="POST" action="'.route('dashboard.restaurant.menu.plats.toggle', $plat).'"',
             $html
         );
     }

@@ -517,9 +517,15 @@ comme `visible_boutique` et `photo` : les autres modules l'ignorent.
   (`RestaurantMenuController::toggleMenuDuJour`). L'appel se fait **en AJAX**
   (JSON : `{ ok, menu_du_jour, message }`) : l'étoile, le badge et les
   libellés d'accessibilité se mettent à jour **sans recharger l'écran**
-  (composant Alpine `platMenuJour`, état initial dans `data-url` / `data-jour`,
-  erreur affichée en ligne le cas échéant). Un appel non JSON (formulaire,
-  tests) retombe sur un retour arrière avec message flash ;
+  (composant Alpine `platLigneMenu`, état initial dans `data-url-jour` /
+  `data-jour`, erreur affichée en ligne le cas échéant). Un appel non JSON
+  (formulaire, tests) retombe sur un retour arrière avec message flash ;
+- le bouton **activer / désactiver** (⏸ / ▶) suit le même chemin **AJAX** :
+  `PATCH dashboard.restaurant.menu.plats.toggle` en JSON
+  (`{ ok, actif, message }`), `data-url-actif` / `data-actif` sur la même
+  ligne ; l'emoji, le libellé et le style du nom (barré quand le plat est
+  désactivé) basculent sans rechargement (`togglePlat` garde le retour arrière
+  pour les appels classiques) ;
 - un plat marqué porte un **badge « ★ Menu du jour »** à côté de son nom ;
 - case à cocher **« Menu du jour »** dans la modale « Nouveau plat » et dans
   le formulaire d'édition (comme « Proposer en ligne ») ; `storePlat` et
@@ -1132,9 +1138,10 @@ et Commandes (commandes en ligne à accepter) dans la sidebar.
 2. **Modèle** `Prestation` : `menu_du_jour` dans `$fillable` et `$casts`.
 3. **Contrôleur** : route `PATCH dashboard.restaurant.menu.plats.menu-du-jour`
    (`toggleMenuDuJour`), champ enregistré dans `storePlat` / `updatePlat`.
-4. **Écran Menu** : bouton étoile par ligne (bascule **AJAX** JSON, composant
-   Alpine `platMenuJour`), badge « ★ Menu du jour » piloté par l'état,
-   cases à cocher dans la modale et le formulaire d'édition.
+4. **Écran Menu** : bouton étoile et bouton activer/désactiver par ligne
+   (bascules **AJAX** JSON, composant Alpine `platLigneMenu`), badge
+   « ★ Menu du jour » piloté par l'état, cases à cocher dans la modale et le
+   formulaire d'édition.
 5. **Fiche publique** : `MenuPublicController` extrait les plats marqués
    (`$menuDuJour`) et les retire des sections ; la vue rend le bloc
    « Menu du jour » en tête (+ puce d'ancre). Rendu de ligne mutualisé dans

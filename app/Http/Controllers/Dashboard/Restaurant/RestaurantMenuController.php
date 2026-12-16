@@ -162,12 +162,28 @@ class RestaurantMenuController extends Controller
         return back()->with('success', $message);
     }
 
-    public function togglePlat(Prestation $plat)
+    /**
+     * Active ou désactive un plat.
+     *
+     * Appelée en AJAX par le bouton ⏸ / ▶ de l'écran Menu (réponse JSON, sans
+     * rechargement) ; un appel classique retombe sur un retour arrière.
+     */
+    public function togglePlat(Request $request, Prestation $plat)
     {
         $plat->update(['actif' => ! $plat->actif]);
         $this->purgerCacheCaisse();
 
-        return back()->with('success', $plat->actif ? 'Plat activé.' : 'Plat désactivé.');
+        $message = $plat->actif ? 'Plat activé.' : 'Plat désactivé.';
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'ok' => true,
+                'actif' => (bool) $plat->actif,
+                'message' => $message,
+            ]);
+        }
+
+        return back()->with('success', $message);
     }
 
     public function destroyPlat(Prestation $plat)

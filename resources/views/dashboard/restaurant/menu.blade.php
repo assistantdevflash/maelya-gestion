@@ -149,9 +149,11 @@
                                      actions sur une seconde ligne (sinon le nom est écrasé
                                      et le prix se chevauche avec lui). Desktop : une ligne. --}}
                                 <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3"
-                                     x-data="platMenuJour"
-                                     data-url="{{ route('dashboard.restaurant.menu.plats.menu-du-jour', $plat) }}"
-                                     data-jour="{{ $plat->menu_du_jour ? '1' : '0' }}">
+                                     x-data="platLigneMenu"
+                                     data-url-jour="{{ route('dashboard.restaurant.menu.plats.menu-du-jour', $plat) }}"
+                                     data-jour="{{ $plat->menu_du_jour ? '1' : '0' }}"
+                                     data-url-actif="{{ route('dashboard.restaurant.menu.plats.toggle', $plat) }}"
+                                     data-actif="{{ $plat->actif ? '1' : '0' }}">
                                     <div class="flex items-center gap-3 min-w-0 flex-1">
                                         @if($plat->photo)
                                             <img src="{{ \App\Services\ImageVariants::url($plat->photo, 'thumb') }}" alt=""
@@ -160,7 +162,8 @@
                                         @endif
                                         <div class="min-w-0 flex-1">
                                             <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                                                <p class="text-sm font-medium {{ $plat->actif ? 'text-gray-900 dark:text-white' : 'text-gray-400 dark:text-slate-500 line-through' }}">
+                                                <p class="text-sm font-medium"
+                                                   :class="actif ? 'text-gray-900 dark:text-white' : 'text-gray-400 dark:text-slate-500 line-through'">
                                                     {{ $plat->nom }}
                                                 </p>
                                                 <span x-show="jour" x-cloak
@@ -211,13 +214,16 @@
                                             </button>
                                             <button type="button" class="text-gray-400 hover:text-primary-600 px-1" title="Modifier"
                                                     onclick="document.getElementById('plat-edit-{{ $plat->id }}').classList.toggle('hidden')">✏️</button>
-                                            <form method="POST" action="{{ route('dashboard.restaurant.menu.plats.toggle', $plat) }}">
-                                                @csrf
-                                                @method('PATCH')
-                                                <button type="submit" class="text-gray-400 hover:text-amber-600 px-1" title="{{ $plat->actif ? 'Désactiver' : 'Activer' }}">
-                                                    {{ $plat->actif ? '⏸' : '▶' }}
-                                                </button>
-                                            </form>
+                                            <button type="button"
+                                                    @click="basculerActif()"
+                                                    :disabled="enCours"
+                                                    class="text-gray-400 hover:text-amber-600 px-1 transition-colors disabled:opacity-40"
+                                                    :title="actif ? 'Désactiver' : 'Activer'"
+                                                    :aria-label="actif
+                                                        ? {{ \Illuminate\Support\Js::from('Désactiver « ' . $plat->nom . ' »') }}
+                                                        : {{ \Illuminate\Support\Js::from('Activer « ' . $plat->nom . ' »') }}"
+                                                    :aria-pressed="actif ? 'true' : 'false'"
+                                                    x-text="actif ? '⏸' : '▶'"></button>
                                             <form method="POST" action="{{ route('dashboard.restaurant.menu.plats.destroy', $plat) }}"
                                                   data-confirm="Supprimer « {{ $plat->nom }} » du menu ?">
                                                 @csrf
@@ -545,33 +551,48 @@
     @push('scripts')
         <script>
         /*
-         * Étoile « menu du jour » d'une ligne de plat (§3.13).
+         * Ligne d'un plat : bascules « menu du jour » (§3.13) et
+         * « activer / désactiver ».
          *
-         * La bascule passait par un formulaire qui rechargeait tout l'écran à
-         * chaque clic : on appelle maintenant la même route en JSON (PATCH) et
-         * on met la ligne à jour (badge, étoile, libellés), sans rechargement.
+         * Ces bascules passaient par des formulaires qui rechargeaient tout
+         * l'écran à chaque clic : on appelle maintenant les mêmes routes en
+         * JSON (PATCH) et on met la ligne à jour (badge, étoile, état actif,
+         * libellés), sans rechargement.
          */
         document.addEventListener('alpine:init', () => {
-            Alpine.data('platMenuJour', () => ({
-                url: '',
+            Alpine.data('platLigneMenu', () => ({
+                urlJour: '',
+                urlActif: '',
                 jour: false,
+                actif: true,
                 enCours: false,
                 erreur: '',
                 _erreurTimer: null,
 
                 init() {
-                    this.url = this.$el.dataset.url || '';
+                    this.urlJour = this.$el.dataset.urlJour || '';
+                    this.urlActif = this.$el.dataset.urlActif || '';
                     this.jour = this.$el.dataset.jour === '1';
+                    this.actif = this.$el.dataset.actif === '1';
                 },
 
                 async basculerJour() {
-                    if (this.enCours || ! this.url) return;
+                    await this.basculer(this.urlJour, 'jour', 'menu_du_jour');
+                },
+
+                async basculerActif() {
+                    await this.basculer(this.urlActif, 'actif', 'actif');
+                },
+
+                /** Appelle la route en JSON et affecte `data.<cle>` à l'état `propriete`. */
+                async basculer(url, propriete, cle) {
+                    if (this.enCours || ! url) return;
 
                     this.enCours = true;
                     this.erreur = '';
 
                     try {
-                        const reponse = await fetch(this.url, {
+                        const reponse = await fetch(url, {
                             method: 'PATCH',
                             headers: {
                                 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '',
@@ -586,7 +607,7 @@
                             throw new Error(data.message || 'Action impossible.');
                         }
 
-                        this.jour = !! data.menu_du_jour;
+                        this[propriete] = !! data[cle];
                     } catch (e) {
                         this.signalerErreur(e.message || 'Connexion perdue, réessayez.');
                     } finally {
