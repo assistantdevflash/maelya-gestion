@@ -32,10 +32,19 @@ class MenuPublicController extends Controller
             ->flatten()
             ->contains(fn ($plat) => (bool) $plat->visible_boutique);
 
+        // Le bouton « Commander en ligne » n'apparaît que si l'établissement a
+        // l'option boutique en ligne active (payée, non expirée) — l'essai
+        // gratuit ouvre la boutique mais n'affiche pas ce bouton sur la carte —
+        // et que la boutique est réellement accessible (bouton « Boutique
+        // active », plan avec la fonctionnalité, propriétaire effectif).
+        $commanderEnLigne = $platEnLigne
+            && $institut->hasBoutiqueOption()
+            && $institut->boutiqueAccessible();
+
         return view('public.menu', [
             'institut' => $institut,
             'sections' => $sections,
-            'commanderEnLigne' => $platEnLigne && $institut->boutiqueAccessible(),
+            'commanderEnLigne' => $commanderEnLigne,
         ]);
     }
 

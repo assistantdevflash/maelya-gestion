@@ -220,6 +220,43 @@ class FicheMenuPubliqueTest extends TestCase
             ->assertDontSee('Commander en ligne');
     }
 
+    public function test_le_bouton_commander_en_ligne_exige_l_option_boutique_active(): void
+    {
+        $section = $this->creerSection('Plats');
+        $this->creerPlat($section, 'Poulet braisé', 3000, ['visible_boutique' => true]);
+
+        // Compte en essai : la boutique répond, mais l'option n'est pas souscrite.
+        $this->institut->update([
+            'boutique_active' => true,
+            'boutique_option_active' => false,
+            'boutique_option_expire_le' => null,
+        ]);
+
+        $this->get($this->urlFiche())
+            ->assertOk()
+            ->assertSee('Poulet braisé')
+            ->assertDontSee('Commander en ligne');
+
+        // Option expirée : le bouton reste masqué.
+        $this->institut->update([
+            'boutique_option_active' => true,
+            'boutique_option_expire_le' => now()->subDay()->toDateString(),
+        ]);
+
+        $this->get($this->urlFiche())
+            ->assertOk()
+            ->assertDontSee('Commander en ligne');
+
+        // Option active et non expirée : le bouton apparaît.
+        $this->institut->update([
+            'boutique_option_expire_le' => now()->addMonth()->toDateString(),
+        ]);
+
+        $this->get($this->urlFiche())
+            ->assertOk()
+            ->assertSee('Commander en ligne');
+    }
+
     // ── QR code dans le dashboard ────────────────────────────────────────────
 
     public function test_l_ecran_menu_affiche_le_lien_et_le_qr_code_de_la_fiche(): void

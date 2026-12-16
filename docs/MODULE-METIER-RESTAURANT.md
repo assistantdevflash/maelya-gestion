@@ -458,11 +458,14 @@ est le même sésame que celui de la vitrine, appliqué à la carte.
   (même repli de compatibilité). Une section sans plat actif est masquée ; un
   plat désactivé n'apparaît jamais. Carte vide → message « La carte est en
   cours de préparation. » (200).
-- **Commande en ligne** : si la boutique est réellement ouverte
+- **Commande en ligne** : le bouton **« Commander en ligne »** (vers
+  `/shop/{slug}`) n'apparaît que si l'établissement a l'**option boutique en
+  ligne active** (`Institut::hasBoutiqueOption()` : option payée et non
+  expirée), que la boutique est réellement ouverte
   (`Institut::boutiqueAccessible()`, la règle de `shop.*`) **et** qu'au moins
-  un plat publié est marqué « En ligne » (`visible_boutique`), un bouton
-  **« Commander en ligne »** mène à la boutique (`/shop/{slug}`). Sinon il est
-  absent : la fiche reste une carte à consulter.
+  un plat publié est marqué « En ligne » (`visible_boutique`). Un compte en
+  essai gratuit (boutique ouverte, option non souscrite) ou une option expirée
+  n'affichent donc pas le bouton : la fiche reste une carte à consulter.
 - **Impression** : une feuille de style `@media print` masque les ancres et
   le bouton de commande — la fiche s'imprime proprement depuis le navigateur.
 - **SEO / partage** : page indexable (`canonical`, `description`, Open Graph
