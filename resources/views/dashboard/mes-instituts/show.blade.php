@@ -321,6 +321,18 @@
                         {{-- Fiche de menu publique (module restaurant, §3.12) :
                              même QR code que sur l'écran Menu, indépendant de la vitrine. --}}
                         @if(! empty($menuUrl))
+                            @php
+                                // Version haute résolution (600 px) pour l'impression,
+                                // mêmes paramètres que le QR de la vitrine.
+                                $qrMenuUrl = 'https://api.qrserver.com/v1/create-qr-code/?'.http_build_query([
+                                    'size' => '600x600',
+                                    'data' => $menuUrl,
+                                    'bgcolor' => 'ffffff',
+                                    'color' => '1a1a1a',
+                                    'margin' => 20,
+                                ]);
+                                $qrMenuNom = 'qr-menu-'.\Illuminate\Support\Str::slug($institut->nom).'.png';
+                            @endphp
                             <div class="pt-3 border-t border-gray-100 dark:border-slate-800 space-y-2">
                                 <div class="flex items-center justify-between">
                                     <span class="text-sm text-gray-600 dark:text-gray-300">Fiche de menu</span>
@@ -338,6 +350,15 @@
                                          style="background:#ffffff;"
                                          class="mx-auto rounded-lg border border-gray-200 dark:border-slate-700 p-1.5">
                                     <p class="text-[10px] text-gray-400 mt-1">Scannez pour ouvrir la carte</p>
+                                    <a href="{{ $qrMenuUrl }}"
+                                       download="{{ $qrMenuNom }}"
+                                       target="_blank" rel="noopener"
+                                       onclick="maelyaTelechargerQr(this.href, this.getAttribute('download')); return false;"
+                                       class="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg text-white transition hover:opacity-90"
+                                       style="background: linear-gradient(135deg, #9333ea, #ec4899);">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                                        Télécharger PNG
+                                    </a>
                                 </div>
                             </div>
                         @endif
@@ -378,4 +399,8 @@
             </div>
         </div>
     </div>
+
+    @push('scripts')
+        @include('partials.telecharger-qr')
+    @endpush
 </x-dashboard-layout>

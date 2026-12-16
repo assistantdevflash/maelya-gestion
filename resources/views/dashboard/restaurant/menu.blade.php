@@ -272,6 +272,18 @@
         {{-- Fiche de menu publique : le lien et le QR code à afficher (§3.12).
              Même générateur et même présentation que le QR de la vitrine. --}}
         @if(! empty($menuUrl))
+            @php
+                // Version haute résolution (600 px) pour l'impression, mêmes
+                // paramètres que le téléchargement du QR de la vitrine.
+                $qrMenuUrl = 'https://api.qrserver.com/v1/create-qr-code/?'.http_build_query([
+                    'size' => '600x600',
+                    'data' => $menuUrl,
+                    'bgcolor' => 'ffffff',
+                    'color' => '1a1a1a',
+                    'margin' => 20,
+                ]);
+                $qrMenuNom = 'qr-menu-'.\Illuminate\Support\Str::slug($institut?->nom ?? 'menu').'.png';
+            @endphp
             <div class="card p-5" data-fiche-menu>
                 <div class="flex flex-col sm:flex-row sm:items-center gap-4">
                     <div class="min-w-0 flex-1 space-y-2">
@@ -296,6 +308,15 @@
                                 <span x-show="!copie">Copier le lien</span>
                                 <span x-show="copie" x-cloak>Lien copié</span>
                             </button>
+                            <a href="{{ $qrMenuUrl }}"
+                               download="{{ $qrMenuNom }}"
+                               target="_blank" rel="noopener"
+                               @click.prevent="maelyaTelechargerQr(@js($qrMenuUrl), @js($qrMenuNom))"
+                               class="btn text-xs sm:text-sm !px-3 sm:!px-4 min-h-[2.5rem] whitespace-nowrap text-white shadow-md hover:shadow-lg hover:opacity-90"
+                               style="background: linear-gradient(135deg, #9333ea, #ec4899);">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                                Télécharger
+                            </a>
                         </div>
                     </div>
                     <div class="text-center flex-shrink-0 self-start sm:self-center">
@@ -477,4 +498,8 @@
             </div>
         @endif
     </div>
+
+    @push('scripts')
+        @include('partials.telecharger-qr')
+    @endpush
 </x-dashboard-layout>

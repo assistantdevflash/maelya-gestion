@@ -473,12 +473,22 @@ est le même sésame que celui de la vitrine, appliqué à la carte.
 
 - **Écran Menu** (`dashboard.restaurant.menu`) : carte **« Fiche de menu »**
   en bas de page — lien public cliquable, bouton **« Ouvrir la fiche »**,
-  bouton **« Copier le lien »** (presse-papiers) et QR code légendé
-  « Scannez pour ouvrir la carte » ;
+  bouton **« Copier le lien »** (presse-papiers), bouton **« Télécharger »**
+  et QR code légendé « Scannez pour ouvrir la carte » ;
 - **Fiche établissement** (`dashboard.mes-instituts.show`, carte
-  « Page publique ») : bloc **« Fiche de menu »** avec le lien et le QR,
-  réservé aux établissements dont le module restaurant est actif —
-  indépendant de l'état de la vitrine.
+  « Page publique ») : bloc **« Fiche de menu »** avec le lien, le QR et
+  **« Télécharger PNG »**, réservé aux établissements dont le module
+  restaurant est actif — indépendant de l'état de la vitrine.
+
+**Téléchargement PNG** — comme pour le QR de la vitrine
+(`dashboard.mes-instituts.index`), le bouton pointe sur la version
+**600 × 600** du générateur (`bgcolor=ffffff&color=1a1a1a&margin=20`), prête
+à imprimer, avec le nom de fichier `qr-menu-{slug}.png`. Le générateur étant
+externe (CORS autorisé), l'attribut `download` seul est ignoré par les
+navigateurs sur une URL cross-origin : `partials/telecharger-qr.blade.php`
+définit `window.maelyaTelechargerQr()` qui récupère l'image en `Blob` puis
+déclenche un vrai téléchargement nommé (repli : ouverture de l'image dans un
+nouvel onglet si la requête échoue).
 
 Seule l'adresse publique du menu est encodée dans le QR code : aucune donnée
 de client, aucun jeton.
@@ -1065,6 +1075,9 @@ et Commandes (commandes en ligne à accepter) dans la sidebar.
    `dashboard/restaurant/menu.blade.php` (`$menuUrl` fourni par l'index) et
    bloc « Fiche de menu » dans la carte « Page publique » de
    `dashboard/mes-instituts/show.blade.php` (`$menuUrl` fourni par `show()`).
+   Téléchargement PNG 600 × 600 via `partials/telecharger-qr.blade.php`
+   (`window.maelyaTelechargerQr`, récupération `Blob` puis téléchargement
+   nommé — l'attribut `download` seul est ignoré en cross-origin).
 6. **Tests** : `tests/Feature/Restaurant/FicheMenuPubliqueTest.php`.
 
 ---
@@ -1173,11 +1186,13 @@ chargement ; il reste au catalogue, dans le stock et vendable en caisse.
 
 1. **Menu** : la carte **« Fiche de menu »** (bas de page) affiche le lien
    public et le QR code de la carte. **« Copier le lien »** le met dans le
-   presse-papiers ; **« Ouvrir la fiche »** prévient d'un aperçu.
+   presse-papiers ; **« Ouvrir la fiche »** prévient d'un aperçu ;
+   **« Télécharger »** enregistre le QR code en PNG haute résolution
+   (`qr-menu-{slug}.png`, 600 × 600) pour l'impression.
 2. Le client scanne le QR code (appareil photo du téléphone) : la fiche
    `/menu/{slug}` s'ouvre, avec les sections, les plats, les photos et les
-   prix. Le même QR code est visible dans **Mes établissements → fiche de
-   l'établissement → Page publique**.
+   prix. Le même QR code (et son téléchargement PNG) est visible dans
+   **Mes établissements → fiche de l'établissement → Page publique**.
 3. Si la boutique est ouverte et qu'au moins un plat est marqué **« En
    ligne »**, un bouton **« Commander en ligne »** apparaît sur la fiche et
    mène à la boutique.

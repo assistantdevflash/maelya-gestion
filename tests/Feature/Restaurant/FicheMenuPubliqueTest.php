@@ -252,6 +252,47 @@ class FicheMenuPubliqueTest extends TestCase
             ->assertSee('data='.urlencode($menuUrl), false);
     }
 
+    public function test_l_ecran_menu_propose_le_telechargement_du_qr_en_png(): void
+    {
+        $section = $this->creerSection('Plats');
+        $this->creerPlat($section, 'Poulet braisé', 3000);
+
+        $qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?'.http_build_query([
+            'size' => '600x600',
+            'data' => $this->urlFiche(),
+            'bgcolor' => 'ffffff',
+            'color' => '1a1a1a',
+            'margin' => 20,
+        ]);
+
+        $this->actingAs($this->admin)
+            ->get(route('dashboard.restaurant.menu'))
+            ->assertOk()
+            ->assertSee('Télécharger')
+            ->assertSee('href="'.e($qrUrl).'"', false)
+            ->assertSee('download="qr-menu-chez-awa.png"', false)
+            ->assertSee('maelyaTelechargerQr', false);
+    }
+
+    public function test_la_fiche_etablissement_propose_le_telechargement_du_qr_en_png(): void
+    {
+        $qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?'.http_build_query([
+            'size' => '600x600',
+            'data' => $this->urlFiche(),
+            'bgcolor' => 'ffffff',
+            'color' => '1a1a1a',
+            'margin' => 20,
+        ]);
+
+        $this->actingAs($this->admin)
+            ->get(route('dashboard.mes-instituts.show', $this->institut))
+            ->assertOk()
+            ->assertSee('Télécharger PNG')
+            ->assertSee('href="'.e($qrUrl).'"', false)
+            ->assertSee('download="qr-menu-chez-awa.png"', false)
+            ->assertSee('maelyaTelechargerQr', false);
+    }
+
     public function test_la_fiche_etablissement_n_affiche_pas_de_qr_de_menu_hors_restaurant(): void
     {
         EtablissementType::updateOrCreate(
