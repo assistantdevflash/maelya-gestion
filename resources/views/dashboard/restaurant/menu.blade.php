@@ -145,56 +145,63 @@
                     <div class="divide-y divide-gray-100 dark:divide-slate-700">
                         @foreach($section->prestations as $plat)
                             <div class="px-5 py-3 space-y-2">
-                                <div class="flex items-center justify-between gap-3">
-                                    @if($plat->photo)
-                                        <img src="{{ \App\Services\ImageVariants::url($plat->photo, 'thumb') }}" alt=""
-                                             width="44" height="44" loading="lazy" decoding="async"
-                                             class="w-11 h-11 rounded-lg object-cover shrink-0 border border-gray-100 dark:border-slate-700">
-                                    @endif
-                                    <div class="min-w-0 flex-1">
-                                        <p class="text-sm font-medium {{ $plat->actif ? 'text-gray-900 dark:text-white' : 'text-gray-400 dark:text-slate-500 line-through' }}">
-                                            {{ $plat->nom }}
-                                        </p>
-                                        @if($plat->duree || $plat->description)
-                                            <p class="text-[11px] text-gray-400 dark:text-slate-500">
-                                                @if($plat->duree) {{ $plat->duree }} min @endif
-                                                @if($plat->duree && $plat->description) · @endif
-                                                {{ $plat->description }}
-                                            </p>
+                                {{-- Mobile : photo + nom sur toute la largeur, puis prix et
+                                     actions sur une seconde ligne (sinon le nom est écrasé
+                                     et le prix se chevauche avec lui). Desktop : une ligne. --}}
+                                <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+                                    <div class="flex items-center gap-3 min-w-0 flex-1">
+                                        @if($plat->photo)
+                                            <img src="{{ \App\Services\ImageVariants::url($plat->photo, 'thumb') }}" alt=""
+                                                 width="44" height="44" loading="lazy" decoding="async"
+                                                 class="w-11 h-11 rounded-lg object-cover shrink-0 border border-gray-100 dark:border-slate-700">
                                         @endif
-                                    </div>
-                                    <div class="flex items-center gap-3 shrink-0">
-                                        <div class="text-right">
-                                            <span class="block text-sm font-semibold text-gray-900 dark:text-white">{{ number_format($plat->prix, 0, ',', ' ') }} F</span>
-                                            @if($plat->visible_boutique)
-                                                <span class="block text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">En ligne · {{ number_format($plat->prixBoutique(), 0, ',', ' ') }} F</span>
+                                        <div class="min-w-0 flex-1">
+                                            <p class="text-sm font-medium {{ $plat->actif ? 'text-gray-900 dark:text-white' : 'text-gray-400 dark:text-slate-500 line-through' }}">
+                                                {{ $plat->nom }}
+                                            </p>
+                                            @if($plat->duree || $plat->description)
+                                                <p class="text-[11px] text-gray-400 dark:text-slate-500">
+                                                    @if($plat->duree) {{ $plat->duree }} min @endif
+                                                    @if($plat->duree && $plat->description) · @endif
+                                                    {{ $plat->description }}
+                                                </p>
                                             @endif
                                         </div>
-                                        <form method="POST" action="{{ route('dashboard.restaurant.menu.plats.en-ligne', $plat) }}">
-                                            @csrf
-                                            @method('PATCH')
-                                            <button type="submit"
-                                                    class="btn btn-ghost btn-sm !px-2 !py-1 min-h-[2rem] whitespace-nowrap {{ $plat->visible_boutique ? 'text-emerald-700 bg-emerald-50 dark:text-emerald-300 dark:bg-emerald-900/30' : 'text-gray-500 dark:text-slate-300' }}"
-                                                    title="{{ $plat->visible_boutique ? 'Retirer de la boutique en ligne' : 'Proposer sur la boutique en ligne' }}"
-                                                    aria-label="{{ $plat->visible_boutique ? 'Retirer « ' . $plat->nom . ' » de la boutique en ligne' : 'Proposer « ' . $plat->nom . ' » sur la boutique en ligne' }}">
-                                                En ligne
-                                            </button>
-                                        </form>
-                                        <button type="button" class="text-gray-400 hover:text-primary-600 px-1" title="Modifier"
-                                                onclick="document.getElementById('plat-edit-{{ $plat->id }}').classList.toggle('hidden')">✏️</button>
-                                        <form method="POST" action="{{ route('dashboard.restaurant.menu.plats.toggle', $plat) }}">
-                                            @csrf
-                                            @method('PATCH')
-                                            <button type="submit" class="text-gray-400 hover:text-amber-600 px-1" title="{{ $plat->actif ? 'Désactiver' : 'Activer' }}">
-                                                {{ $plat->actif ? '⏸' : '▶' }}
-                                            </button>
-                                        </form>
-                                        <form method="POST" action="{{ route('dashboard.restaurant.menu.plats.destroy', $plat) }}"
-                                              data-confirm="Supprimer « {{ $plat->nom }} » du menu ?">
-                                            @csrf
-                                            @method('DELETE')
-                                            <button type="submit" class="text-gray-400 hover:text-red-600 px-1" title="Supprimer">🗑</button>
-                                        </form>
+                                    </div>
+                                    <div class="flex items-center justify-between sm:justify-end gap-2 sm:gap-3 shrink-0">
+                                        <div class="text-left sm:text-right">
+                                            <span class="block text-sm font-semibold text-gray-900 dark:text-white whitespace-nowrap">{{ number_format($plat->prix, 0, ',', ' ') }} F</span>
+                                            @if($plat->visible_boutique)
+                                                <span class="block text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">En ligne · {{ number_format($plat->prixBoutique(), 0, ',', ' ') }} F</span>
+                                            @endif
+                                        </div>
+                                        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                                            <form method="POST" action="{{ route('dashboard.restaurant.menu.plats.en-ligne', $plat) }}">
+                                                @csrf
+                                                @method('PATCH')
+                                                <button type="submit"
+                                                        class="btn btn-ghost btn-sm !px-2 !py-1 min-h-[2rem] whitespace-nowrap {{ $plat->visible_boutique ? 'text-emerald-700 bg-emerald-50 dark:text-emerald-300 dark:bg-emerald-900/30' : 'text-gray-500 dark:text-slate-300' }}"
+                                                        title="{{ $plat->visible_boutique ? 'Retirer de la boutique en ligne' : 'Proposer sur la boutique en ligne' }}"
+                                                        aria-label="{{ $plat->visible_boutique ? 'Retirer « ' . $plat->nom . ' » de la boutique en ligne' : 'Proposer « ' . $plat->nom . ' » sur la boutique en ligne' }}">
+                                                    En ligne
+                                                </button>
+                                            </form>
+                                            <button type="button" class="text-gray-400 hover:text-primary-600 px-1" title="Modifier"
+                                                    onclick="document.getElementById('plat-edit-{{ $plat->id }}').classList.toggle('hidden')">✏️</button>
+                                            <form method="POST" action="{{ route('dashboard.restaurant.menu.plats.toggle', $plat) }}">
+                                                @csrf
+                                                @method('PATCH')
+                                                <button type="submit" class="text-gray-400 hover:text-amber-600 px-1" title="{{ $plat->actif ? 'Désactiver' : 'Activer' }}">
+                                                    {{ $plat->actif ? '⏸' : '▶' }}
+                                                </button>
+                                            </form>
+                                            <form method="POST" action="{{ route('dashboard.restaurant.menu.plats.destroy', $plat) }}"
+                                                  data-confirm="Supprimer « {{ $plat->nom }} » du menu ?">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit" class="text-gray-400 hover:text-red-600 px-1" title="Supprimer">🗑</button>
+                                            </form>
+                                        </div>
                                     </div>
                                 </div>
 
