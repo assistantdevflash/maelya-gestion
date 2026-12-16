@@ -333,9 +333,15 @@ class MesInstitutsController extends Controller
         $estCourant = $institut->id === $user->currentInstitutId();
         $vitrineUrl = route('vitrine.show', $institut->slug);
 
+        // Fiche de menu publique : réservée aux établissements du module
+        // restaurant (même QR code que sur l'écran Menu, §3.12).
+        $menuUrl = $institut->aModule('restaurant')
+            ? route('public.menu', $institut->slug)
+            : null;
+
         return view('dashboard.mes-instituts.show', compact(
             'institut', 'stats', 'equipe', 'dernieresVentes',
-            'typeLabel', 'estCourant', 'vitrineUrl'
+            'typeLabel', 'estCourant', 'vitrineUrl', 'menuUrl'
         ));
     }
 

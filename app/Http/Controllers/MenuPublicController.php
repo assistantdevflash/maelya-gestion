@@ -1,0 +1,81 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\CategoriePrestation;
+use App\Models\Institut;
+use App\Scopes\InstitutScope;
+use Illuminate\Support\Collection;
+
+/**
+ * Fiche de menu publique d'un restaurant (§3.12 de
+ * docs/MODULE-METIER-RESTAURANT.md).
+ *
+ * Page en lecture seule, ouverte par le QR code de la carte : sections de la
+ * carte et plats actifs, dans l'ordre du menu. Aucun compte n'est requis ;
+ * réservée aux établissements actifs dont le module restaurant est actif.
+ */
+class MenuPublicController extends Controller
+{
+    public function show(string $slug)
+    {
+        $institut = Institut::where('slug', $slug)
+            ->where('actif', true)
+            ->firstOrFail();
+
+        abort_unless($institut->aModule('restaurant'), 404);
+
+        $sections = $this->sectionsDeLaCarte($institut);
+
+        $platEnLigne = $sections
+            ->pluck('prestations')
+            ->flatten()
+            ->contains(fn ($plat) => (bool) $plat->visible_boutique);
+
+        return view('public.menu', [
+            'institut' => $institut,
+            'sections' => $sections,
+            'commanderEnLigne' => $platEnLigne && $institut->boutiqueAccessible(),
+        ]);
+    }
+
+    /**
+     * Sections de la carte, avec leurs plats actifs uniquement.
+     *
+     * Même cadrage que l'écran Menu : les sections marquées `restaurant` ;
+     * tant qu'aucune section n'est marquée (carte non cadrée), tout le
+     * catalogue est publié. Les sections sans plat actif sont masquées.
+     *
+     * @return Collection<int, CategoriePrestation>
+     */
+    private function sectionsDeLaCarte(Institut $institut): Collection
+    {
+        $prestations = function ($q) use ($institut) {
+            $q->withoutGlobalScope(InstitutScope::class)
+                ->where('prestations.institut_id', $institut->id)
+                ->where('prestations.actif', true)
+                ->orderBy('prestations.nom');
+        };
+
+        $sections = CategoriePrestation::withoutGlobalScope(InstitutScope::class)
+            ->where('institut_id', $institut->id)
+            ->where('module_metier', 'restaurant')
+            ->with(['prestations' => $prestations])
+            ->orderBy('ordre')
+            ->orderBy('nom')
+            ->get();
+
+        if ($sections->isEmpty()) {
+            $sections = CategoriePrestation::withoutGlobalScope(InstitutScope::class)
+                ->where('institut_id', $institut->id)
+                ->with(['prestations' => $prestations])
+                ->orderBy('ordre')
+                ->orderBy('nom')
+                ->get();
+        }
+
+        return $sections
+            ->filter(fn ($section) => $section->prestations->isNotEmpty())
+            ->values();
+    }
+}

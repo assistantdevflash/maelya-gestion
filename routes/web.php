@@ -70,6 +70,13 @@ Route::get('/logiciel-de-gestion/{slug}', [LandingController::class, 'secteur'])
 Route::get('/e/{slug}', [VitrineController::class, 'show'])->name('vitrine.show');
 Route::post('/e/{slug}/reserver', [VitrineController::class, 'reserver'])->name('vitrine.reserver');
 
+// ─── Fiche de menu publique d'un restaurant (QR code de la carte, §3.12) ─────
+// Le préfixe de nom `public.` exclut la page du scope multi-tenant : un gérant
+// connecté qui scanne son propre QR code doit voir la même carte qu'un client.
+Route::get('/menu/{slug}', [\App\Http\Controllers\MenuPublicController::class, 'show'])
+    ->middleware('throttle:60,1')
+    ->name('public.menu');
+
 // ─── Boutique en ligne publique ──────────────────────────────────────────────
 Route::prefix('shop')->name('shop.')->group(function () {
     Route::get('/{slug}', [BoutiqueController::class, 'index'])->name('index');

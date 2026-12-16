@@ -269,6 +269,47 @@
             </div>
         @endforelse
 
+        {{-- Fiche de menu publique : le lien et le QR code à afficher (§3.12).
+             Même générateur et même présentation que le QR de la vitrine. --}}
+        @if(! empty($menuUrl))
+            <div class="card p-5" data-fiche-menu>
+                <div class="flex flex-col sm:flex-row sm:items-center gap-4">
+                    <div class="min-w-0 flex-1 space-y-2">
+                        <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">Fiche de menu</h2>
+                        <p class="text-xs text-gray-500 dark:text-slate-400">
+                            Le lien et le QR code à faire scanner : vos clients ouvrent la carte
+                            sur leur téléphone, sans compte ni application.
+                        </p>
+                        <a href="{{ $menuUrl }}" target="_blank" rel="noopener"
+                           class="flex items-center gap-2 text-xs font-medium text-primary-600 hover:underline break-all">
+                            <svg class="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                            {{ $menuUrl }}
+                        </a>
+                        <div class="flex flex-wrap items-center gap-2 pt-1" x-data="{ copie: false }">
+                            <a href="{{ $menuUrl }}" target="_blank" rel="noopener"
+                               class="btn-secondary text-xs sm:text-sm !px-3 sm:!px-4 min-h-[2.5rem] whitespace-nowrap">
+                                Ouvrir la fiche
+                            </a>
+                            <button type="button"
+                                    @click="navigator.clipboard.writeText(@js($menuUrl)); copie = true; setTimeout(() => copie = false, 2000)"
+                                    class="btn-secondary text-xs sm:text-sm !px-3 sm:!px-4 min-h-[2.5rem] whitespace-nowrap">
+                                <span x-show="!copie">Copier le lien</span>
+                                <span x-show="copie" x-cloak>Lien copié</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="text-center flex-shrink-0 self-start sm:self-center">
+                        <img src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=0&data={{ urlencode($menuUrl) }}"
+                             alt="QR code de la fiche de menu de {{ $institut?->nom }}"
+                             width="120" height="120"
+                             style="background:#ffffff;"
+                             class="mx-auto rounded-lg border border-gray-200 dark:border-slate-700 p-1.5">
+                        <p class="text-[10px] text-gray-400 mt-1">Scannez pour ouvrir la carte</p>
+                    </div>
+                </div>
+            </div>
+        @endif
+
         {{-- Modale : section de la carte (créer ou rattacher une section existante) --}}
         <div x-show="modale === 'section'" x-cloak
              class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 sm:items-center"

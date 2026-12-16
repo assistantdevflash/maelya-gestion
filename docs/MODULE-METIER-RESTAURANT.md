@@ -433,6 +433,60 @@ par le polling 15 s de `partials/sound-commande.blade.php` : la réponse de
 (antérieures au module, ou saisies hors boutique) ne sont pas comptées : elles
 n'apparaissent pas dans la liste du restaurant. Affichage plafonné à `99+`.
 
+### 3.12. Fiche de menu publique et QR code
+
+La carte d'un restaurant doit pouvoir s'ouvrir sur le téléphone d'un client
+sans compte, sans application, et sans que la boutique en ligne soit active.
+La **fiche de menu** est une page publique en lecture seule ; le **QR code**
+est le même sésame que celui de la vitrine, appliqué à la carte.
+
+**Page publique** — `GET /menu/{slug}` (`route('public.menu', $slug)`).
+
+- **Conditions d'accès** : établissement `actif` et module `restaurant`
+  actif ; partout ailleurs la route répond **404** comme les autres routes du
+  module. Aucune authentification, aucun lien signé : l'adresse ne contient
+  que le slug public de l'établissement.
+- **Contenu** : en-tête aux couleurs de l'établissement (logo, nom, ville,
+  bouton d'appel si un téléphone est renseigné), ancres de section, puis les
+  sections de la carte dans l'ordre (`categories_prestations.ordre` puis
+  `nom`) et leurs **plats actifs** triés par nom : photo (vignette
+  `ImageVariants`, ou rien), nom, description, temps de préparation, **prix
+  de la carte** (`prestations.prix`).
+- **Même cadrage que l'écran Menu** : seules les sections marquées
+  `module_metier = 'restaurant'` sont publiées ; tant qu'aucune section n'est
+  marquée, la carte n'est pas cadrée et **tout le catalogue** est publié
+  (même repli de compatibilité). Une section sans plat actif est masquée ; un
+  plat désactivé n'apparaît jamais. Carte vide → message « La carte est en
+  cours de préparation. » (200).
+- **Commande en ligne** : si la boutique est réellement ouverte
+  (`Institut::boutiqueAccessible()`, la règle de `shop.*`) **et** qu'au moins
+  un plat publié est marqué « En ligne » (`visible_boutique`), un bouton
+  **« Commander en ligne »** mène à la boutique (`/shop/{slug}`). Sinon il est
+  absent : la fiche reste une carte à consulter.
+- **Impression** : une feuille de style `@media print` masque les ancres et
+  le bouton de commande — la fiche s'imprime proprement depuis le navigateur.
+- **SEO / partage** : page indexable (`canonical`, `description`, Open Graph
+  + Twitter Card avec le logo de l'établissement via `SeoHelper`).
+
+**QR code** — même générateur que le QR de vitrine (`api.qrserver.com`,
+`size=160x160&margin=0`, image blanche de 120 px) :
+
+- **Écran Menu** (`dashboard.restaurant.menu`) : carte **« Fiche de menu »**
+  en bas de page — lien public cliquable, bouton **« Ouvrir la fiche »**,
+  bouton **« Copier le lien »** (presse-papiers) et QR code légendé
+  « Scannez pour ouvrir la carte » ;
+- **Fiche établissement** (`dashboard.mes-instituts.show`, carte
+  « Page publique ») : bloc **« Fiche de menu »** avec le lien et le QR,
+  réservé aux établissements dont le module restaurant est actif —
+  indépendant de l'état de la vitrine.
+
+Seule l'adresse publique du menu est encodée dans le QR code : aucune donnée
+de client, aucun jeton.
+
+**Non-régression** : les établissements sans module restaurant n'ont ni page
+(`/menu/{slug}` → 404) ni bloc QR ; la boutique, la vitrine et le QR de
+vitrine restent inchangés.
+
 ---
 
 ## 4. Ce que le module n'apporte pas (volontairement)
@@ -990,6 +1044,29 @@ et Commandes (commandes en ligne à accepter) dans la sidebar.
 7. **Tests** : `tests/Feature/Restaurant/RestaurantCommandeEnLigneTest.php`
    et `tests/Feature/Restaurant/RestaurantPlatVisuelTest.php`.
 
+### Étape 11 — Fiche de menu publique et QR code (§3.12)
+
+1. **Route publique** : `GET /menu/{slug}` (`public.menu`, `throttle:60,1`) —
+   le préfixe `public.` est déjà exclu du scope multi-tenant
+   (`InstitutScope::ROUTES_PUBLIQUES`).
+2. **Contrôleur** `MenuPublicController::show()` : établissement `actif` +
+   `aModule('restaurant')` sinon 404 ; sections du module restaurant (ou tout
+   le catalogue en repli), plats `actif` seulement, sections vides masquées ;
+   `commanderEnLigne` = `Institut::boutiqueAccessible()` + au moins un plat
+   `visible_boutique`.
+3. **`Institut::boutiqueAccessible()`** : règle d'accès boutique partagée
+   (boutique active + droit du propriétaire effectif / option payée),
+   utilisée par `BoutiqueController`, `RestaurantMenuController` et la fiche
+   de menu.
+4. **Vue** `resources/views/public/menu.blade.php` : page autonome mobile
+   d'abord (couleurs de l'établissement via `boutique.partials.couleurs`),
+   impression propre, SEO/OG.
+5. **QR code** : carte « Fiche de menu » dans
+   `dashboard/restaurant/menu.blade.php` (`$menuUrl` fourni par l'index) et
+   bloc « Fiche de menu » dans la carte « Page publique » de
+   `dashboard/mes-instituts/show.blade.php` (`$menuUrl` fourni par `show()`).
+6. **Tests** : `tests/Feature/Restaurant/FicheMenuPubliqueTest.php`.
+
 ---
 
 ## 9. Tests prévus
@@ -1006,7 +1083,8 @@ et Commandes (commandes en ligne à accepter) dans la sidebar.
 | `tests/Feature/Restaurant/RestaurantRemiseTest.php` | code en pourcentage et avoir en montant fixe, code inconnu / épuisé refusé sans créer de commande, code réservé à un client, avoir lié passé en `utilise`, plafond au brut, répercussion sur le pourcentage quand on ajoute un plat, montant fixe inchangé, dépassement d'encaissement refusé, rattachement de l'utilisation à la vente, libération du code à l'annulation, endpoint de vérification (200 / 422), présence du champ dans le formulaire, affichage sur la fiche |
 | `tests/Feature/Restaurant/RestaurantCommandeRepriseTest.php` | oublier la table conserve les plats (lignes, notes), le type de service, la table choisie, le client et le code (remise recalculée) ; code invalide non rechargé ; aucune commande créée ; contrôle de la table présent dans la page (sans aller-retour) |
 | `tests/Feature/Restaurant/RestaurantPlatVisuelTest.php` | description et photo (adresse `https://…`) d'un plat visibles dans le menu et sur la carte publique ; photo téléversée sur le disque public, remplacée (ancien fichier supprimé) puis retirée ; description modifiable sans toucher à la photo ; adresse `javascript:` refusée ; plat sans photo toujours affiché |
-| `tests/Feature/Restaurant/RestaurantCommandeEnLigneTest.php` | bascule « En ligne » sur un plat, prix en ligne (repli sur `prix`), plat publié visible sur la boutique, plat non publié absent, commande publique avec plat → `commande_items.prestation_id` + miroir `RestaurantCommande` (lignes, frais de livraison, total), prix falsifié ignoré, bouton d'étape (accepter, expédier, livrer), réservation du stock à l'acceptation, envoi en cuisine → boutique `en_preparation`, encaissement restaurant → vente + commande boutique payée, paiement en ligne → miroir soldé sans seconde vente, annulation restaurant / client, non-régression : établissement sans module (aucun miroir), produit seul dans un restaurant, garde de modification des lignes |
+| `tests/Feature/Restaurant/RestaurantCommandeEnLigneTest.php` | bascule « En ligne » sur un plat, prix en ligne (repli sur `prix`), plat publié visible sur la boutique, plat non publié absent, commande publique avec plat → `commande_items.prestation_id` + miroir `RestaurantCommande` (lignes, frais de livraison, total), prix falsifié ignoré, bouton d'étape (accepter, expédier, livrer), réservation du stock à l'acceptation, envoi en cuisine → boutique `en_preparation`, encaissement restaurant → vente + commande boutique payée, paiement en ligne → miroir soldé sans seconde vente, annulation restaurant / client, non-régression : établissement sans module (aucun miroir), produit seul dans un restaurant, garde de modification des lignes, badge « Commandes » de la sidebar |
+| `tests/Feature/Restaurant/FicheMenuPubliqueTest.php` | fiche de menu accessible sans compte (nom, section, plat, description, prix), 404 hors module / établissement inactif / slug inconnu, sections dans l'ordre et plats inactifs ou sections vides masqués, sections d'un autre module exclues et repli sur tout le catalogue si aucune section marquée, bouton « Commander en ligne » selon l'accès boutique et les plats publiés, QR code et lien dans l'écran Menu et dans la fiche établissement (restaurant seulement) |
 
 Total livré : **93 tests, 428 assertions** pour le module restaurant (dont 17
 sur les codes de réduction et 7 sur la reprise de la saisie).
@@ -1091,6 +1169,21 @@ chargement ; il reste au catalogue, dans le stock et vendable en caisse.
    le client n'a pas payé en ligne.
 5. Le client suit l'avancement sur son lien de suivi signé (statuts boutique).
 
+### Partager la carte par QR code
+
+1. **Menu** : la carte **« Fiche de menu »** (bas de page) affiche le lien
+   public et le QR code de la carte. **« Copier le lien »** le met dans le
+   presse-papiers ; **« Ouvrir la fiche »** prévient d'un aperçu.
+2. Le client scanne le QR code (appareil photo du téléphone) : la fiche
+   `/menu/{slug}` s'ouvre, avec les sections, les plats, les photos et les
+   prix. Le même QR code est visible dans **Mes établissements → fiche de
+   l'établissement → Page publique**.
+3. Si la boutique est ouverte et qu'au moins un plat est marqué **« En
+   ligne »**, un bouton **« Commander en ligne »** apparaît sur la fiche et
+   mène à la boutique.
+4. La fiche s'imprime telle quelle depuis le navigateur (les boutons et
+   ancres sont masqués à l'impression).
+
 ### Désactiver le module
 
 `config/modules-metier.php` → `'actif' => false`, puis vider `config:cache`.
@@ -1106,6 +1199,7 @@ réactivant le module.
 | Coût matière par plat (fiche technique) | marge réelle par plat, lien avec les stocks |
 | Plan de salle graphique | affectation visuelle, fusion de tables |
 | QR code de table | commande par le client, sans passer par le serveur |
+| Affiche imprimable du QR code | poster A4 prêt à coller (le QR de la fiche de menu suffit aujourd'hui, §3.12) |
 | Multi-services (midi / soir) | comparaison des deux services |
 | Impression cuisine automatique | bon de préparation papier |
 | Photos sur les tuiles de la carte | les produits en ont, les prestations non |

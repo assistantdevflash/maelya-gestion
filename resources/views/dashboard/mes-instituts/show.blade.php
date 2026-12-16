@@ -317,6 +317,30 @@
                                 La page publique est désactivée : aucun lien à partager.
                             </p>
                         @endif
+
+                        {{-- Fiche de menu publique (module restaurant, §3.12) :
+                             même QR code que sur l'écran Menu, indépendant de la vitrine. --}}
+                        @if(! empty($menuUrl))
+                            <div class="pt-3 border-t border-gray-100 dark:border-slate-800 space-y-2">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-sm text-gray-600 dark:text-gray-300">Fiche de menu</span>
+                                    <span class="badge badge-info text-xs">En ligne</span>
+                                </div>
+                                <a href="{{ $menuUrl }}" target="_blank" rel="noopener"
+                                   class="flex items-center gap-2 text-xs font-medium text-primary-600 hover:underline break-all">
+                                    <svg class="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                                    {{ $menuUrl }}
+                                </a>
+                                <div class="text-center pt-2">
+                                    <img src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=0&data={{ urlencode($menuUrl) }}"
+                                         alt="QR code de la fiche de menu de {{ $institut->nom }}"
+                                         width="120" height="120"
+                                         style="background:#ffffff;"
+                                         class="mx-auto rounded-lg border border-gray-200 dark:border-slate-700 p-1.5">
+                                    <p class="text-[10px] text-gray-400 mt-1">Scannez pour ouvrir la carte</p>
+                                </div>
+                            </div>
+                        @endif
                     </div>
                 </div>
 

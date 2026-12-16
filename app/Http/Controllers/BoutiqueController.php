@@ -31,19 +31,7 @@ class BoutiqueController extends Controller
      */
     private function boutiqueAccessible(Institut $institut): bool
     {
-        if (!$institut->boutique_active) {
-            return false;
-        }
-
-        $proprietaire = $institut->proprietaireEffectif();
-
-        // Aucun propriétaire identifiable → on se base sur l'option payée
-        // de l'établissement (évite un 404 définitif sur données legacy).
-        if (!$proprietaire) {
-            return $institut->hasBoutiqueOption();
-        }
-
-        return $proprietaire->hasBoutiqueAccess($institut);
+        return $institut->boutiqueAccessible();
     }
 
     /**

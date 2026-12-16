@@ -254,6 +254,28 @@ class Institut extends Model
     }
 
     /**
+     * La boutique en ligne de l'établissement est-elle ouverte au public ?
+     *
+     * Règle unique de l'accès `shop.*` : bouton « Boutique active » +
+     * droit boutique du propriétaire effectif (essai, plan ou option payée).
+     * Utilisée par la boutique, l'écran Menu et la fiche de menu publique.
+     */
+    public function boutiqueAccessible(): bool
+    {
+        if (!$this->boutique_active) {
+            return false;
+        }
+
+        $proprietaire = $this->proprietaireEffectif();
+
+        // Aucun propriétaire identifiable → on se base sur l'option payée
+        // de l'établissement (évite un 404 définitif sur données legacy).
+        return $proprietaire
+            ? $proprietaire->hasBoutiqueAccess($this)
+            : $this->hasBoutiqueOption();
+    }
+
+    /**
      * Activer / désactiver l'option boutique de CET établissement.
      */
     public function setBoutiqueOption(bool $active, ?string $expireLe = null, int $prix = 3900): void

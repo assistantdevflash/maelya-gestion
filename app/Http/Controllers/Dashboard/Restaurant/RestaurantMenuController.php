@@ -60,13 +60,7 @@ class RestaurantMenuController extends Controller
         // État de la boutique en ligne : sans elle, un plat marqué « En ligne »
         // ne sera vu par personne. On informe sans bloquer le réglage.
         $institut = Institut::find(Auth::user()->currentInstitutId());
-        $boutiquePrete = false;
-
-        if ($institut) {
-            $proprietaire = $institut->proprietaireEffectif();
-            $boutiquePrete = (bool) $institut->boutique_active
-                && ($proprietaire ? $proprietaire->hasBoutiqueAccess($institut) : $institut->hasBoutiqueOption());
-        }
+        $boutiquePrete = $institut ? $institut->boutiqueAccessible() : false;
 
         $platsEnLigne = Prestation::query()
             ->whereHas('categorie', fn ($q) => $q->withoutGlobalScope(InstitutScope::class)
@@ -74,8 +68,11 @@ class RestaurantMenuController extends Controller
             ->where('visible_boutique', true)
             ->count();
 
+        // Fiche de menu publique (§3.12) : le QR code de l'écran Menu.
+        $menuUrl = $institut ? route('public.menu', $institut->slug) : null;
+
         return view('dashboard.restaurant.menu', compact(
-            'sections', 'sectionsDisponibles', 'carteCadree', 'boutiquePrete', 'platsEnLigne'
+            'sections', 'sectionsDisponibles', 'carteCadree', 'boutiquePrete', 'platsEnLigne', 'menuUrl', 'institut'
         ));
     }
 
