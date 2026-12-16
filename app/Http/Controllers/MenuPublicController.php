@@ -41,9 +41,16 @@ class MenuPublicController extends Controller
 
         // Menu du jour (§3.13) : les plats marqués passent en tête de la fiche
         // et quittent leur section (pas de doublon). L'ordre des sections puis
-        // le nom du plat sont conservés.
-        $menuDuJour = $tousLesPlats
-            ->filter(fn ($plat) => (bool) $plat->menu_du_jour)
+        // le nom du plat sont conservés. Chaque plat garde le lien vers sa
+        // section : la fiche affiche le nom de la catégorie sous le plat.
+        $menuDuJour = $sections
+            ->flatMap(fn ($section) => $section->prestations
+                ->filter(fn ($plat) => (bool) $plat->menu_du_jour)
+                ->map(function ($plat) use ($section) {
+                    $plat->setRelation('categorie', $section);
+
+                    return $plat;
+                }))
             ->values();
 
         if ($menuDuJour->isNotEmpty()) {

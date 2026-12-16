@@ -236,6 +236,30 @@ class RestaurantMenuDuJourTest extends TestCase
         $this->assertGreaterThan($posPoulet, $posSauce);
     }
 
+    public function test_les_plats_du_jour_affichent_le_nom_de_leur_categorie_en_petit(): void
+    {
+        $this->creerPlat('Poulet braisé', 3000, ['menu_du_jour' => true]);
+        $this->creerPlat('Sauce graine', 2500);
+
+        $html = $this->get($this->urlFiche())->assertOk()->getContent();
+
+        $debut = strpos($html, 'id="menu-du-jour"');
+        $fin = strpos($html, 'id="section-', $debut);
+        $bloc = substr($html, $debut, $fin - $debut);
+
+        // Le nom de la catégorie figure dans le bloc du jour, sous le nom du plat.
+        $this->assertStringContainsString('Poulet braisé', $bloc);
+        $this->assertStringContainsString('Plats africains', $bloc);
+        $this->assertGreaterThan(strpos($bloc, 'Poulet braisé'), strpos($bloc, 'Plats africains'));
+        $this->assertStringContainsString(
+            'text-[10px] font-medium uppercase tracking-wider text-amber-600/80',
+            $bloc
+        );
+
+        // Hors menu du jour, la section porte déjà le titre : pas de rappel en ligne.
+        $this->assertSame(1, substr_count($html, 'text-[10px] font-medium uppercase tracking-wider text-amber-600/80'));
+    }
+
     public function test_une_section_videe_par_le_menu_du_jour_est_masquee(): void
     {
         $this->creerPlat('Poulet braisé', 3000, ['menu_du_jour' => true]);

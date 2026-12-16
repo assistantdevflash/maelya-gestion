@@ -535,7 +535,10 @@ comme `visible_boutique` et `photo` : les autres modules l'ignorent.
 
 - un bloc **« ★ Menu du jour »** (encadré ambre) est rendu **en tête**, avant
   les sections : il liste les plats actifs marqués `menu_du_jour = true`, de
-  toutes les sections (ordre des sections puis nom du plat) ;
+  toutes les sections (ordre des sections puis nom du plat) ; sous le nom de
+  chaque plat du jour figure **le nom de sa section en tout petit**
+  (`text-[10px]`, ambre, majuscules espacées) — hors bloc du jour, le titre de
+  section suffit et ce rappel n'est pas affiché ;
 - les **autres plats** suivent, par section dans l'ordre habituel : les plats
   déjà affichés dans « Menu du jour » sont **retirés de leur section** (pas de
   doublon) ; une section devenue vide est masquée ;

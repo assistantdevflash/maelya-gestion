@@ -122,7 +122,7 @@
 
                 <div class="menu-impression divide-y divide-amber-100 rounded-2xl border border-amber-200 bg-white overflow-hidden">
                     @foreach($menuDuJour as $plat)
-                        @include('public.partials.plat-menu', ['plat' => $plat])
+                        @include('public.partials.plat-menu', ['plat' => $plat, 'categorie' => $plat->categorie?->nom])
                     @endforeach
                 </div>
             </section>
