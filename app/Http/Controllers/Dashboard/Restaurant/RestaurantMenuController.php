@@ -137,17 +137,29 @@ class RestaurantMenuController extends Controller
         );
     }
 
-    /** Coche ou décoche un plat au menu du jour (§3.13). */
-    public function toggleMenuDuJour(Prestation $plat)
+    /**
+     * Coche ou décoche un plat au menu du jour (§3.13).
+     *
+     * Appelée en AJAX par l'étoile de l'écran Menu (réponse JSON, sans
+     * rechargement) ; un appel classique retombe sur un retour arrière.
+     */
+    public function toggleMenuDuJour(Request $request, Prestation $plat)
     {
         $plat->update(['menu_du_jour' => ! $plat->menu_du_jour]);
 
-        return back()->with(
-            'success',
-            $plat->menu_du_jour
-                ? '« '.$plat->nom.' » est au menu du jour.'
-                : '« '.$plat->nom.' » n\'est plus au menu du jour.'
-        );
+        $message = $plat->menu_du_jour
+            ? '« '.$plat->nom.' » est au menu du jour.'
+            : '« '.$plat->nom.' » n\'est plus au menu du jour.';
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'ok' => true,
+                'menu_du_jour' => (bool) $plat->menu_du_jour,
+                'message' => $message,
+            ]);
+        }
+
+        return back()->with('success', $message);
     }
 
     public function togglePlat(Prestation $plat)

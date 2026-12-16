@@ -97,19 +97,48 @@ class RestaurantMenuDuJourTest extends TestCase
         $this->assertFalse($plat->fresh()->menu_du_jour);
     }
 
-    public function test_l_ecran_menu_affiche_le_bouton_et_le_badge_menu_du_jour(): void
+    public function test_la_bascule_menu_du_jour_repond_en_json_pour_l_ajax(): void
+    {
+        $plat = $this->creerPlat('Poulet braisé');
+
+        $this->actingAs($this->admin)
+            ->patchJson(route('dashboard.restaurant.menu.plats.menu-du-jour', $plat))
+            ->assertOk()
+            ->assertJson(['ok' => true, 'menu_du_jour' => true]);
+
+        $this->assertTrue($plat->fresh()->menu_du_jour);
+
+        $this->actingAs($this->admin)
+            ->patchJson(route('dashboard.restaurant.menu.plats.menu-du-jour', $plat))
+            ->assertOk()
+            ->assertJson(['ok' => true, 'menu_du_jour' => false]);
+
+        $this->assertFalse($plat->fresh()->menu_du_jour);
+    }
+
+    public function test_l_ecran_menu_affiche_l_etoile_menu_du_jour_sans_formulaire(): void
     {
         $plat = $this->creerPlat('Poulet braisé', 3000, ['menu_du_jour' => true]);
-        $this->creerPlat('Sauce graine');
+        $autre = $this->creerPlat('Sauce graine');
 
         $html = $this->actingAs($this->admin)
             ->get(route('dashboard.restaurant.menu'))
             ->assertOk()
-            ->assertSee(route('dashboard.restaurant.menu.plats.menu-du-jour', $plat), false)
+            ->assertSee('platMenuJour', false)
+            ->assertSee('data-url="'.route('dashboard.restaurant.menu.plats.menu-du-jour', $plat).'"', false)
+            ->assertSee('basculerJour()', false)
             ->getContent();
 
-        $this->assertStringContainsString('★ Menu du jour', $html);
-        $this->assertSame(1, substr_count($html, '★ Menu du jour'));
+        // Un badge par plat (Alpine l'affiche selon l'état « jour »).
+        $this->assertSame(2, substr_count($html, '★ Menu du jour'));
+        $this->assertStringContainsString('data-jour="1"', $html);
+        $this->assertStringContainsString('data-jour="0"', $html);
+
+        // Plus de formulaire de bascule : l'action passe par AJAX.
+        $this->assertStringNotContainsString(
+            '<form method="POST" action="'.route('dashboard.restaurant.menu.plats.menu-du-jour', $autre).'"',
+            $html
+        );
     }
 
     public function test_le_plat_cree_ou_modifie_enregistre_le_menu_du_jour(): void

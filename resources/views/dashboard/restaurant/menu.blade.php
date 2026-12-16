@@ -148,7 +148,10 @@
                                 {{-- Mobile : photo + nom sur toute la largeur, puis prix et
                                      actions sur une seconde ligne (sinon le nom est écrasé
                                      et le prix se chevauche avec lui). Desktop : une ligne. --}}
-                                <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+                                <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3"
+                                     x-data="platMenuJour"
+                                     data-url="{{ route('dashboard.restaurant.menu.plats.menu-du-jour', $plat) }}"
+                                     data-jour="{{ $plat->menu_du_jour ? '1' : '0' }}">
                                     <div class="flex items-center gap-3 min-w-0 flex-1">
                                         @if($plat->photo)
                                             <img src="{{ \App\Services\ImageVariants::url($plat->photo, 'thumb') }}" alt=""
@@ -160,9 +163,10 @@
                                                 <p class="text-sm font-medium {{ $plat->actif ? 'text-gray-900 dark:text-white' : 'text-gray-400 dark:text-slate-500 line-through' }}">
                                                     {{ $plat->nom }}
                                                 </p>
-                                                @if($plat->menu_du_jour)
-                                                    <span class="inline-flex items-center gap-0.5 text-[10px] font-semibold text-amber-700 bg-amber-50 dark:text-amber-300 dark:bg-amber-900/30 px-1.5 py-0.5 rounded-full">★ Menu du jour</span>
-                                                @endif
+                                                <span x-show="jour" x-cloak
+                                                      class="inline-flex items-center gap-0.5 text-[10px] font-semibold text-amber-700 bg-amber-50 dark:text-amber-300 dark:bg-amber-900/30 px-1.5 py-0.5 rounded-full">★ Menu du jour</span>
+                                                <span x-show="erreur" x-text="erreur" x-cloak
+                                                      class="text-[11px] font-medium text-rose-600 dark:text-rose-400"></span>
                                             </div>
                                             @if($plat->duree || $plat->description)
                                                 <p class="text-[11px] text-gray-400 dark:text-slate-500">
@@ -191,19 +195,20 @@
                                                     En ligne
                                                 </button>
                                             </form>
-                                            <form method="POST" action="{{ route('dashboard.restaurant.menu.plats.menu-du-jour', $plat) }}">
-                                                @csrf
-                                                @method('PATCH')
-                                                <button type="submit"
-                                                        class="px-1 transition-colors {{ $plat->menu_du_jour ? 'text-amber-500 hover:text-amber-600' : 'text-gray-400 hover:text-amber-500' }}"
-                                                        title="{{ $plat->menu_du_jour ? 'Retirer du menu du jour' : 'Mettre au menu du jour' }}"
-                                                        aria-label="{{ $plat->menu_du_jour ? 'Retirer « ' . $plat->nom . ' » du menu du jour' : 'Mettre « ' . $plat->nom . ' » au menu du jour' }}"
-                                                        aria-pressed="{{ $plat->menu_du_jour ? 'true' : 'false' }}">
-                                                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="{{ $plat->menu_du_jour ? 'currentColor' : 'none' }}" stroke="currentColor" aria-hidden="true">
-                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 3l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.8 6.2 20.9l1.1-6.5L2.6 9.8l6.5-.9L12 3z"/>
-                                                    </svg>
-                                                </button>
-                                            </form>
+                                            <button type="button"
+                                                    @click="basculerJour()"
+                                                    :disabled="enCours"
+                                                    class="px-1 transition-colors disabled:opacity-40"
+                                                    :class="jour ? 'text-amber-500 hover:text-amber-600' : 'text-gray-400 hover:text-amber-500'"
+                                                    :title="jour ? 'Retirer du menu du jour' : 'Mettre au menu du jour'"
+                                                    :aria-label="jour
+                                                        ? {{ \Illuminate\Support\Js::from('Retirer « ' . $plat->nom . ' » du menu du jour') }}
+                                                        : {{ \Illuminate\Support\Js::from('Mettre « ' . $plat->nom . ' » au menu du jour') }}"
+                                                    :aria-pressed="jour ? 'true' : 'false'">
+                                                <svg class="w-4 h-4" viewBox="0 0 24 24" :fill="jour ? 'currentColor' : 'none'" stroke="currentColor" aria-hidden="true">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 3l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.8 6.2 20.9l1.1-6.5L2.6 9.8l6.5-.9L12 3z"/>
+                                                </svg>
+                                            </button>
                                             <button type="button" class="text-gray-400 hover:text-primary-600 px-1" title="Modifier"
                                                     onclick="document.getElementById('plat-edit-{{ $plat->id }}').classList.toggle('hidden')">✏️</button>
                                             <form method="POST" action="{{ route('dashboard.restaurant.menu.plats.toggle', $plat) }}">
@@ -538,6 +543,66 @@
     </div>
 
     @push('scripts')
+        <script>
+        /*
+         * Étoile « menu du jour » d'une ligne de plat (§3.13).
+         *
+         * La bascule passait par un formulaire qui rechargeait tout l'écran à
+         * chaque clic : on appelle maintenant la même route en JSON (PATCH) et
+         * on met la ligne à jour (badge, étoile, libellés), sans rechargement.
+         */
+        document.addEventListener('alpine:init', () => {
+            Alpine.data('platMenuJour', () => ({
+                url: '',
+                jour: false,
+                enCours: false,
+                erreur: '',
+                _erreurTimer: null,
+
+                init() {
+                    this.url = this.$el.dataset.url || '';
+                    this.jour = this.$el.dataset.jour === '1';
+                },
+
+                async basculerJour() {
+                    if (this.enCours || ! this.url) return;
+
+                    this.enCours = true;
+                    this.erreur = '';
+
+                    try {
+                        const reponse = await fetch(this.url, {
+                            method: 'PATCH',
+                            headers: {
+                                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '',
+                                'Accept': 'application/json',
+                                'X-Requested-With': 'XMLHttpRequest',
+                            },
+                        });
+
+                        const data = await reponse.json().catch(() => ({}));
+
+                        if (! reponse.ok || data.ok === false) {
+                            throw new Error(data.message || 'Action impossible.');
+                        }
+
+                        this.jour = !! data.menu_du_jour;
+                    } catch (e) {
+                        this.signalerErreur(e.message || 'Connexion perdue, réessayez.');
+                    } finally {
+                        this.enCours = false;
+                    }
+                },
+
+                signalerErreur(texte) {
+                    this.erreur = texte;
+                    clearTimeout(this._erreurTimer);
+                    this._erreurTimer = setTimeout(() => this.erreur = '', 4000);
+                },
+            }));
+        });
+        </script>
+
         @include('partials.telecharger-qr')
     @endpush
 </x-dashboard-layout>
