@@ -156,9 +156,14 @@
                                                  class="w-11 h-11 rounded-lg object-cover shrink-0 border border-gray-100 dark:border-slate-700">
                                         @endif
                                         <div class="min-w-0 flex-1">
-                                            <p class="text-sm font-medium {{ $plat->actif ? 'text-gray-900 dark:text-white' : 'text-gray-400 dark:text-slate-500 line-through' }}">
-                                                {{ $plat->nom }}
-                                            </p>
+                                            <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                                <p class="text-sm font-medium {{ $plat->actif ? 'text-gray-900 dark:text-white' : 'text-gray-400 dark:text-slate-500 line-through' }}">
+                                                    {{ $plat->nom }}
+                                                </p>
+                                                @if($plat->menu_du_jour)
+                                                    <span class="inline-flex items-center gap-0.5 text-[10px] font-semibold text-amber-700 bg-amber-50 dark:text-amber-300 dark:bg-amber-900/30 px-1.5 py-0.5 rounded-full">★ Menu du jour</span>
+                                                @endif
+                                            </div>
                                             @if($plat->duree || $plat->description)
                                                 <p class="text-[11px] text-gray-400 dark:text-slate-500">
                                                     @if($plat->duree) {{ $plat->duree }} min @endif
@@ -184,6 +189,19 @@
                                                         title="{{ $plat->visible_boutique ? 'Retirer de la boutique en ligne' : 'Proposer sur la boutique en ligne' }}"
                                                         aria-label="{{ $plat->visible_boutique ? 'Retirer « ' . $plat->nom . ' » de la boutique en ligne' : 'Proposer « ' . $plat->nom . ' » sur la boutique en ligne' }}">
                                                     En ligne
+                                                </button>
+                                            </form>
+                                            <form method="POST" action="{{ route('dashboard.restaurant.menu.plats.menu-du-jour', $plat) }}">
+                                                @csrf
+                                                @method('PATCH')
+                                                <button type="submit"
+                                                        class="px-1 transition-colors {{ $plat->menu_du_jour ? 'text-amber-500 hover:text-amber-600' : 'text-gray-400 hover:text-amber-500' }}"
+                                                        title="{{ $plat->menu_du_jour ? 'Retirer du menu du jour' : 'Mettre au menu du jour' }}"
+                                                        aria-label="{{ $plat->menu_du_jour ? 'Retirer « ' . $plat->nom . ' » du menu du jour' : 'Mettre « ' . $plat->nom . ' » au menu du jour' }}"
+                                                        aria-pressed="{{ $plat->menu_du_jour ? 'true' : 'false' }}">
+                                                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="{{ $plat->menu_du_jour ? 'currentColor' : 'none' }}" stroke="currentColor" aria-hidden="true">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 3l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.8 6.2 20.9l1.1-6.5L2.6 9.8l6.5-.9L12 3z"/>
+                                                    </svg>
                                                 </button>
                                             </form>
                                             <button type="button" class="text-gray-400 hover:text-primary-600 px-1" title="Modifier"
@@ -258,11 +276,19 @@
                                             </label>
                                         @endif
                                     </div>
-                                    <label class="sm:col-span-12 inline-flex items-center gap-2 text-xs text-gray-600 dark:text-slate-300 cursor-pointer">
-                                        <input type="checkbox" name="visible_boutique" value="1" @checked($plat->visible_boutique)
-                                               class="rounded border-gray-300 text-primary-600 focus:ring-primary-500 dark:bg-slate-700 dark:border-slate-600">
-                                        <span>Proposer sur la boutique en ligne (prix en ligne si renseigné, sinon prix sur place)</span>
-                                    </label>
+                                    <div class="sm:col-span-12 flex flex-wrap items-center gap-x-5 gap-y-1">
+                                        <label class="inline-flex items-center gap-2 text-xs text-gray-600 dark:text-slate-300 cursor-pointer">
+                                            <input type="checkbox" name="visible_boutique" value="1" @checked($plat->visible_boutique)
+                                                   class="rounded border-gray-300 text-primary-600 focus:ring-primary-500 dark:bg-slate-700 dark:border-slate-600">
+                                            <span>Proposer sur la boutique en ligne (prix en ligne si renseigné, sinon prix sur place)</span>
+                                        </label>
+                                        <label class="inline-flex items-center gap-2 text-xs text-gray-600 dark:text-slate-300 cursor-pointer">
+                                            <input type="hidden" name="menu_du_jour" value="0">
+                                            <input type="checkbox" name="menu_du_jour" value="1" @checked($plat->menu_du_jour)
+                                                   class="rounded border-gray-300 text-amber-500 focus:ring-amber-500 dark:bg-slate-700 dark:border-slate-600">
+                                            <span>Menu du jour</span>
+                                        </label>
+                                    </div>
                                 </form>
                             </div>
                         @endforeach
@@ -482,7 +508,7 @@
                                        class="form-input dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100">
                             </div>
                         </div>
-                        <div class="sm:col-span-2 grid gap-3 sm:grid-cols-2 sm:items-end">
+                        <div class="sm:col-span-2 grid gap-3 sm:grid-cols-3 sm:items-end">
                             <div>
                                 <label class="form-label whitespace-nowrap" for="plat-prix-boutique">Prix en ligne (FCFA)</label>
                                 <input id="plat-prix-boutique" type="number" name="prix_boutique" min="0"
@@ -494,6 +520,11 @@
                                 <input type="checkbox" name="visible_boutique" value="1" @checked(old('_formulaire') === 'plat' && old('visible_boutique'))
                                        class="rounded border-gray-300 text-primary-600 focus:ring-primary-500 dark:bg-slate-700 dark:border-slate-600">
                                 <span>Proposer en ligne</span>
+                            </label>
+                            <label class="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-slate-200 min-h-[2.5rem] cursor-pointer">
+                                <input type="checkbox" name="menu_du_jour" value="1" @checked(old('_formulaire') === 'plat' && old('menu_du_jour'))
+                                       class="rounded border-gray-300 text-amber-500 focus:ring-amber-500 dark:bg-slate-700 dark:border-slate-600">
+                                <span>Menu du jour</span>
                             </label>
                         </div>
                         <div class="sm:col-span-2 flex items-center justify-end gap-2 pt-1">

@@ -500,6 +500,43 @@ de client, aucun jeton.
 (`/menu/{slug}` → 404) ni bloc QR ; la boutique, la vitrine et le QR de
 vitrine restent inchangés.
 
+### 3.13. Menu du jour
+
+Un restaurant veut mettre en avant quelques plats du jour : sur la fiche de
+menu publique, ils doivent apparaître **en tête**, avant le reste de la carte.
+
+**Donnée** — `prestations.menu_du_jour` (booléen, défaut `false`, migration
+idempotente). La colonne est portée par le catalogue partagé des prestations,
+comme `visible_boutique` et `photo` : les autres modules l'ignorent.
+
+**Écran Menu**
+
+- **bouton étoile** sur la ligne de chaque plat (comme la bascule « En
+  vedette » des produits) : plein et ambre quand le plat est au menu du jour,
+  gris sinon ; bascule `PATCH dashboard.restaurant.menu.plats.menu-du-jour`
+  (`RestaurantMenuController::toggleMenuDuJour`), message de confirmation ;
+- un plat marqué porte un **badge « ★ Menu du jour »** à côté de son nom ;
+- case à cocher **« Menu du jour »** dans la modale « Nouveau plat » et dans
+  le formulaire d'édition (comme « Proposer en ligne ») ; `storePlat` et
+  `updatePlat` enregistrent le champ.
+
+**Fiche de menu publique** (`/menu/{slug}`)
+
+- un bloc **« ★ Menu du jour »** (encadré ambre) est rendu **en tête**, avant
+  les sections : il liste les plats actifs marqués `menu_du_jour = true`, de
+  toutes les sections (ordre des sections puis nom du plat) ;
+- les **autres plats** suivent, par section dans l'ordre habituel : les plats
+  déjà affichés dans « Menu du jour » sont **retirés de leur section** (pas de
+  doublon) ; une section devenue vide est masquée ;
+- si aucun plat n'est marqué, la fiche est **strictement identique** à avant ;
+- ancres : une puce **« Menu du jour »** précède les sections quand le bloc
+  existe ; l'impression (`@media print`) masque les ancres comme d'habitude ;
+- un plat **désactivé** n'apparaît pas au menu du jour, même marqué.
+
+**Non-régression** : la boutique en ligne (« Notre carte »), la prise de
+commande et le reste du module ne changent pas ; les plats sans le nouveau
+champ restent `false` par défaut.
+
 ---
 
 ## 4. Ce que le module n'apporte pas (volontairement)
@@ -1082,6 +1119,21 @@ et Commandes (commandes en ligne à accepter) dans la sidebar.
    (`window.maelyaTelechargerQr`, récupération `Blob` puis téléchargement
    nommé — l'attribut `download` seul est ignoré en cross-origin).
 6. **Tests** : `tests/Feature/Restaurant/FicheMenuPubliqueTest.php`.
+
+### Étape 12 — Menu du jour (§3.13)
+
+1. **Migration** `add_menu_du_jour_to_prestations` : booléen
+   `menu_du_jour` défaut `false` (idempotente).
+2. **Modèle** `Prestation` : `menu_du_jour` dans `$fillable` et `$casts`.
+3. **Contrôleur** : route `PATCH dashboard.restaurant.menu.plats.menu-du-jour`
+   (`toggleMenuDuJour`), champ enregistré dans `storePlat` / `updatePlat`.
+4. **Écran Menu** : bouton étoile par ligne, badge « ★ Menu du jour »,
+   cases à cocher dans la modale et le formulaire d'édition.
+5. **Fiche publique** : `MenuPublicController` extrait les plats marqués
+   (`$menuDuJour`) et les retire des sections ; la vue rend le bloc
+   « Menu du jour » en tête (+ puce d'ancre). Rendu de ligne mutualisé dans
+   `public/partials/plat-menu.blade.php`.
+6. **Tests** : `tests/Feature/Restaurant/RestaurantMenuDuJourTest.php`.
 
 ---
 

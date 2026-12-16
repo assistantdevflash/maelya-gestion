@@ -92,6 +92,7 @@ class RestaurantMenuController extends Controller
             'photo' => $this->enregistrerPhoto($request, null),
             'actif' => true,
             'visible_boutique' => $request->boolean('visible_boutique'),
+            'menu_du_jour' => $request->boolean('menu_du_jour'),
         ]);
 
         $this->purgerCacheCaisse();
@@ -114,6 +115,7 @@ class RestaurantMenuController extends Controller
             'description' => $data['description'] ?? null,
             'photo' => $this->enregistrerPhoto($request, $plat->photo),
             'visible_boutique' => $request->boolean('visible_boutique'),
+            'menu_du_jour' => $request->boolean('menu_du_jour'),
         ]);
 
         $this->purgerCacheCaisse();
@@ -132,6 +134,19 @@ class RestaurantMenuController extends Controller
             $plat->visible_boutique
                 ? '« '.$plat->nom.' » est proposé sur la boutique en ligne.'
                 : '« '.$plat->nom.' » n\'est plus proposé en ligne.'
+        );
+    }
+
+    /** Coche ou décoche un plat au menu du jour (§3.13). */
+    public function toggleMenuDuJour(Prestation $plat)
+    {
+        $plat->update(['menu_du_jour' => ! $plat->menu_du_jour]);
+
+        return back()->with(
+            'success',
+            $plat->menu_du_jour
+                ? '« '.$plat->nom.' » est au menu du jour.'
+                : '« '.$plat->nom.' » n\'est plus au menu du jour.'
         );
     }
 
@@ -281,6 +296,7 @@ class RestaurantMenuController extends Controller
             'supprimer_photo' => ['nullable', 'boolean'],
             'prix_boutique' => ['nullable', 'integer', 'min:0'],
             'visible_boutique' => ['nullable', 'boolean'],
+            'menu_du_jour' => ['nullable', 'boolean'],
         ], [
             'photo.image' => 'La photo doit être une image (JPG, PNG, WEBP…).',
             'photo.max' => 'La photo ne doit pas dépasser 5 Mo.',

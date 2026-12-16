@@ -20,12 +20,13 @@ class Prestation extends Model
 
     protected $fillable = [
         'institut_id', 'categorie_id', 'nom', 'prix', 'prix_boutique', 'duree', 'description',
-        'photo', 'actif', 'visible_boutique',
+        'photo', 'actif', 'visible_boutique', 'menu_du_jour',
     ];
 
     protected $casts = [
         'actif' => 'boolean',
         'visible_boutique' => 'boolean',
+        'menu_du_jour' => 'boolean',
         'prix' => 'integer',
         'prix_boutique' => 'integer',
         'duree' => 'integer',

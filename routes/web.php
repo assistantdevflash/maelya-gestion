@@ -333,6 +333,7 @@ Route::middleware(['auth', 'abonnement.actif', 'email.verifie'])->prefix('dashbo
             Route::put('menu/plats/{plat}', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantMenuController::class, 'updatePlat'])->name('menu.plats.update');
             Route::patch('menu/plats/{plat}/toggle', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantMenuController::class, 'togglePlat'])->name('menu.plats.toggle');
             Route::patch('menu/plats/{plat}/en-ligne', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantMenuController::class, 'toggleEnLigne'])->name('menu.plats.en-ligne');
+            Route::patch('menu/plats/{plat}/menu-du-jour', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantMenuController::class, 'toggleMenuDuJour'])->name('menu.plats.menu-du-jour');
             Route::delete('menu/plats/{plat}', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantMenuController::class, 'destroyPlat'])->name('menu.plats.destroy');
 
             Route::post('menu/sections/defaut', [\App\Http\Controllers\Dashboard\Restaurant\RestaurantMenuController::class, 'sectionsParDefaut'])->name('menu.sections.defaut');

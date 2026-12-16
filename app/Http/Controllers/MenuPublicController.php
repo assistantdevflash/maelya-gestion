@@ -26,11 +26,9 @@ class MenuPublicController extends Controller
         abort_unless($institut->aModule('restaurant'), 404);
 
         $sections = $this->sectionsDeLaCarte($institut);
+        $tousLesPlats = $sections->pluck('prestations')->flatten();
 
-        $platEnLigne = $sections
-            ->pluck('prestations')
-            ->flatten()
-            ->contains(fn ($plat) => (bool) $plat->visible_boutique);
+        $platEnLigne = $tousLesPlats->contains(fn ($plat) => (bool) $plat->visible_boutique);
 
         // Le bouton « Commander en ligne » n'apparaît que si l'établissement a
         // l'option boutique en ligne active (payée, non expirée) — l'essai
@@ -41,8 +39,30 @@ class MenuPublicController extends Controller
             && $institut->hasBoutiqueOption()
             && $institut->boutiqueAccessible();
 
+        // Menu du jour (§3.13) : les plats marqués passent en tête de la fiche
+        // et quittent leur section (pas de doublon). L'ordre des sections puis
+        // le nom du plat sont conservés.
+        $menuDuJour = $tousLesPlats
+            ->filter(fn ($plat) => (bool) $plat->menu_du_jour)
+            ->values();
+
+        if ($menuDuJour->isNotEmpty()) {
+            $sections = $sections
+                ->map(function ($section) {
+                    $section->setRelation(
+                        'prestations',
+                        $section->prestations->reject(fn ($plat) => (bool) $plat->menu_du_jour)->values()
+                    );
+
+                    return $section;
+                })
+                ->filter(fn ($section) => $section->prestations->isNotEmpty())
+                ->values();
+        }
+
         return view('public.menu', [
             'institut' => $institut,
+            'menuDuJour' => $menuDuJour,
             'sections' => $sections,
             'commanderEnLigne' => $commanderEnLigne,
         ]);

@@ -87,13 +87,19 @@
 </header>
 
 <main class="max-w-3xl mx-auto px-4 py-6 space-y-6 {{ $commanderEnLigne ? 'pb-28' : 'pb-12' }}">
-    @if($sections->isEmpty())
+    @if($menuDuJour->isEmpty() && $sections->isEmpty())
         <div class="rounded-2xl border border-dashed border-gray-300 bg-white px-6 py-14 text-center">
             <p class="text-base font-semibold text-gray-700">La carte est en cours de préparation.</p>
             <p class="text-sm text-gray-500 mt-1">Revenez dans quelques instants.</p>
         </div>
     @else
         <nav class="no-print flex flex-wrap gap-2" aria-label="Sections de la carte">
+            @if($menuDuJour->isNotEmpty())
+                <a href="#menu-du-jour"
+                   class="px-3 py-1.5 rounded-full text-xs font-semibold border border-amber-200 bg-amber-50 text-amber-800 hover:border-amber-300 transition">
+                    ★ Menu du jour
+                </a>
+            @endif
             @foreach($sections as $section)
                 <a href="#section-{{ $section->id }}"
                    class="px-3 py-1.5 rounded-full text-xs font-semibold border border-gray-200 bg-white text-gray-700 hover:border-gray-300 transition">
@@ -101,6 +107,26 @@
                 </a>
             @endforeach
         </nav>
+
+        {{-- Menu du jour (§3.13) : les plats marqués en tête, le reste de la
+             carte suit par section (les plats du jour n'y sont pas répétés). --}}
+        @if($menuDuJour->isNotEmpty())
+            <section id="menu-du-jour" class="space-y-3" aria-labelledby="titre-menu-du-jour">
+                <h2 id="titre-menu-du-jour"
+                    class="flex items-center gap-1.5 text-sm font-bold uppercase tracking-wider text-amber-600">
+                    <svg class="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
+                    </svg>
+                    Menu du jour
+                </h2>
+
+                <div class="menu-impression divide-y divide-amber-100 rounded-2xl border border-amber-200 bg-white overflow-hidden">
+                    @foreach($menuDuJour as $plat)
+                        @include('public.partials.plat-menu', ['plat' => $plat])
+                    @endforeach
+                </div>
+            </section>
+        @endif
 
         @foreach($sections as $section)
             <section id="section-{{ $section->id }}" class="space-y-3" aria-labelledby="titre-section-{{ $section->id }}">
@@ -111,29 +137,7 @@
 
                 <div class="menu-impression divide-y divide-gray-100 rounded-2xl border border-gray-200 bg-white overflow-hidden">
                     @foreach($section->prestations as $plat)
-                        <article class="flex items-start gap-4 px-4 py-4">
-                            @if($plat->photo)
-                                <img src="{{ \App\Services\ImageVariants::url($plat->photo, 'thumb') }}"
-                                     @if($srcset = \App\Services\ImageVariants::srcset($plat->photo)) srcset="{{ $srcset }}" @endif
-                                     sizes="64px"
-                                     width="64" height="64"
-                                     alt="{{ $plat->nom }}"
-                                     class="w-16 h-16 rounded-xl object-cover flex-shrink-0 bg-gray-100"
-                                     loading="lazy" decoding="async">
-                            @endif
-                            <div class="min-w-0 flex-1">
-                                <h3 class="font-semibold text-gray-900 leading-snug">{{ $plat->nom }}</h3>
-                                @if($plat->description)
-                                    <p class="text-sm text-gray-500 mt-0.5">{{ $plat->description }}</p>
-                                @endif
-                                @if($plat->duree)
-                                    <p class="text-xs text-gray-400 mt-1">{{ $plat->duree }} min de préparation</p>
-                                @endif
-                            </div>
-                            <p class="font-bold text-gray-900 whitespace-nowrap flex-shrink-0">
-                                {{ number_format($plat->prix, 0, ',', ' ') }} <span class="text-xs font-medium text-gray-500">F</span>
-                            </p>
-                        </article>
+                        @include('public.partials.plat-menu', ['plat' => $plat])
                     @endforeach
                 </div>
             </section>
