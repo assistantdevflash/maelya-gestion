@@ -270,7 +270,10 @@ payé / reste à payer. Quand une remise s'applique, le ticket détaille
 ### 3.8. Statistiques
 
 - commandes du jour, couverts servis, ticket moyen ;
-- répartition sur place / à emporter / livraison ;
+- répartition **en ligne**, sur place, à emporter, livraison : une commande
+  en ligne (miroir d'une commande boutique, §3.11) a une ligne à part, même si
+  son miroir est rangé en `livraison` ; les livraisons saisies à la main
+  restent dans « Livraison » ;
 - **plats les plus vendus** (quantités et chiffre d'affaires) ;
 - recette du jour et du mois ;
 - tables les plus utilisées.

@@ -9,6 +9,7 @@ use App\Models\Vente;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /** Indicateurs d'activité du restaurant. */
 class RestaurantStatistiqueController extends Controller
@@ -37,15 +38,34 @@ class RestaurantStatistiqueController extends Controller
             ->whereBetween('created_at', [$debut, $fin])
             ->sum('total');
 
+        // Répartition par service : les commandes en ligne (miroir d'une
+        // commande boutique, §3.11) sont une ligne à part — leur miroir est
+        // rangé en `livraison`, sans quoi elles se confondraient avec les
+        // livraisons saisies à la main. Colonne absente avant migration :
+        // on retombe sur le groupement par type_service seul.
+        $aCommandeEnLigne = Schema::hasColumn('restaurant_commandes', 'commande_id');
+
         $parType = (clone $commandes)
-            ->selectRaw('type_service, COUNT(*) as nombre, COALESCE(SUM(montant_total), 0) as total')
-            ->groupBy('type_service')
+            ->selectRaw(
+                ($aCommandeEnLigne
+                    ? "CASE WHEN commande_id IS NOT NULL THEN 'en_ligne' ELSE type_service END"
+                    : 'type_service').' as categorie, COUNT(*) as nombre, COALESCE(SUM(montant_total), 0) as total'
+            )
+            ->groupBy('categorie')
             ->get()
             ->map(fn ($ligne) => [
-                'type' => RestaurantCommande::TYPES_SERVICE[$ligne->type_service] ?? $ligne->type_service,
+                'type' => $ligne->categorie === 'en_ligne'
+                    ? 'En ligne'
+                    : (RestaurantCommande::TYPES_SERVICE[$ligne->categorie] ?? $ligne->categorie),
                 'nombre' => (int) $ligne->nombre,
                 'total' => (int) $ligne->total,
-            ]);
+            ])
+            ->sortBy(function ($ligne) {
+                $rang = array_search($ligne['type'], ['En ligne', 'Sur place', 'À emporter', 'Livraison'], true);
+
+                return $rang === false ? 99 : $rang;
+            })
+            ->values();
 
         $plats = RestaurantCommandeLigne::query()
             ->selectRaw('designation, SUM(quantite) as quantite, SUM(sous_total) as total')

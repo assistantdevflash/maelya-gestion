@@ -3,6 +3,7 @@
 namespace Tests\Feature\Restaurant;
 
 use App\Models\CategoriePrestation;
+use App\Models\Commande;
 use App\Models\EtablissementType;
 use App\Models\Prestation;
 use App\Models\RestaurantCommande;
@@ -70,6 +71,35 @@ class RestaurantStatistiqueRechercheTest extends TestCase
         return RestaurantCommande::latest('created_at')->firstOrFail();
     }
 
+    private function commandeEnLigne(int $montant = 7500): RestaurantCommande
+    {
+        $commande = Commande::create([
+            'institut_id' => $this->admin->institut_id,
+            'numero' => 'CMD-'.uniqid(),
+            'client_prenom' => 'Awa',
+            'client_nom' => 'Cliente',
+            'client_telephone' => '0701020304',
+            'client_adresse' => 'Cocody',
+            'sous_total' => $montant,
+            'frais_livraison' => 0,
+            'total' => $montant,
+            'statut' => 'livree',
+        ]);
+
+        return RestaurantCommande::create([
+            'institut_id' => $this->admin->institut_id,
+            'user_id' => $this->admin->id,
+            'numero' => 'R-'.uniqid(),
+            'commande_id' => $commande->id,
+            'type_service' => 'livraison',
+            'couverts' => 1,
+            'statut' => 'en_cours',
+            'statut_paiement' => 'impaye',
+            'montant_total' => $montant,
+            'ouverte_le' => now(),
+        ]);
+    }
+
     // ── Statistiques ─────────────────────────────────────────────────────────
 
     public function test_les_statistiques_calculent_recette_ticket_moyen_et_plats(): void
@@ -92,6 +122,39 @@ class RestaurantStatistiqueRechercheTest extends TestCase
             ->assertSee('Poulet brais', false)
             ->assertSee('Ticket moyen')
             ->assertSee('6 000');
+    }
+
+    public function test_la_repartition_par_service_isole_les_commandes_en_ligne(): void
+    {
+        // Livraison saisie à la main au restaurant.
+        $this->ouvrir('Brochettes de bœuf', 4000, 1, [
+            'type_service' => 'livraison',
+            'table_id' => null,
+        ]);
+
+        // Commande en ligne : son miroir est rangé en `livraison`, mais elle
+        // doit apparaître sur sa propre ligne « En ligne ».
+        $this->commandeEnLigne(7500);
+
+        $html = $this->actingAs($this->admin)
+            ->get(route('dashboard.restaurant.statistiques'))
+            ->assertOk()
+            ->getContent();
+
+        $debut = strpos($html, 'Répartition par service');
+        $fin = strpos($html, 'Plats les plus vendus');
+        $bloc = substr($html, $debut, $fin - $debut);
+
+        $this->assertStringContainsString('En ligne', $bloc);
+        $this->assertStringContainsString('1 · 7 500 F', $bloc);
+        $this->assertStringContainsString('Livraison', $bloc);
+        $this->assertStringContainsString('1 · 4 000 F', $bloc);
+
+        $this->assertLessThan(
+            strpos($bloc, '>Livraison<'),
+            strpos($bloc, '>En ligne<'),
+            'La ligne En ligne est présentée avant les types de service classiques.'
+        );
     }
 
     public function test_les_statistiques_excluent_les_commandes_annulees_du_total(): void
