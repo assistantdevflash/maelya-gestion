@@ -55,6 +55,13 @@ class InscriptionTest extends TestCase
             ->assertDontSee('-translate-x-4', false);
     }
 
+    public function test_la_carte_du_formulaire_est_elargie(): void
+    {
+        $this->get(route('inscription'))
+            ->assertOk()
+            ->assertSee('w-full max-w-xl', false);
+    }
+
     public function test_inscription_cree_user_et_institut(): void
     {
         Mail::fake();

@@ -44,7 +44,7 @@
 
         {{-- ═══ Panneau droit — Formulaire ═══ --}}
         <div class="lg:flex-1 flex items-center justify-center px-6 py-12 lg:py-0">
-            <div class="w-full max-w-md">
+            <div class="w-full max-w-xl">
 
                 {{-- Card --}}
                 <div class="bg-white dark:bg-slate-800 rounded-2xl p-8 shadow-xl border border-gray-200 dark:border-slate-700"
