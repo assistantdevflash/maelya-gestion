@@ -54,19 +54,40 @@
                          pays: @js(old('pays', $paysDefaut)),
                          paysIndicatifs: @js($paysIndicatifs),
                          paysModifie: @js((bool) old('pays')),
+                         hauteurEtapes: null,
                          init() {
                              // Présélection du pays d'après l'adresse IP du visiteur ;
                              // un pays déjà saisi (retour de validation) ou choisi à la
                              // main par l'utilisateur n'est jamais écrasé.
-                             if (this.paysModifie) return;
-                             fetch(@js(route('inscription.pays', absolute: false)), { headers: { Accept: 'application/json' } })
-                                 .then((reponse) => (reponse.ok ? reponse.json() : null))
-                                 .then((donnees) => {
-                                     if (donnees && donnees.pays && ! this.paysModifie && this.paysIndicatifs[donnees.pays] !== undefined) {
-                                         this.pays = donnees.pays;
-                                     }
-                                 })
-                                 .catch(() => {});
+                             if (! this.paysModifie) {
+                                 fetch(@js(route('inscription.pays', absolute: false)), { headers: { Accept: 'application/json' } })
+                                     .then((reponse) => (reponse.ok ? reponse.json() : null))
+                                     .then((donnees) => {
+                                         if (donnees && donnees.pays && ! this.paysModifie && this.paysIndicatifs[donnees.pays] !== undefined) {
+                                             this.pays = donnees.pays;
+                                         }
+                                     })
+                                     .catch(() => {});
+                             }
+
+                             // Hauteur animée du conteneur des étapes : le passage
+                             // d'une étape à l'autre glisse au lieu de faire sauter la page.
+                             this.$nextTick(() => this.ajusterHauteurEtapes());
+                             this.$watch('step', () => this.$nextTick(() => this.ajusterHauteurEtapes()));
+
+                             if (typeof ResizeObserver !== 'undefined') {
+                                 const observateur = new ResizeObserver(() => this.ajusterHauteurEtapes());
+                                 this.$nextTick(() => {
+                                     observateur.observe(this.$refs.etape1Panneau);
+                                     observateur.observe(this.$refs.etape2Panneau);
+                                 });
+                             }
+                         },
+                         ajusterHauteurEtapes() {
+                             const panneau = this.step === 1 ? this.$refs.etape1Panneau : this.$refs.etape2Panneau;
+                             // + 16 px : le padding (p-2) du conteneur, qui laisse
+                             // respirer les ombres et anneaux de focus des champs.
+                             if (panneau) this.hauteurEtapes = panneau.offsetHeight + 16;
                          },
                          etapeSuivante(etape1) {
                              if (etape1) {
@@ -107,14 +128,22 @@
                             <input type="text" name="website" id="website" tabindex="-1" autocomplete="off" value="">
                         </div>
 
+                        {{-- Les deux étapes occupent la même cellule de grille : elles se
+                             fondent l'une dans l'autre pendant que le conteneur anime sa
+                             hauteur (mesurée sur l'étape active), sans à-coup. --}}
+                        <div class="grid -mx-2 -my-2 p-2 overflow-hidden"
+                             style="transition: height 320ms cubic-bezier(0.4, 0, 0.2, 1);"
+                             :style="hauteurEtapes ? { height: hauteurEtapes + 'px' } : {}">
+
                         {{-- ═══ Étape 1 : Institut ═══ --}}
-                        <div x-show="step === 1"
-                             x-transition:enter="transition ease-out duration-300"
-                             x-transition:enter-start="opacity-0 -translate-x-4"
-                             x-transition:enter-end="opacity-100 translate-x-0"
-                             x-transition:leave="transition ease-in duration-200"
-                             x-transition:leave-start="opacity-100 translate-x-0"
-                             x-transition:leave-end="opacity-0 -translate-x-4">
+                        <div x-ref="etape1Panneau" x-show="step === 1"
+                             x-transition:enter="transition-opacity ease-out duration-300"
+                             x-transition:enter-start="opacity-0"
+                             x-transition:enter-end="opacity-100"
+                             x-transition:leave="transition-opacity ease-in duration-200"
+                             x-transition:leave-start="opacity-100"
+                             x-transition:leave-end="opacity-0"
+                             class="col-start-1 row-start-1 self-start">
                             <h2 class="text-2xl font-display font-bold text-gray-900 dark:text-white text-center">Votre Établissement</h2>
                             <p class="text-sm text-gray-500 dark:text-gray-400 text-center mt-1 mb-6">Dites-nous en plus sur votre établissement.</p>
 
@@ -197,13 +226,14 @@
                         </div>
 
                         {{-- ═══ Étape 2 : Compte ═══ --}}
-                        <div x-show="step === 2" x-cloak
-                             x-transition:enter="transition ease-out duration-300"
-                             x-transition:enter-start="opacity-0 translate-x-4"
-                             x-transition:enter-end="opacity-100 translate-x-0"
-                             x-transition:leave="transition ease-in duration-200"
-                             x-transition:leave-start="opacity-100 translate-x-0"
-                             x-transition:leave-end="opacity-0 translate-x-4">
+                        <div x-ref="etape2Panneau" x-show="step === 2" x-cloak
+                             x-transition:enter="transition-opacity ease-out duration-300"
+                             x-transition:enter-start="opacity-0"
+                             x-transition:enter-end="opacity-100"
+                             x-transition:leave="transition-opacity ease-in duration-200"
+                             x-transition:leave-start="opacity-100"
+                             x-transition:leave-end="opacity-0"
+                             class="col-start-1 row-start-1 self-start">
                             <h2 class="text-2xl font-display font-bold text-gray-900 dark:text-white text-center">Votre Compte</h2>
                             <p class="text-sm text-gray-500 dark:text-gray-400 text-center mt-1 mb-6">Ce compte vous permettra de gérer votre établissement.</p>
 
@@ -310,6 +340,7 @@
                                     Créer mon compte
                                 </button>
                             </div>
+                        </div>
                         </div>
                     </form>
 

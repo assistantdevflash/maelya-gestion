@@ -46,6 +46,15 @@ class InscriptionTest extends TestCase
             ->assertSee('grid grid-cols-1 sm:grid-cols-2 gap-3', false);
     }
 
+    public function test_le_passage_d_etape_anime_la_hauteur_sans_glissement_lateral(): void
+    {
+        $this->get(route('inscription'))
+            ->assertOk()
+            ->assertSee('hauteurEtapes', false)
+            ->assertSee('col-start-1 row-start-1 self-start', false)
+            ->assertDontSee('-translate-x-4', false);
+    }
+
     public function test_inscription_cree_user_et_institut(): void
     {
         Mail::fake();

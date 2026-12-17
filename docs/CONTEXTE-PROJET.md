@@ -621,6 +621,9 @@ Route::middleware(['auth', 'role:proprietaire'])->group(function() {
 - parcours en **2 étapes** (Établissement puis Compte) dans une seule page Alpine :
   l'étape 1 est validée côté navigateur avant de passer à l'étape 2 (et à la
   touche Entrée) ; en cas d'erreur serveur, la page rouvre l'étape concernée ;
+- la bascule entre étapes est un **fondu croisé** : les deux panneaux occupent la
+  même cellule de grille et le conteneur anime sa hauteur (mesurée sur l'étape
+  active, suivie par `ResizeObserver`), pour éviter que la page saute ;
 - création transactionnelle : `instituts` + `users` (admin, propriétaire) +
   **essai gratuit** (plan d'essai par slug `essai`, ou à défaut plan actif de
   type `essai` ; durée lue dans `duree_jours`) + `Auth::login` ;
