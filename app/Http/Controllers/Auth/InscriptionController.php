@@ -12,7 +12,9 @@ use App\Models\EtablissementType;
 use App\Mail\BienvenueMaelya;
 use App\Mail\CommercialNouveauFilleul;
 use App\Mail\NouvelInstitutInscrit;
+use App\Services\GeolocalisationPaysService;
 use App\Support\PaysAfriqueOuest;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -29,6 +31,18 @@ class InscriptionController extends Controller
         $paysIndicatifs = PaysAfriqueOuest::PAYS;
         $paysDefaut = PaysAfriqueOuest::PAYS_DEFAUT;
         return view('auth.inscription', compact('etablissementTypes', 'paysIndicatifs', 'paysDefaut'));
+    }
+
+    /**
+     * Pays du visiteur déduit de son adresse IP (présélection du champ
+     * « Pays » sur le formulaire d'inscription). Renvoie `null` quand le pays
+     * n'a pas pu être déterminé : le formulaire garde alors son pays par défaut.
+     */
+    public function paysDepuisIp(Request $request, GeolocalisationPaysService $geolocalisation): JsonResponse
+    {
+        return response()->json([
+            'pays' => $geolocalisation->paysDepuisIp($request->ip()),
+        ]);
     }
 
     public function store(Request $request)

@@ -53,6 +53,21 @@
                          showCgu: false,
                          pays: @js(old('pays', $paysDefaut)),
                          paysIndicatifs: @js($paysIndicatifs),
+                         paysModifie: @js((bool) old('pays')),
+                         init() {
+                             // Présélection du pays d'après l'adresse IP du visiteur ;
+                             // un pays déjà saisi (retour de validation) ou choisi à la
+                             // main par l'utilisateur n'est jamais écrasé.
+                             if (this.paysModifie) return;
+                             fetch(@js(route('inscription.pays', absolute: false)), { headers: { Accept: 'application/json' } })
+                                 .then((reponse) => (reponse.ok ? reponse.json() : null))
+                                 .then((donnees) => {
+                                     if (donnees && donnees.pays && ! this.paysModifie && this.paysIndicatifs[donnees.pays] !== undefined) {
+                                         this.pays = donnees.pays;
+                                     }
+                                 })
+                                 .catch(() => {});
+                         },
                          etapeSuivante(etape1) {
                              if (etape1) {
                                  const invalide = Array.from(etape1.querySelectorAll('input, select, textarea'))
@@ -137,7 +152,7 @@
 
                                 <div>
                                     <label for="pays" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Pays *</label>
-                                    <select id="pays" name="pays" required x-model="pays"
+                                    <select id="pays" name="pays" required x-model="pays" @change="paysModifie = true"
                                             class="w-full px-4 py-3.5 rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white text-base focus:border-primary-400 focus:ring-2 focus:ring-primary-100 dark:focus:ring-primary-900 transition-all @error('pays') border-red-400 @enderror">
                                         <option value="">Choisir...</option>
                                         @foreach(array_keys($paysIndicatifs) as $paysNom)

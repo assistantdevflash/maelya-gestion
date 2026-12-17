@@ -628,6 +628,13 @@ Route::middleware(['auth', 'role:proprietaire'])->group(function() {
   l'Ouest dans l'ordre alphabétique + « Autre », stocké dans `instituts.pays`) et
   **téléphone obligatoire** : l'indicatif du pays choisi s'affiche à côté du champ
   et est préfixé côté serveur (`+225 07 …`) ; « Autre » conserve le numéro
+- **présélection du pays par IP** : `GET /inscription/pays` (`InscriptionController::paysDepuisIp`
+  → `App\Services\GeolocalisationPaysService`, API `get.geojs.io`, résultat mis en
+  cache 24 h par IP condensée en MD5, aucun appel pour une IP privée) renvoie le
+  pays du visiteur ; la page l'applique au chargement (`Alpine` `init()`) sauf si
+  un pays est déjà saisi (retour de validation) ou choisi à la main. Hors Afrique
+  de l'Ouest → « Autre » ; en cas d'échec → pays par défaut (Côte d'Ivoire). Le
+  Service Worker ne met jamais cette réponse en cache (elle dépend de l'IP) ;
   international saisi tel quel ;
 - les établissements créés avant l'ajout du champ sont repris par la migration
   `2026_12_17_130000_backfill_pays_on_instituts_table` (pays déduit du préfixe

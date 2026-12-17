@@ -3,7 +3,7 @@
 // stratégie de cache changent : c'est ce qui rend la nouvelle version visible
 // et force l'activation (l'ancien cache est supprimé, les utilisateurs
 // repartent sur des fichiers frais).
-const CACHE_VERSION  = 'maelya-v11';
+const CACHE_VERSION  = 'maelya-v12';
 const OFFLINE_URL    = '/offline.html';
 
 // Assets statiques à mettre en cache au premier chargement
@@ -75,8 +75,11 @@ self.addEventListener('fetch', event => {
         return;
     }
 
-    // API / JSON / Livewire → jamais mis en cache (données toujours fraîches)
-    if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/livewire/')) {
+    // API / JSON / Livewire → jamais mis en cache (données toujours fraîches).
+    // Même règle pour la détection du pays par IP (/inscription/pays) : sa
+    // réponse dépend de l'adresse IP de qui la demande et ne doit jamais être
+    // resservie à un autre visiteur depuis le cache local.
+    if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/livewire/') || url.pathname === '/inscription/pays') {
         return; // pas d'interception
     }
 

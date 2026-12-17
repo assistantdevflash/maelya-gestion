@@ -178,6 +178,9 @@ Route::middleware('guest')->group(function () {
     Route::post('/inscription', [InscriptionController::class, 'store'])
         ->middleware('throttle:5,1')
         ->name('inscription.store');
+    Route::get('/inscription/pays', [InscriptionController::class, 'paysDepuisIp'])
+        ->middleware('throttle:30,1')
+        ->name('inscription.pays');
 });
 
 // ─── Vérification email ─────────────────────────────────────────────────────

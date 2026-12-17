@@ -33,10 +33,47 @@ final class PaysAfriqueOuest
         'Autre' => '',
     ];
 
+    /**
+     * Code ISO 3166-1 alpha-2 => nom du pays tel que stocké dans `instituts.pays`.
+     */
+    public const CODES_ISO = [
+        'BJ' => 'Bénin',
+        'BF' => 'Burkina Faso',
+        'CV' => 'Cap-Vert',
+        'CI' => "Côte d'Ivoire",
+        'GM' => 'Gambie',
+        'GH' => 'Ghana',
+        'GN' => 'Guinée',
+        'GW' => 'Guinée-Bissau',
+        'LR' => 'Liberia',
+        'ML' => 'Mali',
+        'NE' => 'Niger',
+        'NG' => 'Nigeria',
+        'SN' => 'Sénégal',
+        'SL' => 'Sierra Leone',
+        'TG' => 'Togo',
+    ];
+
     /** @return list<string> */
     public static function noms(): array
     {
         return array_keys(self::PAYS);
+    }
+
+    /**
+     * Traduit un code ISO 3166-1 alpha-2 en nom de pays de la liste.
+     * Un pays hors Afrique de l'Ouest valide renvoie « Autre » ;
+     * un code absent ou invalide renvoie null (aucune détection).
+     */
+    public static function paysDepuisCodeIso(?string $codeIso): ?string
+    {
+        $code = strtoupper(trim((string) $codeIso));
+
+        if (! preg_match('/^[A-Z]{2}$/', $code)) {
+            return null;
+        }
+
+        return self::CODES_ISO[$code] ?? 'Autre';
     }
 
     public static function indicatif(?string $pays): string
