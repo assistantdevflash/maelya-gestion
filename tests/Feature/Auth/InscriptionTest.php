@@ -39,6 +39,13 @@ class InscriptionTest extends TestCase
             ->assertOk();
     }
 
+    public function test_les_champs_ville_et_telephone_sont_empiles_sur_mobile(): void
+    {
+        $this->get(route('inscription'))
+            ->assertOk()
+            ->assertSee('grid grid-cols-1 sm:grid-cols-2 gap-3', false);
+    }
+
     public function test_inscription_cree_user_et_institut(): void
     {
         Mail::fake();

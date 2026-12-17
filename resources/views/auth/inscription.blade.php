@@ -163,7 +163,7 @@
                                     </select>
                                 </div>
 
-                                <div class="grid grid-cols-2 gap-3">
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     <div>
                                         <label for="ville" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Ville *</label>
                                         <input type="text" id="ville" name="ville" required maxlength="100" autocomplete="address-level2"
