@@ -8,6 +8,7 @@ use App\Models\Depense;
 use App\Models\Produit;
 use App\Models\Vente;
 use App\Services\FinanceService;
+use App\Support\Faq;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
@@ -334,13 +335,20 @@ class DashboardController extends Controller
 
     public function faq()
     {
-        return view('dashboard.faq');
+        return view('dashboard.faq', [
+            'categories' => Faq::categories(Auth::user()?->institutActif),
+        ]);
     }
 
     public function faqPdf()
     {
-        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('dashboard.faq-pdf')
-            ->setPaper('a4', 'portrait');
+        $categories = Faq::categories(Auth::user()?->institutActif);
+
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('dashboard.faq-pdf', [
+            'categories'  => $categories,
+            'totalFaqs'   => Faq::totalQuestions($categories),
+        ])->setPaper('a4', 'portrait');
+
         return $pdf->download('documentation-maelyagestion.pdf');
     }
 }

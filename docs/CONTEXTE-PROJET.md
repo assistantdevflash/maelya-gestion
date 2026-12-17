@@ -535,6 +535,31 @@ avec le même sélecteur Jour / Mois / Total que les autres cartes :
 - rien n'est affiché (et aucune requête n'est lancée) pour un établissement
   sans module métier ou dont les tables ne sont pas encore migrées.
 
+### Aide & FAQ (source unique)
+La page **Aide & FAQ** (`dashboard.faq`) et la **documentation PDF**
+(`dashboard.faq.pdf`, `dashboard/faq-pdf.blade.php`) sont générées depuis la
+même source : `App\Support\Faq`.
+
+- `Faq::categories(?Institut $institut)` retourne les catégories visibles pour
+  l'utilisateur courant ; `Faq::totalQuestions()` et `Faq::nbModulesMetier()`
+  alimentent les compteurs affichés (aucun chiffre figé dans les vues).
+- **Réponses liées à l'offre** : la question « Comment changer de plan » et
+  l'entrée « Multi-établissements » sont construites depuis la table
+  `plans_abonnement` (nom, prix, `max_instituts`, `max_employes`, `duree_jours`)
+  et la matrice `config/plans-features.php` (fonctionnalités incluses). Modifier
+  un plan dans l'espace super admin met donc la FAQ à jour sans toucher au code.
+  Repli sur des plans par défaut si la table est vide (base non seedée).
+- **Modules métier** : `Faq::categorieModule($institut?->moduleMetier())` ajoute,
+  juste après « Prise en main », une catégorie par module (pressing, restaurant,
+  salle de sport, lavage auto) — libellé, emoji et questions propres au module.
+  Un établissement sans module actif (ou dont le type ne porte pas de module) ne
+  voit aucune de ces catégories.
+- Ajouter une question : compléter le tableau dans `Faq`
+  (`questionsSupplementaires()` pour une catégorie existante, méthode dédiée
+  pour une nouvelle catégorie). Page et PDF suivent automatiquement.
+- Garde-fou : `tests/Feature/Dashboard/FaqTest.php` (catégories de module
+  conditionnelles, prix/limites lus en base, PDF issu de la même source).
+
 ---
 
 ## 🎨 Design System
