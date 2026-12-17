@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Dashboard;
 
+use App\Models\Abonnement;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -23,6 +24,35 @@ class DashboardControllerTest extends TestCase
             ->get(route('dashboard.index'))
             ->assertOk()
             ->assertViewIs('dashboard.index');
+    }
+
+    public function test_la_banniere_de_sursis_reste_lisible_en_mode_sombre(): void
+    {
+        $user = $this->creerAdmin();
+        $plan = $this->creerPlan([
+            'nom' => 'Premium+',
+            'slug' => 'premium',
+            'duree_type' => 'mensuel',
+            'duree_jours' => 30,
+            'prix' => 9900,
+        ]);
+
+        // Abonnement payant expiré d'hier : période de sursis (≤ 2 jours).
+        Abonnement::where('user_id', $user->id)->update([
+            'plan_id' => $plan->id,
+            'statut' => 'expire',
+            'expire_le' => now()->subDay()->toDateString(),
+        ]);
+
+        $html = $this->actingAs($user->fresh())
+            ->get(route('dashboard.index'))
+            ->assertOk()
+            ->assertSee('Premium+ — Période de sursis')
+            ->getContent();
+
+        // Le fond clair reçoit sa variante sombre : le titre (dark:text-gray-100)
+        // ne se retrouve plus blanc sur crème en mode sombre.
+        $this->assertStringContainsString('dark:from-amber-950/40', $html);
     }
 
     public function test_dashboard_accessible_pour_employe(): void
