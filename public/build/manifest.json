@@ -7,12 +7,16 @@
     "file": "assets/js/chart-OnaiGzTO.js",
     "name": "chart"
   },
+  "_module.esm-Djf1nhTu.js": {
+    "file": "assets/js/module.esm-Djf1nhTu.js",
+    "name": "module.esm"
+  },
   "_quill-B712n8lz.js": {
     "file": "assets/js/quill-B712n8lz.js",
     "name": "quill"
   },
   "resources/css/app.css": {
-    "file": "assets/css/app-BY3KBYVz.css",
+    "file": "assets/css/app-ChZLJ6nl.css",
     "src": "resources/css/app.css",
     "isEntry": true,
     "name": "app",
@@ -21,12 +25,13 @@
     ]
   },
   "resources/js/alpine-app.js": {
-    "file": "assets/js/alpine-app-Wzs4BlLJ.js",
+    "file": "assets/js/alpine-app-BcpIBDbX.js",
     "name": "alpine-app",
     "src": "resources/js/alpine-app.js",
     "isEntry": true,
     "imports": [
-      "_alpine-C_7Wj1QD.js"
+      "_alpine-C_7Wj1QD.js",
+      "_module.esm-Djf1nhTu.js"
     ]
   },
   "resources/js/app.js": {
@@ -45,12 +50,13 @@
     ]
   },
   "resources/js/public.js": {
-    "file": "assets/js/public-Wzs4BlLJ.js",
+    "file": "assets/js/public-BcpIBDbX.js",
     "name": "public",
     "src": "resources/js/public.js",
     "isEntry": true,
     "imports": [
-      "_alpine-C_7Wj1QD.js"
+      "_alpine-C_7Wj1QD.js",
+      "_module.esm-Djf1nhTu.js"
     ]
   },
   "resources/js/quill-editor.js": {

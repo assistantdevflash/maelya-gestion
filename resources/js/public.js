@@ -11,7 +11,11 @@
  * Ne pas importer ce fichier dans le dashboard/admin : Livewire y fournit déjà Alpine.
  */
 import Alpine from 'alpinejs';
+import AlpineCollapse from '@alpinejs/collapse';
 
 window.Alpine = Alpine;
+
+// Directive x-collapse utilisée sur plusieurs pages (blocs repliables).
+Alpine.plugin(AlpineCollapse);
 
 Alpine.start();

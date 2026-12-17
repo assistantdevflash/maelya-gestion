@@ -2,11 +2,10 @@
 
 namespace Tests\Feature\Auth;
 
-use App\Models\Institut;
+use App\Mail\BienvenueMaelya;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
-use App\Mail\BienvenueMaelya;
 use Tests\TestCase;
 
 class InscriptionTest extends TestCase
@@ -20,17 +19,17 @@ class InscriptionTest extends TestCase
     }
 
     private array $donneesValides = [
-        'nom_institut'      => 'Salon Beauté Awa',
-        'type_institut'     => 'salon_coiffure',
-        'ville'             => 'Abidjan',
-        'telephone_institut'=> '0102030405',
-        'prenom'            => 'Awa',
-        'nom_famille'       => 'Koné',
-        'email'             => 'awa@example.com',
-        'telephone'         => '0707070707',
-        'password'          => 'Password123!',
+        'nom_institut' => 'Salon Beauté Awa',
+        'type_institut' => 'salon_coiffure',
+        'ville' => 'Abidjan',
+        'telephone_institut' => '0102030405',
+        'prenom' => 'Awa',
+        'nom_famille' => 'Koné',
+        'email' => 'awa@example.com',
+        'telephone' => '0707070707',
+        'password' => 'Password123!',
         'password_confirmation' => 'Password123!',
-        'cgu'               => '1',
+        'cgu' => '1',
     ];
 
     public function test_page_inscription_est_accessible(): void
@@ -47,15 +46,15 @@ class InscriptionTest extends TestCase
             ->assertRedirect(route('dashboard.index'));
 
         $this->assertDatabaseHas('users', [
-            'email'      => 'awa@example.com',
-            'prenom'     => 'Awa',
-            'nom_famille'=> 'Koné',
-            'role'       => 'admin',
+            'email' => 'awa@example.com',
+            'prenom' => 'Awa',
+            'nom_famille' => 'Koné',
+            'role' => 'admin',
         ]);
 
         $this->assertDatabaseHas('instituts', [
-            'nom'  => 'Salon Beauté Awa',
-            'ville'=> 'Abidjan',
+            'nom' => 'Salon Beauté Awa',
+            'ville' => 'Abidjan',
         ]);
     }
 
@@ -72,7 +71,7 @@ class InscriptionTest extends TestCase
         $this->assertNotNull($user);
         $this->assertDatabaseHas('abonnements', [
             'user_id' => $user->id,
-            'statut'  => 'actif',
+            'statut' => 'actif',
         ]);
     }
 
@@ -129,5 +128,92 @@ class InscriptionTest extends TestCase
 
         $this->post(route('inscription.store'), $data)
             ->assertSessionHasErrors(['password']);
+    }
+
+    public function test_ancienne_route_register_redirige_vers_inscription(): void
+    {
+        $this->get('/register')->assertRedirect(route('inscription'));
+        $this->post('/register')->assertRedirect(route('inscription'));
+    }
+
+    public function test_inscription_refuse_un_remplissage_du_honeypot(): void
+    {
+        Mail::fake();
+
+        $this->post(route('inscription.store'), array_merge($this->donneesValides, [
+            'website' => 'https://spam.example',
+        ]))->assertSessionHasErrors(['website']);
+
+        $this->assertDatabaseMissing('users', ['email' => 'awa@example.com']);
+    }
+
+    public function test_inscription_sans_plan_essai_ne_promet_pas_d_essai(): void
+    {
+        Mail::fake();
+
+        $this->post(route('inscription.store'), $this->donneesValides)
+            ->assertRedirect(route('dashboard.index'));
+
+        $user = User::where('email', 'awa@example.com')->first();
+        $this->assertNotNull($user);
+        $this->assertDatabaseMissing('abonnements', ['user_id' => $user->id]);
+        $this->assertStringNotContainsString('essai', (string) session('success'));
+    }
+
+    public function test_inscription_essai_annonce_la_duree_du_plan(): void
+    {
+        Mail::fake();
+        $this->creerPlan(['slug' => 'essai', 'duree_jours' => 14]);
+
+        $this->post(route('inscription.store'), $this->donneesValides)
+            ->assertRedirect(route('dashboard.index'));
+
+        $user = User::where('email', 'awa@example.com')->first();
+        $this->assertSame(14, $user->abonnementActif?->joursRestants());
+        $this->assertStringContainsString('14 jours', (string) session('success'));
+    }
+
+    public function test_inscription_trouve_le_plan_essai_par_son_type(): void
+    {
+        Mail::fake();
+        $this->creerPlan(['slug' => 'decouverte', 'duree_type' => 'essai', 'duree_jours' => 7]);
+
+        $this->post(route('inscription.store'), $this->donneesValides)
+            ->assertRedirect(route('dashboard.index'));
+
+        $user = User::where('email', 'awa@example.com')->first();
+        $this->assertSame(7, $user->abonnementActif?->joursRestants());
+    }
+
+    public function test_inscription_reussit_meme_si_l_envoi_des_emails_echoue(): void
+    {
+        Mail::shouldReceive('to')->andThrow(new \RuntimeException('SMTP indisponible'));
+
+        $this->post(route('inscription.store'), $this->donneesValides)
+            ->assertRedirect(route('dashboard.index'));
+
+        $this->assertDatabaseHas('users', ['email' => 'awa@example.com']);
+    }
+
+    public function test_erreur_de_code_parrainage_reste_sur_l_etape_2(): void
+    {
+        Mail::fake();
+
+        $response = $this->from(route('inscription'))
+            ->followingRedirects()
+            ->post(route('inscription.store'), array_merge($this->donneesValides, [
+                'code_parrainage' => 'ZZZZZ',
+            ]));
+
+        $response->assertOk()
+            ->assertSee('Ce code est invalide ou n\'existe pas.')
+            ->assertSee('step: 2', false);
+    }
+
+    public function test_lien_de_parrainage_ouvre_le_champ_code(): void
+    {
+        $this->get(route('inscription', ['ref' => 'ABC123']))
+            ->assertOk()
+            ->assertSee('showParrain: true', false);
     }
 }

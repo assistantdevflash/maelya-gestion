@@ -175,7 +175,9 @@ Route::get('/lavage/carnet/{abonnement}', [\App\Http\Controllers\LavagePublicCon
 // ─── Inscription personnalisée (remplace Breeze) ─────────────────────────────
 Route::middleware('guest')->group(function () {
     Route::get('/inscription', [InscriptionController::class, 'index'])->name('inscription');
-    Route::post('/inscription', [InscriptionController::class, 'store'])->name('inscription.store');
+    Route::post('/inscription', [InscriptionController::class, 'store'])
+        ->middleware('throttle:5,1')
+        ->name('inscription.store');
 });
 
 // ─── Vérification email ─────────────────────────────────────────────────────

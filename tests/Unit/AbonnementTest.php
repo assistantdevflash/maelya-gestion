@@ -16,12 +16,12 @@ class AbonnementTest extends TestCase
         $plan = $this->creerPlan();
 
         return Abonnement::create(array_merge([
-            'user_id'   => $user->id,
-            'plan_id'   => $plan->id,
-            'montant'   => 0,
-            'periode'   => 'mensuel',
-            'statut'    => 'actif',
-            'debut_le'  => now()->toDateString(),
+            'user_id' => $user->id,
+            'plan_id' => $plan->id,
+            'montant' => 0,
+            'periode' => 'mensuel',
+            'statut' => 'actif',
+            'debut_le' => now()->toDateString(),
             'expire_le' => now()->addDays(14)->toDateString(),
         ], $attrs));
     }
@@ -47,7 +47,7 @@ class AbonnementTest extends TestCase
     public function test_is_actif_false_quand_statut_non_actif(): void
     {
         $abo = $this->makeAbonnement([
-            'statut'    => 'annule',
+            'statut' => 'annule',
             'expire_le' => now()->addDays(5)->toDateString(),
         ]);
 
@@ -61,6 +61,17 @@ class AbonnementTest extends TestCase
         ]);
 
         $this->assertEqualsWithDelta(7, $abo->joursRestants(), 1);
+    }
+
+    public function test_jours_restants_compte_en_jours_calendaires(): void
+    {
+        // expire_le est stocké à minuit : l'écart doit être calculé en dates,
+        // pas en instants (sinon on perd un jour affiché).
+        $abo = $this->makeAbonnement([
+            'expire_le' => now()->addDays(14)->toDateString(),
+        ]);
+
+        $this->assertSame(14, $abo->joursRestants());
     }
 
     public function test_jours_restants_retourne_zero_si_expire(): void

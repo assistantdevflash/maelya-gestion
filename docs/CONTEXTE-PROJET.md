@@ -617,6 +617,20 @@ Route::middleware(['auth', 'role:proprietaire'])->group(function() {
 - User → owns many Instituts (proprietaire_id)
 - User → works at Institut (via employes table)
 
+**Inscription (`GET/POST /inscription`) :**
+- parcours en **2 étapes** (Établissement puis Compte) dans une seule page Alpine :
+  l'étape 1 est validée côté navigateur avant de passer à l'étape 2 (et à la
+  touche Entrée) ; en cas d'erreur serveur, la page rouvre l'étape concernée ;
+- création transactionnelle : `instituts` + `users` (admin, propriétaire) +
+  **essai gratuit** (plan d'essai par slug `essai`, ou à défaut plan actif de
+  type `essai` ; durée lue dans `duree_jours`) + `Auth::login` ;
+- **parrainage** optionnel par code (commercial prioritaire sur parrain) ;
+- `POST /inscription` est limité en débit (`throttle:5,1`) et protégé par un
+  **honeypot** (`website`, champ invisible qui doit rester vide) ;
+- les e-mails (bienvenue, notification super admins) sont envoyés après commit
+  dans un `try/catch` : un incident SMTP ne fait pas échouer l'inscription ;
+- l'ancienne route Breeze **`/register` redirige vers `/inscription`**.
+
 **Type d'établissement (type d'activité) :**
 - choisi à la **création** de l'établissement (inscription, « Créer un établissement ») ;
 - **figé ensuite côté utilisateur** : la page d'édition (`dashboard/mes-instituts/edit`)

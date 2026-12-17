@@ -48,7 +48,21 @@
 
                 {{-- Card --}}
                 <div class="bg-white dark:bg-slate-800 rounded-2xl p-8 shadow-xl border border-gray-200 dark:border-slate-700"
-                     x-data="{ step: {{ $errors->hasAny(['prenom','nom_famille','email','telephone','password','cgu']) ? 2 : 1 }}, showCgu: false }">
+                     x-data="{
+                         step: {{ $errors->hasAny(['prenom','nom_famille','email','password','cgu','code_parrainage']) ? 2 : 1 }},
+                         showCgu: false,
+                         etapeSuivante(etape1) {
+                             if (etape1) {
+                                 const invalide = Array.from(etape1.querySelectorAll('input, select, textarea'))
+                                     .find((champ) => !champ.checkValidity());
+                                 if (invalide) {
+                                     invalide.reportValidity();
+                                     return;
+                                 }
+                             }
+                             this.step = 2;
+                         }
+                     }">
 
                     {{-- Progress --}}
                     <div class="flex items-center gap-3 mb-6">
@@ -65,8 +79,16 @@
                         </div>
                     </div>
 
-                    <form method="POST" action="{{ route('inscription.store') }}" id="inscription-form">
+                    <form method="POST" action="{{ route('inscription.store') }}" id="inscription-form"
+                          @submit="if (step === 1) { $event.preventDefault(); etapeSuivante($refs.etape1); }"
+                          @keydown.enter="if (step === 1 && $event.target.matches('input, select')) { $event.preventDefault(); etapeSuivante($refs.etape1); }">
                         @csrf
+
+                        {{-- Honeypot anti-bot : champ invisible, rejeté si rempli --}}
+                        <div aria-hidden="true" style="position:absolute;left:-9999px;top:-9999px;height:0;width:0;overflow:hidden;">
+                            <label for="website">Ne pas remplir</label>
+                            <input type="text" name="website" id="website" tabindex="-1" autocomplete="off" value="">
+                        </div>
 
                         {{-- ═══ Étape 1 : Institut ═══ --}}
                         <div x-show="step === 1"
@@ -89,18 +111,18 @@
                                 </div>
                             @endif
 
-                            <div class="space-y-4">
+                            <fieldset x-ref="etape1" class="space-y-4 border-0 p-0 m-0 min-w-0">
                                 <div>
-                                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Nom de l'établissement *</label>
-                                    <input type="text" name="nom_institut" required maxlength="150"
+                                    <label for="nom_institut" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Nom de l'établissement *</label>
+                                    <input type="text" id="nom_institut" name="nom_institut" required maxlength="100" autocomplete="organization"
                                            value="{{ old('nom_institut') }}"
                                            class="w-full px-4 py-3.5 rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white text-base placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:border-primary-400 focus:ring-2 focus:ring-primary-100 dark:focus:ring-primary-900 transition-all @error('nom_institut') border-red-400 @enderror"
                                            placeholder="Nom de votre établissement">
                                 </div>
 
                                 <div>
-                                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Type d'établissement *</label>
-                                    <select name="type_institut" required
+                                    <label for="type_institut" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Type d'établissement *</label>
+                                    <select id="type_institut" name="type_institut" required
                                             class="w-full px-4 py-3.5 rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white text-base focus:border-primary-400 focus:ring-2 focus:ring-primary-100 dark:focus:ring-primary-900 transition-all @error('type_institut') border-red-400 @enderror">
                                         <option value="">Choisir...</option>
                                         @foreach($etablissementTypes as $type)
@@ -113,23 +135,23 @@
 
                                 <div class="grid grid-cols-2 gap-3">
                                     <div>
-                                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Ville *</label>
-                                        <input type="text" name="ville" required maxlength="100"
+                                        <label for="ville" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Ville *</label>
+                                        <input type="text" id="ville" name="ville" required maxlength="100" autocomplete="address-level2"
                                                value="{{ old('ville') }}"
                                                class="w-full px-4 py-3.5 rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white text-base placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:border-primary-400 focus:ring-2 focus:ring-primary-100 dark:focus:ring-primary-900 transition-all @error('ville') border-red-400 @enderror"
                                                placeholder="Abidjan">
                                     </div>
                                     <div>
-                                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Téléphone</label>
-                                        <input type="tel" name="telephone_institut" maxlength="20"
+                                        <label for="telephone_institut" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Téléphone</label>
+                                        <input type="tel" id="telephone_institut" name="telephone_institut" maxlength="30" autocomplete="tel"
                                                value="{{ old('telephone_institut') }}"
                                                class="w-full px-4 py-3.5 rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white text-base placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:border-primary-400 focus:ring-2 focus:ring-primary-100 dark:focus:ring-primary-900 transition-all"
                                                placeholder="+225 ...">
                                     </div>
                                 </div>
-                            </div>
+                            </fieldset>
 
-                            <button type="button" @click="step = 2"
+                            <button type="button" @click="etapeSuivante($refs.etape1)"
                                     class="w-full py-3.5 text-base font-bold rounded-xl text-white shadow-lg transition-all duration-200 hover:shadow-xl hover:brightness-110 active:scale-[0.98] mt-6 flex items-center justify-center gap-2"
                                     style="background: linear-gradient(135deg, #9333ea 0%, #ec4899 100%);">
                                 Étape suivante
@@ -140,7 +162,7 @@
                         </div>
 
                         {{-- ═══ Étape 2 : Compte ═══ --}}
-                        <div x-show="step === 2"
+                        <div x-show="step === 2" x-cloak
                              x-transition:enter="transition ease-out duration-300"
                              x-transition:enter-start="opacity-0 translate-x-4"
                              x-transition:enter-end="opacity-100 translate-x-0"
@@ -150,10 +172,10 @@
                             <h2 class="text-2xl font-display font-bold text-gray-900 dark:text-white text-center">Votre Compte</h2>
                             <p class="text-sm text-gray-500 dark:text-gray-400 text-center mt-1 mb-6">Ce compte vous permettra de gérer votre établissement.</p>
 
-                            @if($errors->hasAny(['prenom','nom_famille','email','telephone','password','cgu']))
+                            @if($errors->hasAny(['prenom','nom_famille','email','password','cgu','code_parrainage']))
                                 <div class="alert-danger mb-4 text-sm">
                                     <ul class="space-y-1">
-                                        @foreach(array_merge($errors->get('prenom'), $errors->get('nom_famille'), $errors->get('email'), $errors->get('telephone'), $errors->get('password'), $errors->get('cgu')) as $e)
+                                        @foreach(array_merge($errors->get('prenom'), $errors->get('nom_famille'), $errors->get('email'), $errors->get('password'), $errors->get('cgu'), $errors->get('code_parrainage')) as $e)
                                             <li>{{ $e }}</li>
                                         @endforeach
                                     </ul>
@@ -163,15 +185,15 @@
                             <div class="space-y-4">
                                 <div class="grid grid-cols-2 gap-3">
                                     <div>
-                                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Prénom *</label>
-                                        <input type="text" name="prenom" required maxlength="80"
+                                        <label for="prenom" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Prénom *</label>
+                                        <input type="text" id="prenom" name="prenom" required maxlength="50" autocomplete="given-name"
                                                value="{{ old('prenom') }}"
                                                class="w-full px-4 py-3.5 rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white text-base placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:border-primary-400 focus:ring-2 focus:ring-primary-100 dark:focus:ring-primary-900 transition-all @error('prenom') border-red-400 @enderror"
                                                placeholder="Aicha">
                                     </div>
                                     <div>
-                                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Nom *</label>
-                                        <input type="text" name="nom_famille" required maxlength="80"
+                                        <label for="nom_famille" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Nom *</label>
+                                        <input type="text" id="nom_famille" name="nom_famille" required maxlength="50" autocomplete="family-name"
                                                value="{{ old('nom_famille') }}"
                                                class="w-full px-4 py-3.5 rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white text-base placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:border-primary-400 focus:ring-2 focus:ring-primary-100 dark:focus:ring-primary-900 transition-all @error('nom_famille') border-red-400 @enderror"
                                                placeholder="Koné">
@@ -179,17 +201,17 @@
                                 </div>
 
                                 <div>
-                                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Email professionnel *</label>
-                                    <input type="email" name="email" required maxlength="150"
+                                    <label for="email" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Email professionnel *</label>
+                                    <input type="email" id="email" name="email" required maxlength="255" autocomplete="email"
                                            value="{{ old('email') }}"
                                            class="w-full px-4 py-3.5 rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white text-base placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:border-primary-400 focus:ring-2 focus:ring-primary-100 dark:focus:ring-primary-900 transition-all @error('email') border-red-400 @enderror"
                                            placeholder="aicha@prestige.ci">
                                 </div>
 
                                 <div>
-                                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Mot de passe *</label>
+                                    <label for="password" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Mot de passe *</label>
                                     <div class="relative" x-data="{ show: false }">
-                                        <input :type="show ? 'text' : 'password'" name="password" required minlength="8"
+                                        <input id="password" :type="show ? 'text' : 'password'" name="password" required minlength="8" autocomplete="new-password"
                                                class="w-full px-4 py-3.5 rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white text-base placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:border-primary-400 focus:ring-2 focus:ring-primary-100 dark:focus:ring-primary-900 pr-12 transition-all @error('password') border-red-400 @enderror"
                                                placeholder="Minimum 8 caractères">
                                         <button type="button" @click="show = !show"
@@ -206,14 +228,14 @@
                                 </div>
 
                                 <div>
-                                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Confirmer le mot de passe *</label>
-                                    <input type="password" name="password_confirmation" required
+                                    <label for="password_confirmation" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Confirmer le mot de passe *</label>
+                                    <input type="password" id="password_confirmation" name="password_confirmation" required autocomplete="new-password"
                                            class="w-full px-4 py-3.5 rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white text-base placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:border-primary-400 focus:ring-2 focus:ring-primary-100 dark:focus:ring-primary-900 transition-all"
                                            placeholder="Répétez le mot de passe">
                                 </div>
 
                                 <div class="flex items-start gap-2 text-sm">
-                                    <input type="checkbox" id="cgu" name="cgu" required
+                                    <input type="checkbox" id="cgu" name="cgu" required {{ old('cgu') ? 'checked' : '' }}
                                            class="mt-0.5 rounded border-gray-300 text-primary-600 focus:ring-primary-500">
                                     <label for="cgu" class="text-gray-600 dark:text-gray-400">
                                         J'accepte les <button type="button" @click="showCgu = true" class="text-primary-600 dark:text-primary-400 hover:underline font-medium">conditions d'utilisation</button>.
@@ -221,7 +243,7 @@
                                 </div>
 
                                 {{-- Code de parrainage (optionnel) --}}
-                                <div x-data="{ showParrain: {{ old('code_parrainage') ? 'true' : 'false' }} }">
+                                <div x-data="{ showParrain: {{ (old('code_parrainage') || request('ref')) ? 'true' : 'false' }} }">
                                     <button type="button" @click="showParrain = !showParrain"
                                             class="text-xs text-primary-600 dark:text-primary-400 hover:underline font-medium flex items-center gap-1">
                                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -235,7 +257,6 @@
                                                class="w-full px-4 py-3 rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white text-sm font-mono uppercase tracking-wider placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:border-primary-400 focus:ring-2 focus:ring-primary-100 dark:focus:ring-primary-900 transition-all @error('code_parrainage') border-red-400 @enderror"
                                                placeholder="Code parrainage ou commercial"
                                                oninput="this.value=this.value.toUpperCase()">
-                                        @error('code_parrainage')<p class="text-xs text-red-500 mt-1">{{ $message }}</p>@enderror
                                     </div>
                                 </div>
                             </div>

@@ -24,9 +24,8 @@ class InscriptionController extends Controller
 {
     public function index()
     {
-        $plans = PlanAbonnement::where('actif', true)->orderBy('ordre')->get();
         $etablissementTypes = EtablissementType::actifs()->ordered()->get();
-        return view('auth.inscription', compact('plans', 'etablissementTypes'));
+        return view('auth.inscription', compact('etablissementTypes'));
     }
 
     public function store(Request $request)
@@ -39,9 +38,10 @@ class InscriptionController extends Controller
             'prenom' => ['required', 'string', 'min:2', 'max:50'],
             'nom_famille' => ['required', 'string', 'min:2', 'max:50'],
             'email' => ['required', 'email', 'unique:users,email', 'max:255'],
-            'telephone' => ['nullable', 'string', 'max:30'],
             'password' => ['required', 'confirmed', Rules\Password::min(8)],
             'cgu' => ['required', 'accepted'],
+            // Honeypot anti-bot : champ invisible qui doit rester vide.
+            'website' => ['max:0'],
             'code_parrainage' => ['nullable', 'string', 'max:10', function ($attribute, $value, $fail) {
                 if ($value) {
                     $code = strtoupper($value);
@@ -72,12 +72,16 @@ class InscriptionController extends Controller
             'password.required' => 'Le mot de passe est requis.',
             'password.confirmed' => 'Les mots de passe ne correspondent pas.',
             'cgu.required' => 'Vous devez accepter les CGU.',
+            'cgu.accepted' => 'Vous devez accepter les CGU.',
+            'website.max' => 'Une erreur est survenue. Veuillez réessayer.',
         ]);
 
         $newUser = null;
         $commercialParrainageCreated = null;
+        $essaiCree = false;
+        $dureeEssai = 14;
 
-        DB::transaction(function () use ($request, &$newUser, &$commercialParrainageCreated) {
+        DB::transaction(function () use ($request, &$newUser, &$commercialParrainageCreated, &$essaiCree, &$dureeEssai) {
             // Vérifier le code de parrainage — commercial d'abord, puis parrain classique
             $parrain = null;
             $commercialProfile = null;
@@ -124,9 +128,13 @@ class InscriptionController extends Controller
 
             Auth::login($user);
 
-            // ── Plan d'essai gratuit 14 jours (lié au user) ──────────────────────
-            $planEssai = PlanAbonnement::where('slug', 'essai')->first();
+            // ── Plan d'essai gratuit (lié au user) ───────────────────────────────
+            // On cherche le plan d'essai par slug, avec repli sur tout plan actif
+            // de type « essai » (nom ou slug différent selon la configuration).
+            $planEssai = PlanAbonnement::where('slug', 'essai')->first()
+                ?? PlanAbonnement::where('duree_type', 'essai')->where('actif', true)->orderBy('ordre')->first();
             if ($planEssai) {
+                $dureeEssai = max(1, (int) ($planEssai->duree_jours ?: 14));
                 Abonnement::create([
                     'user_id'   => $user->id,
                     'plan_id'   => $planEssai->id,
@@ -135,12 +143,13 @@ class InscriptionController extends Controller
                     'statut'    => 'actif',
                     'reference_transfert' => 'ESSAI-' . strtoupper(substr(md5($user->id), 0, 8)),
                     'debut_le'  => now()->toDateString(),
-                    'expire_le' => now()->addDays(14)->toDateString(),
+                    'expire_le' => now()->addDays($dureeEssai)->toDateString(),
                     'metadata'  => [
                         'boutique' => true,
                         'boutique_prix' => 0, // gratuit pendant l'essai
                     ],
                 ]);
+                $essaiCree = true;
             }
             // ── Créer le parrainage commercial si code commercial utilisé ─────────
             if ($commercialProfile) {
@@ -168,15 +177,20 @@ class InscriptionController extends Controller
                 ]);
             }        });
 
-        // Email de bienvenue
+        // Email de bienvenue — un incident SMTP ne doit pas faire échouer
+        // l'inscription : le compte est déjà créé à ce stade.
         if ($newUser) {
-            Mail::to($newUser->email)->send(new BienvenueMaelya($newUser));
+            try {
+                Mail::to($newUser->email)->send(new BienvenueMaelya($newUser));
+            } catch (\Throwable $e) { \Log::warning('[Mail Bienvenue] ' . $e->getMessage()); }
 
             // Notifier tous les super-admins (email + push)
             $superAdmins = User::where('role', 'super_admin')->get();
             $institut = $newUser->institut;
             foreach ($superAdmins as $admin) {
-                Mail::to($admin->email)->send(new NouvelInstitutInscrit($newUser, $institut));
+                try {
+                    Mail::to($admin->email)->send(new NouvelInstitutInscrit($newUser, $institut));
+                } catch (\Throwable $e) { \Log::warning('[Mail NouvelInstitut] ' . $e->getMessage()); }
             }
             try {
                 app(\App\Services\PushNotificationService::class)->sendToAdmins(
@@ -230,7 +244,10 @@ class InscriptionController extends Controller
             }
         }
 
-        return redirect()->route('dashboard.index')
-            ->with('success', "Bienvenue ! Votre essai gratuit de 14 jours est activé. 🎉");
+        $message = $essaiCree
+            ? "Bienvenue ! Votre essai gratuit de {$dureeEssai} jours est activé. 🎉"
+            : 'Bienvenue ! Votre compte est créé. Choisissez un abonnement pour activer votre établissement.';
+
+        return redirect()->route('dashboard.index')->with('success', $message);
     }
 }

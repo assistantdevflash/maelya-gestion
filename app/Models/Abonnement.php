@@ -53,7 +53,9 @@ class Abonnement extends Model
         if (!$this->expire_le || !$this->isActif()) {
             return 0;
         }
-        return max(0, (int) now()->diffInDays($this->expire_le, false));
+        // Comparaison de dates (et non d'instants) : `expire_le` est stocké à
+        // minuit, donc un diff depuis l'heure courante perdait un jour.
+        return max(0, (int) now()->startOfDay()->diffInDays($this->expire_le->copy()->startOfDay(), false));
     }
 
     /**
