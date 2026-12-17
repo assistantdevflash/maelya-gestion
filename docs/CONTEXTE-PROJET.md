@@ -578,6 +578,36 @@ renvoie un booléen.
 
 ### Dark Mode
 Supporté via classes Tailwind `dark:` — basé sur la préférence système.
+Sur le site public, le thème est mémorisé via `localStorage['maelya-theme']`
+(`light` / `dark` / `system`).
+
+### Site public (landing) — design system `lp-*`
+Les pages vitrine (`resources/views/landing/*`, layout
+`resources/views/layouts/landing.blade.php`) utilisent un design system dédié,
+défini dans `@layer components` de `resources/css/app.css` :
+
+| Classe | Rôle |
+| --- | --- |
+| `lp-container` | Largeur de contenu (max-w-6xl) + gouttières responsives |
+| `lp-section` / `lp-section-alt` | Rythme vertical des sections / fond alterné |
+| `lp-eyebrow`, `lp-h1`, `lp-h2`, `lp-h3`, `lp-lead`, `lp-muted` | Typographie |
+| `lp-card`, `lp-card-hover` | Cartes (bordure fine, ombre douce) |
+| `lp-btn-primary`, `lp-btn-secondary`, `lp-link` | Actions et liens |
+| `lp-cta-panel` | Panneau d'appel à l'action de fin de page |
+| `lp-field`, `lp-label` | Champs de formulaire |
+
+Règles à respecter :
+- design sobre et clair : **pas de larges bandes en dégradé** dans les en-têtes
+  et pieds de page (les anciennes classes `.hero-fade` et le bloc d'overrides
+  « DARK MODE — Landing pages » sur `body.landing` ont été supprimés) ;
+- chaque vue publique porte elle-même ses variantes `dark:` (tout ajout de
+  classe doit être doublé d'un `dark:`) — garde-fou :
+  `tests/Feature/Landing/DesignPublicTest.php` ;
+- les classes `lp-*` sont compilées : après toute nouvelle classe, lancer
+  `npm run build` et commiter `public/build/` (le test vérifie que les classes
+  du design system sont bien présentes dans le CSS compilé) ;
+- la couche `utilities` de Tailwind passe après `components` : une classe
+  utilitaire posée sur le même élément surcharge `lp-*` sans `!important`.
 
 ---
 
