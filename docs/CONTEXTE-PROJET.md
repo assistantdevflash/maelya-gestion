@@ -624,6 +624,11 @@ Route::middleware(['auth', 'role:proprietaire'])->group(function() {
 - création transactionnelle : `instituts` + `users` (admin, propriétaire) +
   **essai gratuit** (plan d'essai par slug `essai`, ou à défaut plan actif de
   type `essai` ; durée lue dans `duree_jours`) + `Auth::login` ;
+- **pays** obligatoire (`App\Support\PaysAfriqueOuest` : 15 pays d'Afrique de
+  l'Ouest dans l'ordre alphabétique + « Autre », stocké dans `instituts.pays`) et
+  **téléphone obligatoire** : l'indicatif du pays choisi s'affiche à côté du champ
+  et est préfixé côté serveur (`+225 07 …`) ; « Autre » conserve le numéro
+  international saisi tel quel ;
 - **parrainage** optionnel par code (commercial prioritaire sur parrain) ;
 - `POST /inscription` est limité en débit (`throttle:5,1`) et protégé par un
   **honeypot** (`website`, champ invisible qui doit rester vide) ;

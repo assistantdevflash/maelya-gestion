@@ -22,6 +22,7 @@ class InscriptionCodeCommercialTest extends TestCase
     private array $base = [
         'nom_institut'      => 'Salon Test',
         'type_institut'     => 'salon_coiffure',
+        'pays'              => "Côte d'Ivoire",
         'ville'             => 'Abidjan',
         'telephone_institut'=> '0102030405',
         'prenom'            => 'Fatou',

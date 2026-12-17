@@ -51,6 +51,8 @@
                      x-data="{
                          step: {{ $errors->hasAny(['prenom','nom_famille','email','password','cgu','code_parrainage']) ? 2 : 1 }},
                          showCgu: false,
+                         pays: @js(old('pays', $paysDefaut)),
+                         paysIndicatifs: @js($paysIndicatifs),
                          etapeSuivante(etape1) {
                              if (etape1) {
                                  const invalide = Array.from(etape1.querySelectorAll('input, select, textarea'))
@@ -101,10 +103,10 @@
                             <h2 class="text-2xl font-display font-bold text-gray-900 dark:text-white text-center">Votre Établissement</h2>
                             <p class="text-sm text-gray-500 dark:text-gray-400 text-center mt-1 mb-6">Dites-nous en plus sur votre établissement.</p>
 
-                            @if($errors->hasAny(['nom_institut','type_institut','ville','telephone_institut']))
+                            @if($errors->hasAny(['nom_institut','type_institut','pays','ville','telephone_institut']))
                                 <div class="alert-danger mb-4 text-sm">
                                     <ul class="space-y-1">
-                                        @foreach(array_merge($errors->get('nom_institut'), $errors->get('type_institut'), $errors->get('ville'), $errors->get('telephone_institut')) as $e)
+                                        @foreach(array_merge($errors->get('nom_institut'), $errors->get('type_institut'), $errors->get('pays'), $errors->get('ville'), $errors->get('telephone_institut')) as $e)
                                             <li>{{ $e }}</li>
                                         @endforeach
                                     </ul>
@@ -133,6 +135,19 @@
                                     </select>
                                 </div>
 
+                                <div>
+                                    <label for="pays" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Pays *</label>
+                                    <select id="pays" name="pays" required x-model="pays"
+                                            class="w-full px-4 py-3.5 rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white text-base focus:border-primary-400 focus:ring-2 focus:ring-primary-100 dark:focus:ring-primary-900 transition-all @error('pays') border-red-400 @enderror">
+                                        <option value="">Choisir...</option>
+                                        @foreach(array_keys($paysIndicatifs) as $paysNom)
+                                            <option value="{{ $paysNom }}" {{ old('pays', $paysDefaut) === $paysNom ? 'selected' : '' }}>
+                                                {{ $paysNom }}
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                </div>
+
                                 <div class="grid grid-cols-2 gap-3">
                                     <div>
                                         <label for="ville" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Ville *</label>
@@ -142,11 +157,16 @@
                                                placeholder="Abidjan">
                                     </div>
                                     <div>
-                                        <label for="telephone_institut" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Téléphone</label>
-                                        <input type="tel" id="telephone_institut" name="telephone_institut" maxlength="30" autocomplete="tel"
-                                               value="{{ old('telephone_institut') }}"
-                                               class="w-full px-4 py-3.5 rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white text-base placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:border-primary-400 focus:ring-2 focus:ring-primary-100 dark:focus:ring-primary-900 transition-all"
-                                               placeholder="+225 ...">
+                                        <label for="telephone_institut" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Téléphone *</label>
+                                        <div class="flex">
+                                            <span x-show="paysIndicatifs[pays]" x-cloak x-text="paysIndicatifs[pays]"
+                                                  class="inline-flex items-center px-3 rounded-l-xl border border-r-0 border-gray-300 dark:border-slate-600 bg-gray-50 dark:bg-slate-800 text-gray-700 dark:text-gray-200 text-sm font-semibold"></span>
+                                            <input type="tel" id="telephone_institut" name="telephone_institut" required maxlength="24" autocomplete="tel"
+                                                   :class="paysIndicatifs[pays] ? 'rounded-l-none' : ''"
+                                                   value="{{ old('telephone_institut') }}"
+                                                   :placeholder="paysIndicatifs[pays] ? 'Numéro (sans indicatif)' : 'Numéro international (+...)'"
+                                                   class="w-full px-4 py-3.5 rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white text-base placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:border-primary-400 focus:ring-2 focus:ring-primary-100 dark:focus:ring-primary-900 transition-all @error('telephone_institut') border-red-400 @enderror">
+                                        </div>
                                     </div>
                                 </div>
                             </fieldset>

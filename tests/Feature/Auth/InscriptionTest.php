@@ -21,6 +21,7 @@ class InscriptionTest extends TestCase
     private array $donneesValides = [
         'nom_institut' => 'Salon Beauté Awa',
         'type_institut' => 'salon_coiffure',
+        'pays' => "Côte d'Ivoire",
         'ville' => 'Abidjan',
         'telephone_institut' => '0102030405',
         'prenom' => 'Awa',
@@ -215,5 +216,99 @@ class InscriptionTest extends TestCase
         $this->get(route('inscription', ['ref' => 'ABC123']))
             ->assertOk()
             ->assertSee('showParrain: true', false);
+    }
+
+    public function test_inscription_exige_le_pays_et_le_telephone(): void
+    {
+        $donnees = $this->donneesValides;
+        unset($donnees['pays'], $donnees['telephone_institut']);
+
+        $this->post(route('inscription.store'), $donnees)
+            ->assertSessionHasErrors(['pays', 'telephone_institut']);
+
+        $this->assertDatabaseMissing('users', ['email' => 'awa@example.com']);
+    }
+
+    public function test_inscription_refuse_un_pays_hors_liste(): void
+    {
+        $this->post(route('inscription.store'), array_merge($this->donneesValides, ['pays' => 'France']))
+            ->assertSessionHasErrors(['pays']);
+
+        $this->assertDatabaseMissing('users', ['email' => 'awa@example.com']);
+    }
+
+    public function test_inscription_refuse_un_telephone_invalide(): void
+    {
+        $this->post(route('inscription.store'), array_merge($this->donneesValides, ['telephone_institut' => 'abc']))
+            ->assertSessionHasErrors(['telephone_institut']);
+
+        $this->assertDatabaseMissing('users', ['email' => 'awa@example.com']);
+    }
+
+    public function test_inscription_enregistre_le_pays_et_prefixe_le_telephone(): void
+    {
+        Mail::fake();
+
+        $this->post(route('inscription.store'), array_merge($this->donneesValides, [
+            'pays' => 'Sénégal',
+            'telephone_institut' => '77 123 45 67',
+        ]))->assertRedirect(route('dashboard.index'));
+
+        $this->assertDatabaseHas('instituts', [
+            'nom' => 'Salon Beauté Awa',
+            'pays' => 'Sénégal',
+            'telephone' => '+221 77 123 45 67',
+        ]);
+    }
+
+    public function test_inscription_convertit_un_numero_deja_international(): void
+    {
+        Mail::fake();
+
+        $this->post(route('inscription.store'), array_merge($this->donneesValides, [
+            'pays' => 'Bénin',
+            'telephone_institut' => '0022991234567',
+        ]))->assertRedirect(route('dashboard.index'));
+
+        $this->assertDatabaseHas('instituts', ['telephone' => '+22991234567']);
+    }
+
+    public function test_inscription_pays_autre_conserve_le_numero_saisi(): void
+    {
+        Mail::fake();
+
+        $this->post(route('inscription.store'), array_merge($this->donneesValides, [
+            'pays' => 'Autre',
+            'telephone_institut' => '+33 6 12 34 56 78',
+        ]))->assertRedirect(route('dashboard.index'));
+
+        $this->assertDatabaseHas('instituts', [
+            'pays' => 'Autre',
+            'telephone' => '+33 6 12 34 56 78',
+        ]);
+    }
+
+    public function test_page_inscription_liste_les_pays_dans_l_ordre(): void
+    {
+        $this->get(route('inscription'))
+            ->assertOk()
+            ->assertSeeInOrder([
+                'Bénin',
+                'Burkina Faso',
+                'Cap-Vert',
+                "Côte d'Ivoire",
+                'Gambie',
+                'Ghana',
+                'Guinée',
+                'Guinée-Bissau',
+                'Liberia',
+                'Mali',
+                'Niger',
+                'Nigeria',
+                'Sénégal',
+                'Sierra Leone',
+                'Togo',
+                'Autre',
+            ]);
     }
 }

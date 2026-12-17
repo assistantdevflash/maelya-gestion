@@ -12,6 +12,7 @@ use App\Models\EtablissementType;
 use App\Mail\BienvenueMaelya;
 use App\Mail\CommercialNouveauFilleul;
 use App\Mail\NouvelInstitutInscrit;
+use App\Support\PaysAfriqueOuest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -25,7 +26,9 @@ class InscriptionController extends Controller
     public function index()
     {
         $etablissementTypes = EtablissementType::actifs()->ordered()->get();
-        return view('auth.inscription', compact('etablissementTypes'));
+        $paysIndicatifs = PaysAfriqueOuest::PAYS;
+        $paysDefaut = PaysAfriqueOuest::PAYS_DEFAUT;
+        return view('auth.inscription', compact('etablissementTypes', 'paysIndicatifs', 'paysDefaut'));
     }
 
     public function store(Request $request)
@@ -33,8 +36,9 @@ class InscriptionController extends Controller
         $request->validate([
             'nom_institut' => ['required', 'string', 'min:2', 'max:100'],
             'type_institut' => ['required', Rule::exists('etablissement_types', 'code')->where('actif', true)],
+            'pays' => ['required', 'string', Rule::in(PaysAfriqueOuest::noms())],
             'ville' => ['required', 'string', 'max:100'],
-            'telephone_institut' => ['nullable', 'string', 'max:30'],
+            'telephone_institut' => ['required', 'string', 'max:24', 'regex:/^\+?[0-9\s().-]{6,24}$/'],
             'prenom' => ['required', 'string', 'min:2', 'max:50'],
             'nom_famille' => ['required', 'string', 'min:2', 'max:50'],
             'email' => ['required', 'email', 'unique:users,email', 'max:255'],
@@ -64,7 +68,12 @@ class InscriptionController extends Controller
         ], [
             'nom_institut.required' => "Le nom de l'institut est requis.",
             'type_institut.required' => "Le type d'institut est requis.",
+            'pays.required' => 'Le pays est requis.',
+            'pays.in' => 'Veuillez choisir un pays de la liste.',
             'ville.required' => 'La ville est requise.',
+            'telephone_institut.required' => 'Le numéro de téléphone est requis.',
+            'telephone_institut.regex' => 'Le numéro de téléphone est invalide.',
+            'telephone_institut.max' => 'Le numéro de téléphone est trop long.',
             'prenom.required' => 'Le prénom est requis.',
             'nom_famille.required' => 'Le nom est requis.',
             'email.required' => "L'email est requis.",
@@ -76,12 +85,15 @@ class InscriptionController extends Controller
             'website.max' => 'Une erreur est survenue. Veuillez réessayer.',
         ]);
 
+        $pays = (string) $request->pays;
+        $telephoneInstitut = PaysAfriqueOuest::normaliserTelephone($request->telephone_institut, $pays);
+
         $newUser = null;
         $commercialParrainageCreated = null;
         $essaiCree = false;
         $dureeEssai = 14;
 
-        DB::transaction(function () use ($request, &$newUser, &$commercialParrainageCreated, &$essaiCree, &$dureeEssai) {
+        DB::transaction(function () use ($request, &$newUser, &$commercialParrainageCreated, &$essaiCree, &$dureeEssai, $pays, $telephoneInstitut) {
             // Vérifier le code de parrainage — commercial d'abord, puis parrain classique
             $parrain = null;
             $commercialProfile = null;
@@ -104,8 +116,9 @@ class InscriptionController extends Controller
             $institut = Institut::create([
                 'nom' => $request->nom_institut,
                 'email' => $request->email,
-                'telephone' => $request->telephone_institut,
+                'telephone' => $telephoneInstitut,
                 'ville' => $request->ville,
+                'pays' => $pays,
                 'type' => $request->type_institut,
                 'actif' => true,
             ]);
