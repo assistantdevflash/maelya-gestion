@@ -629,6 +629,10 @@ Route::middleware(['auth', 'role:proprietaire'])->group(function() {
   **téléphone obligatoire** : l'indicatif du pays choisi s'affiche à côté du champ
   et est préfixé côté serveur (`+225 07 …`) ; « Autre » conserve le numéro
   international saisi tel quel ;
+- les établissements créés avant l'ajout du champ sont repris par la migration
+  `2026_12_17_130000_backfill_pays_on_instituts_table` (pays déduit du préfixe
+  international du téléphone, sinon « Côte d'Ivoire ») ; le pays est affiché sur
+  la fiche établissement de l'espace admin ;
 - **parrainage** optionnel par code (commercial prioritaire sur parrain) ;
 - `POST /inscription` est limité en débit (`throttle:5,1`) et protégé par un
   **honeypot** (`website`, champ invisible qui doit rester vide) ;
