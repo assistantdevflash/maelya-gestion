@@ -42,6 +42,23 @@
                     <div class="min-w-0"><span class="text-gray-400">Inscrit le</span><p class="font-medium">{{ $institut->created_at->format('d/m/Y') }}</p></div>
                 </div>
 
+                {{-- Le type d'activité n'est modifiable que par le super admin :
+                     côté établissement, le champ est en lecture seule. --}}
+                <form action="{{ route('admin.instituts.type', $institut) }}" method="POST"
+                      class="pt-3 border-t border-gray-100 dark:border-slate-700 flex flex-wrap items-end gap-2"
+                      data-confirm="Changer le type d'activité de « {{ $institut->nom }} » ? Le module métier et les écrans de l'établissement suivront le nouveau type.">
+                    @csrf @method('PATCH')
+                    <div class="flex-1 min-w-[200px]">
+                        <label class="text-gray-400 text-xs block mb-1" for="admin-type-institut">Type d'établissement</label>
+                        <select id="admin-type-institut" name="type" required class="form-input text-sm">
+                            @foreach($etablissementTypes as $type)
+                                <option value="{{ $type->code }}" @selected($institut->type === $type->code)>{{ $type->libelle }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <button type="submit" class="btn-primary text-sm py-2 px-4 whitespace-nowrap">Changer le type</button>
+                </form>
+
                 <form action="{{ route('admin.instituts.toggle', $institut) }}" method="POST" class="pt-2 border-t border-gray-100">
                     @csrf @method('PATCH')
                     <button class="{{ $institut->actif ? 'bg-red-100 text-red-700 hover:bg-red-200' : 'badge-success hover:opacity-80' }} px-4 py-2 rounded-lg text-sm font-medium transition">

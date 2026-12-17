@@ -617,6 +617,16 @@ Route::middleware(['auth', 'role:proprietaire'])->group(function() {
 - User → owns many Instituts (proprietaire_id)
 - User → works at Institut (via employes table)
 
+**Type d'établissement (type d'activité) :**
+- choisi à la **création** de l'établissement (inscription, « Créer un établissement ») ;
+- **figé ensuite côté utilisateur** : la page d'édition (`dashboard/mes-instituts/edit`)
+  l'affiche en lecture seule et `MesInstitutsController::update` ignore le champ
+  `type` — sinon un propriétaire pourrait basculer d'une activité à l'autre sur
+  le même établissement au lieu de souscrire une formule multi-établissements ;
+- **seul le super admin peut le changer** : fiche établissement de l'espace admin
+  (`PATCH admin/instituts/{institut}/type`, `AdminInstitutController::changerType`,
+  liste des types actifs). Le module métier suit automatiquement le nouveau type.
+
 ---
 
 ## 📊 Base de Données

@@ -754,6 +754,8 @@ Route::middleware(['auth', 'role:super_admin'])->prefix('admin')->name('admin.')
     Route::get('/', [AdminDashboardController::class, 'index'])->name('dashboard');
     Route::resource('instituts', AdminInstitutController::class)->only(['index', 'show', 'update']);
     Route::patch('instituts/{institut}/toggle', [AdminInstitutController::class, 'toggle'])->name('instituts.toggle');
+    // Seul le super admin peut changer le type d'activité d'un établissement.
+    Route::patch('instituts/{institut}/type', [AdminInstitutController::class, 'changerType'])->name('instituts.type');
     Route::post('instituts/{institut}/offrir-abonnement', [AdminInstitutController::class, 'offrirAbonnement'])->name('instituts.offrir');
     Route::patch('instituts/{institut}/commercial', [AdminInstitutController::class, 'attribuerCommercial'])->name('instituts.commercial');
     Route::delete('instituts/{institut}', [AdminInstitutController::class, 'destroy'])->name('instituts.destroy');

@@ -114,14 +114,15 @@
                             <input type="text" name="nom" required maxlength="100" class="form-input" value="{{ old('nom', $institut->nom) }}">
                         </div>
                         <div class="sm:col-span-2">
-                            <label class="form-label">Type d'établissement *</label>
-                            <select name="type" required class="form-input">
-                                @foreach($etablissementTypes as $type)
-                                    <option value="{{ $type->code }}" {{ old('type', $institut->type) === $type->code ? 'selected' : '' }}>
-                                        {{ $type->libelle }}
-                                    </option>
-                                @endforeach
-                            </select>
+                            <label class="form-label">Type d'établissement</label>
+                            <div class="form-input flex items-center justify-between gap-2 cursor-default bg-gray-50 text-gray-700 dark:bg-slate-800/60 dark:text-slate-200">
+                                <span>{{ $typeLibelle }}</span>
+                                <span class="text-[11px] font-medium text-gray-400 dark:text-slate-500">Lecture seule</span>
+                            </div>
+                            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                                Le type d'activité ne peut plus être changé depuis votre espace :
+                                contactez le support Maëlya s'il doit l'être.
+                            </p>
                         </div>
                         <div>
                             <label class="form-label">Ville</label>

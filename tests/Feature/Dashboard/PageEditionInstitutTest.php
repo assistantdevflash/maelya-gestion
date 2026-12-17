@@ -22,9 +22,9 @@ class PageEditionInstitutTest extends TestCase
     private function contexte(): array
     {
         EtablissementType::create([
-            'code'     => 'salon_coiffure',
-            'libelle'  => 'Salon de coiffure',
-            'actif'    => true,
+            'code' => 'salon_coiffure',
+            'libelle' => 'Salon de coiffure',
+            'actif' => true,
             'position' => 1,
         ]);
 
@@ -49,7 +49,7 @@ class PageEditionInstitutTest extends TestCase
         $html = $this->html();
 
         foreach (['identite', 'logo', 'apparence', 'exploitation'] as $section) {
-            $this->assertStringContainsString('id="' . $section . '"', $html, "Section {$section} absente.");
+            $this->assertStringContainsString('id="'.$section.'"', $html, "Section {$section} absente.");
         }
     }
 
@@ -57,7 +57,7 @@ class PageEditionInstitutTest extends TestCase
     {
         $html = $this->html();
 
-        $dom = new \DOMDocument();
+        $dom = new \DOMDocument;
         libxml_use_internal_errors(true);
         $dom->loadHTML($html);
         libxml_clear_errors();
@@ -90,7 +90,7 @@ class PageEditionInstitutTest extends TestCase
     {
         $html = $this->html();
 
-        $dom = new \DOMDocument();
+        $dom = new \DOMDocument;
         libxml_use_internal_errors(true);
         $dom->loadHTML($html);
         libxml_clear_errors();
@@ -99,7 +99,7 @@ class PageEditionInstitutTest extends TestCase
         $this->assertNotNull($form);
 
         $attendus = [
-            'nom', 'type', 'ville', 'adresse', 'telephone', 'email',
+            'nom', 'ville', 'adresse', 'telephone', 'email',
             'couleur_primaire', 'couleur_secondaire', 'couleur_accent',
             'heure_ouverture', 'heure_fermeture', 'jours_ouverture[]',
             'facturation_sequence', 'facture_relance_active', 'facture_relance_message',
@@ -126,5 +126,40 @@ class PageEditionInstitutTest extends TestCase
         // avec les autres réglages.
         $this->assertStringContainsString('form="form-logo"', $html);
         $this->assertStringContainsString('id="form-logo"', $html);
+    }
+
+    // ── Type d'établissement : lecture seule côté utilisateur ────────────────
+
+    public function test_le_type_d_etablissement_est_en_lecture_seule(): void
+    {
+        $html = $this->html();
+
+        $this->assertStringNotContainsString('<select name="type"', $html);
+        $this->assertStringContainsString('Salon de coiffure', $html);
+        $this->assertStringContainsString('Lecture seule', $html);
+    }
+
+    public function test_un_utilisateur_ne_peut_pas_changer_le_type_de_son_etablissement(): void
+    {
+        [$admin, $institut] = $this->contexte();
+
+        EtablissementType::create([
+            'code' => 'restaurant',
+            'libelle' => 'Restaurant',
+            'actif' => true,
+            'position' => 2,
+        ]);
+
+        $this->actingAs($admin)
+            ->put(route('dashboard.mes-instituts.update', $institut), [
+                'nom' => $institut->nom,
+                'ville' => $institut->ville,
+                'email' => $institut->email,
+                'type' => 'restaurant',
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('salon_coiffure', $institut->fresh()->type);
     }
 }

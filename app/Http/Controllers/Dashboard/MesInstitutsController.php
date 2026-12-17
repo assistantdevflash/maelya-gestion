@@ -107,7 +107,10 @@ class MesInstitutsController extends Controller
             'adresse' => ['nullable', 'string', 'max:255'],
             'telephone' => ['nullable', 'string', 'max:20'],
             'email' => ['nullable', 'email', 'max:150'],
-            'type' => ['required', 'string', Rule::exists('etablissement_types', 'code')->where('actif', true)],
+            // Le type d'établissement n'est pas modifiable depuis l'espace
+            // utilisateur : changer d'activité sur un même établissement
+            // reviendrait à contourner les formules multi-établissements.
+            // Seul le super admin peut le faire (AdminInstitutController).
             'couleur_primaire' => ['nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'couleur_secondaire' => ['nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'couleur_accent' => ['nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],

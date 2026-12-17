@@ -15,6 +15,7 @@ use App\Services\NotificationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class AdminInstitutController extends Controller
 {
@@ -202,6 +203,10 @@ class AdminInstitutController extends Controller
         // salle de sport) — null si l'établissement n'en a pas.
         $moduleStats = app(\App\Services\ModuleMetierStatistiqueService::class)->pour($institut);
 
+        // Types d'activité : seul le super admin peut changer le type d'un
+        // établissement existant (le champ est en lecture seule côté utilisateur).
+        $etablissementTypes = EtablissementType::actifs()->ordered()->get();
+
         return view('admin.instituts.show', compact(
             'institut', 'owner', 'abonnementActif', 'abonnementSursis', 'plans', 'historique',
             'totalProduits', 'totalPrestations', 'totalClients',
@@ -213,7 +218,7 @@ class AdminInstitutController extends Controller
             'totalRdv', 'rdvMois', 'rdvJour',
             'totalCredits', 'creditsMois', 'creditsJour',
             'niveauActivite', 'libelleActivite', 'auteurActivite',
-            'moduleStats',
+            'moduleStats', 'etablissementTypes',
         ));
     }
 
@@ -222,6 +227,31 @@ class AdminInstitutController extends Controller
         $request->validate(['actif' => ['required', 'boolean']]);
         $institut->update(['actif' => $request->actif]);
         return back()->with('success', 'Institut mis à jour.');
+    }
+
+    /**
+     * Change le type d'activité d'un établissement (super admin uniquement).
+     *
+     * Seule voie de modification : côté établissement le type est en lecture
+     * seule, sinon un propriétaire pourrait passer d'une activité à l'autre
+     * sur le même établissement au lieu de souscrire une formule lui donnant
+     * plusieurs établissements indépendants.
+     */
+    public function changerType(Request $request, Institut $institut)
+    {
+        $data = $request->validate([
+            'type' => ['required', 'string', Rule::exists('etablissement_types', 'code')->where('actif', true)],
+        ], [
+            'type.required' => 'Choisissez un type d\'établissement.',
+            'type.exists' => 'Ce type d\'établissement n\'existe pas ou n\'est plus actif.',
+        ]);
+
+        $ancien = $institut->type;
+        $institut->update(['type' => $data['type']]);
+
+        return redirect()->route('admin.instituts.show', $institut)
+            ->with('success', 'Type d\'établissement modifié'
+                . ($ancien !== $data['type'] ? ' (ancien type : '.$ancien.')' : '').'.');
     }
 
     public function toggle(Institut $institut)
