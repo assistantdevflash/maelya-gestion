@@ -198,6 +198,10 @@ class AdminInstitutController extends Controller
             ? User::find($institut->derniere_activite_user_id)
             : null;
 
+        // Statistiques propres au module métier (pressing, lavage, restaurant,
+        // salle de sport) — null si l'établissement n'en a pas.
+        $moduleStats = app(\App\Services\ModuleMetierStatistiqueService::class)->pour($institut);
+
         return view('admin.instituts.show', compact(
             'institut', 'owner', 'abonnementActif', 'abonnementSursis', 'plans', 'historique',
             'totalProduits', 'totalPrestations', 'totalClients',
@@ -209,6 +213,7 @@ class AdminInstitutController extends Controller
             'totalRdv', 'rdvMois', 'rdvJour',
             'totalCredits', 'creditsMois', 'creditsJour',
             'niveauActivite', 'libelleActivite', 'auteurActivite',
+            'moduleStats',
         ));
     }
 

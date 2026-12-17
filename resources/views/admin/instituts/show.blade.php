@@ -191,6 +191,51 @@
                     @endif
                 </div>
             </div>
+
+            {{-- 🍽️ Statistiques du module métier (pressing, lavage, restaurant, salle de sport) --}}
+            @if(! empty($moduleStats))
+                @php
+                    $fmtModule = fn ($valeur, $format) => $format === 'montant'
+                        ? number_format((int) $valeur, 0, ',', ' ').' FCFA'
+                        : number_format((int) $valeur, 0, ',', ' ');
+                @endphp
+                <div class="card p-5" x-data="statsFilter()" data-module-stats="{{ $moduleStats['module'] }}">
+                    <div class="flex items-center justify-between mb-4">
+                        <h2 class="font-bold text-sm text-gray-700 dark:text-gray-200">
+                            {{ $moduleStats['emoji'] }} Module {{ $moduleStats['libelle'] }}
+                        </h2>
+                        <div class="flex rounded-lg bg-gray-100 dark:bg-slate-700 p-0.5 text-xs">
+                            <button @click="periode = 'jour'" :class="periode === 'jour' ? 'bg-white dark:bg-slate-500 shadow-sm font-semibold text-gray-900 dark:text-white' : 'text-gray-500 dark:text-gray-400 dark:hover:text-gray-200'" class="px-3 py-1.5 rounded-md transition">Jour</button>
+                            <button @click="periode = 'mois'" :class="periode === 'mois' ? 'bg-white dark:bg-slate-500 shadow-sm font-semibold text-gray-900 dark:text-white' : 'text-gray-500 dark:text-gray-400 dark:hover:text-gray-200'" class="px-3 py-1.5 rounded-md transition">Mois</button>
+                            <button @click="periode = 'total'" :class="periode === 'total' ? 'bg-white dark:bg-slate-500 shadow-sm font-semibold text-gray-900 dark:text-white' : 'text-gray-500 dark:text-gray-400 dark:hover:text-gray-200'" class="px-3 py-1.5 rounded-md transition">Total</button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 {{ ! empty($moduleStats['instantanes']) ? 'mb-3' : '' }}">
+                        @foreach($moduleStats['cartes'] as $carte)
+                            <div class="rounded-xl p-3 border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-900/60">
+                                <p class="text-xs text-gray-500 dark:text-gray-400 font-medium mb-1.5">{{ $carte['label'] }}</p>
+                                <p class="text-2xl font-bold text-gray-900 dark:text-white">
+                                    <span x-show="periode === 'total'" x-cloak>{{ $fmtModule($carte['total'], $carte['format']) }}</span>
+                                    <span x-show="periode === 'mois'" x-cloak>{{ $fmtModule($carte['mois'], $carte['format']) }}</span>
+                                    <span x-show="periode === 'jour'" x-cloak>{{ $fmtModule($carte['jour'], $carte['format']) }}</span>
+                                </p>
+                            </div>
+                        @endforeach
+                    </div>
+
+                    @if(! empty($moduleStats['instantanes']))
+                        <div class="flex flex-wrap gap-2 pt-3 border-t border-gray-200 dark:border-slate-700">
+                            @foreach($moduleStats['instantanes'] as $info)
+                                <span class="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-gray-100 dark:bg-slate-700 text-gray-500 dark:text-gray-300">
+                                    {{ $info['label'] }}
+                                    <strong class="text-gray-900 dark:text-white">{{ $info['valeur'] }}</strong>
+                                </span>
+                            @endforeach
+                        </div>
+                    @endif
+                </div>
+            @endif
         </div>
 
         {{-- Abonnements --}}

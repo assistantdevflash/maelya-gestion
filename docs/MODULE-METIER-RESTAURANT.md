@@ -315,6 +315,10 @@ appliqué en plus compact : un champ de recherche, une liste de résultats
   client) ;
 - **Fiche client** : la timeline existante n'est pas modifiée ; les commandes
   apparaissent via la vente rattachée et la recherche.
+- **Espace super admin** : la fiche établissement affiche un bloc « Module
+  Restaurant » (commandes, couverts, ticket moyen, recette encaissée,
+  commandes en ligne / annulées + instantanés en cours, tables occupées,
+  impayés) calculé hors session par `ModuleMetierStatistiqueService`.
 
 ### 3.11. Commandes en ligne (vendre les plats sur la boutique)
 

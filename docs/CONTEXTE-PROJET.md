@@ -515,6 +515,26 @@ $user->hasBoutiqueAccess() // true pour plan essai + plans avec option boutique
 - Retour → incrémente stock
 - Correction manuelle → historique mouvement
 
+### Statistiques des modules métier (super admin)
+Sur la fiche d'un établissement dans l'espace super admin
+(`admin.instituts.show`), en plus des statistiques générales (ventes,
+commandes, clients…), un bloc **« Module métier »** affiche les indicateurs du
+module actif de l'établissement (pressing, lavage auto, restaurant, salle de
+sport) — calculés par `App\Services\ModuleMetierStatistiqueService::pour()`
+avec le même sélecteur Jour / Mois / Total que les autres cartes :
+
+- chaque requête est cadrée sur `institut_id` (sans le scope multi-tenant) :
+  le super admin consulte un établissement hors de sa session ;
+- mêmes indicateurs que l'écran du module (mêmes dates de référence, mêmes
+  règles de calcul) : par exemple restaurant = commandes, couverts, ticket
+  moyen, recette encaissée, commandes en ligne / annulées ; pressing =
+  dépôts, pièces, recette ; lavage = passages, recette, abonnements ; salle
+  de sport = passages, membres, abonnements, recette ;
+- quelques **instantanés** non filtrés par période (en cours, tables
+  occupées, impayés, abonnements actifs, cours actifs…) ;
+- rien n'est affiché (et aucune requête n'est lancée) pour un établissement
+  sans module métier ou dont les tables ne sont pas encore migrées.
+
 ---
 
 ## 🎨 Design System
