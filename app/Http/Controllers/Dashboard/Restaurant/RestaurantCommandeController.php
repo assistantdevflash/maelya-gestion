@@ -15,6 +15,7 @@ use App\Models\RestaurantTable;
 use App\Models\Vente;
 use App\Services\RestaurantEnLigneService;
 use App\Services\RestaurantService;
+use App\Support\FragmentPage;
 use App\Services\RestaurantTicketPdfService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -190,7 +191,7 @@ class RestaurantCommandeController extends Controller
         try {
             $commande = $this->service->ouvrirCommande($data, Auth::user());
         } catch (\InvalidArgumentException $e) {
-            return back()->withInput()->with('error', $e->getMessage());
+            return $this->refus($request, $e->getMessage(), true);
         }
 
         return redirect()
@@ -200,15 +201,51 @@ class RestaurantCommandeController extends Controller
 
     public function show(RestaurantCommande $commande)
     {
+        return view('dashboard.restaurant.commandes.show', self::donneesShow($commande));
+    }
+
+    /**
+     * Variables de la fiche d'une commande (page et fragment AJAX).
+     *
+     * @return array<string, mixed>
+     */
+    public static function donneesShow(RestaurantCommande $commande): array
+    {
         $commande->load([
             'lignes.prestation', 'client', 'tableSalle', 'user', 'statuts.user', 'ventes', 'commandeBoutique',
         ]);
 
-        return view('dashboard.restaurant.commandes.show', [
+        $controleur = app(self::class);
+
+        return [
             'commande' => $commande,
-            'menuData' => $this->menu(),
-            'produitsData' => $this->produits(),
-        ]);
+            'menuData' => $controleur->menu(),
+            'produitsData' => $controleur->produits(),
+        ];
+    }
+
+    /** Réponse commune des actions de la fiche : fragment en AJAX, redirection sinon. */
+    private function fragment(Request $request, RestaurantCommande $commande, string $message): \Symfony\Component\HttpFoundation\Response
+    {
+        if (! $request->expectsJson()) {
+            return back()->with('success', $message);
+        }
+
+        return response()->json(FragmentPage::charge(
+            'dashboard.restaurant.commandes._show',
+            self::donneesShow($commande->fresh()),
+            $message
+        ));
+    }
+
+    /** Refus métier : 422 en JSON, redirection avec erreur sinon. */
+    private function refus(Request $request, string $message, bool $avecInput = false): \Symfony\Component\HttpFoundation\Response
+    {
+        if ($request->expectsJson()) {
+            return FragmentPage::refus($message);
+        }
+
+        return $avecInput ? back()->withInput()->with('error', $message) : back()->with('error', $message);
     }
 
     /**
@@ -217,63 +254,63 @@ class RestaurantCommandeController extends Controller
      * Le statut boutique passe « acceptée » et le stock des produits est
      * réservé ; le client voit l'avancement sur son lien de suivi.
      */
-    public function enLigneAccepter(RestaurantCommande $commande, RestaurantEnLigneService $enLigne)
+    public function enLigneAccepter(Request $request, RestaurantCommande $commande, RestaurantEnLigneService $enLigne)
     {
         if (! $commande->commande_id) {
-            return back()->with('error', 'Cette commande n\'est pas une commande en ligne.');
+            return $this->refus($request, 'Cette commande n\'est pas une commande en ligne.');
         }
 
         try {
             $enLigne->accepter($commande);
         } catch (\InvalidArgumentException $e) {
-            return back()->with('error', $e->getMessage());
+            return $this->refus($request, $e->getMessage());
         }
 
-        return back()->with('success', 'Commande acceptée.');
+        return $this->fragment($request, $commande, 'Commande acceptée.');
     }
 
     /** Commandes en ligne : expédier (départ en livraison). */
-    public function enLigneExpedier(RestaurantCommande $commande, RestaurantEnLigneService $enLigne)
+    public function enLigneExpedier(Request $request, RestaurantCommande $commande, RestaurantEnLigneService $enLigne)
     {
         $boutique = $this->boutiqueEnLigne($commande);
 
         if (! $boutique) {
-            return back()->with('error', 'Cette commande n\'est pas une commande en ligne.');
+            return $this->refus($request, 'Cette commande n\'est pas une commande en ligne.');
         }
 
         if (in_array($boutique->statut, ['annulee', 'refusee', 'livree'], true)) {
-            return back()->with('error', 'Cette commande en ligne est terminée.');
+            return $this->refus($request, 'Cette commande en ligne est terminée.');
         }
 
         if (! $commande->lignesPretes()) {
-            return back()->with('error', 'Les plats ne sont pas encore tous prêts : la commande ne peut pas partir en livraison.');
+            return $this->refus($request, 'Les plats ne sont pas encore tous prêts : la commande ne peut pas partir en livraison.');
         }
 
         try {
             $enLigne->expedier($commande);
         } catch (\InvalidArgumentException $e) {
-            return back()->with('error', $e->getMessage());
+            return $this->refus($request, $e->getMessage());
         }
 
-        return back()->with('success', 'Commande expédiée en livraison.');
+        return $this->fragment($request, $commande, 'Commande expédiée en livraison.');
     }
 
     /** Commandes en ligne : marquer livrée. */
-    public function enLigneLivrer(RestaurantCommande $commande, RestaurantEnLigneService $enLigne)
+    public function enLigneLivrer(Request $request, RestaurantCommande $commande, RestaurantEnLigneService $enLigne)
     {
         $boutique = $this->boutiqueEnLigne($commande);
 
         if (! $boutique) {
-            return back()->with('error', 'Cette commande n\'est pas une commande en ligne.');
+            return $this->refus($request, 'Cette commande n\'est pas une commande en ligne.');
         }
 
         if ($boutique->statut !== 'en_livraison') {
-            return back()->with('error', 'La commande doit d\'abord être expédiée en livraison.');
+            return $this->refus($request, 'La commande doit d\'abord être expédiée en livraison.');
         }
 
         $enLigne->livrer($commande);
 
-        return back()->with('success', 'Commande marquée livrée.');
+        return $this->fragment($request, $commande, 'Commande marquée livrée.');
     }
 
     private function boutiqueEnLigne(RestaurantCommande $commande): ?Commande
@@ -310,7 +347,7 @@ class RestaurantCommandeController extends Controller
         try {
             $this->service->ajouterLigne($commande, $data, Auth::user());
         } catch (\InvalidArgumentException $e) {
-            return back()->withInput()->with('error', $e->getMessage());
+            return $this->refus($request, $e->getMessage(), true);
         } catch (\Throwable $e) {
             // Un imprévu ne doit pas rester muet : on journalise et on informe.
             Log::error('Ajout de plat impossible', [
@@ -318,15 +355,13 @@ class RestaurantCommandeController extends Controller
                 'erreur' => $e->getMessage(),
             ]);
 
-            return back()->withInput()->with('error', "L'ajout a échoué. Réessayez ou vérifiez le menu.");
+            return $this->refus($request, "L'ajout a échoué. Réessayez ou vérifiez le menu.", true);
         }
 
-        return redirect()
-            ->to(route('dashboard.restaurant.commandes.show', $commande).'#articles')
-            ->with('success', 'Ligne ajoutée à la commande.');
+        return $this->fragment($request, $commande, 'Ligne ajoutée à la commande.');
     }
 
-    public function supprimerLigne(RestaurantCommande $commande, RestaurantCommandeLigne $ligne)
+    public function supprimerLigne(Request $request, RestaurantCommande $commande, RestaurantCommandeLigne $ligne)
     {
         if ($ligne->commande_id !== $commande->id) {
             abort(404);
@@ -335,30 +370,27 @@ class RestaurantCommandeController extends Controller
         try {
             $this->service->supprimerLigne($ligne, Auth::user());
         } catch (\InvalidArgumentException $e) {
-            return back()->with('error', $e->getMessage());
+            return $this->refus($request, $e->getMessage());
         }
 
-        return back()->with('success', 'Ligne retirée.');
+        return $this->fragment($request, $commande, 'Ligne retirée.');
     }
 
-    public function envoyerEnCuisine(RestaurantCommande $commande)
+    public function envoyerEnCuisine(Request $request, RestaurantCommande $commande)
     {
         try {
             $nombre = $this->service->envoyerEnCuisine($commande, Auth::user());
         } catch (\InvalidArgumentException $e) {
-            return back()->with('error', $e->getMessage());
+            return $this->refus($request, $e->getMessage());
         }
 
-        return back()->with(
-            'success',
-            $nombre > 0
-                ? $nombre.' plat(s) envoyé(s) en cuisine.'
-                : 'Tous les plats sont déjà en cuisine.'
-        );
+        return $this->fragment($request, $commande, $nombre > 0
+            ? $nombre.' plat(s) envoyé(s) en cuisine.'
+            : 'Tous les plats sont déjà en cuisine.');
     }
 
     /** Envoie un seul plat en cuisine (bouton sur la ligne). */
-    public function envoyerLigne(RestaurantCommande $commande, RestaurantCommandeLigne $ligne)
+    public function envoyerLigne(Request $request, RestaurantCommande $commande, RestaurantCommandeLigne $ligne)
     {
         if ($ligne->commande_id !== $commande->id) {
             abort(404);
@@ -367,23 +399,21 @@ class RestaurantCommandeController extends Controller
         try {
             $this->service->envoyerLigneEnCuisine($ligne, Auth::user());
         } catch (\InvalidArgumentException $e) {
-            return back()->with('error', $e->getMessage());
+            return $this->refus($request, $e->getMessage());
         }
 
-        return redirect()
-            ->to(route('dashboard.restaurant.commandes.show', $commande).'#articles')
-            ->with('success', '« '.$ligne->designation.' » envoyé en cuisine.');
+        return $this->fragment($request, $commande, '« '.$ligne->designation.' » envoyé en cuisine.');
     }
 
-    public function servie(RestaurantCommande $commande)
+    public function servie(Request $request, RestaurantCommande $commande)
     {
         try {
             $this->service->marquerServie($commande, Auth::user());
         } catch (\InvalidArgumentException $e) {
-            return back()->with('error', $e->getMessage());
+            return $this->refus($request, $e->getMessage());
         }
 
-        return back()->with('success', 'Commande marquée servie.');
+        return $this->fragment($request, $commande, 'Commande marquée servie.');
     }
 
     public function payer(Request $request, RestaurantCommande $commande)
@@ -403,10 +433,10 @@ class RestaurantCommandeController extends Controller
                 Auth::user()
             );
         } catch (\InvalidArgumentException $e) {
-            return back()->with('error', $e->getMessage());
+            return $this->refus($request, $e->getMessage());
         }
 
-        return back()->with('success', 'Encaissement enregistré.');
+        return $this->fragment($request, $commande, 'Encaissement enregistré.');
     }
 
     public function annuler(Request $request, RestaurantCommande $commande)
@@ -418,10 +448,10 @@ class RestaurantCommandeController extends Controller
         try {
             $this->service->annuler($commande, Auth::user(), $data['motif_annulation'] ?? null);
         } catch (\InvalidArgumentException $e) {
-            return back()->with('error', $e->getMessage());
+            return $this->refus($request, $e->getMessage());
         }
 
-        return back()->with('success', 'Commande annulée.');
+        return $this->fragment($request, $commande, 'Commande annulée.');
     }
 
     public function ticket(RestaurantCommande $commande, RestaurantTicketPdfService $pdf)

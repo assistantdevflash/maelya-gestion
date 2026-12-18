@@ -9,6 +9,7 @@ use App\Models\PressingCategorieTarif;
 use App\Models\PressingDepot;
 use App\Models\Prestation;
 use App\Services\PressingService;
+use App\Support\FragmentPage;
 use App\Services\PressingTicketPdfService;
 use App\Support\TarificationPressing;
 use Illuminate\Http\Request;
@@ -185,12 +186,39 @@ class PressingDepotController extends Controller
 
     public function show(PressingDepot $depot)
     {
+        return view('dashboard.pressing.depots.show', self::donneesShow($depot));
+    }
+
+    /**
+     * Variables de la fiche d'un dépôt (page et fragment AJAX).
+     *
+     * @return array<string, mixed>
+     */
+    public static function donneesShow(PressingDepot $depot): array
+    {
         $depot->load(['lignes.prestation', 'client', 'user', 'statuts.user', 'retraits.user', 'ventes', 'annulePar']);
 
         $ticketUrl = URL::signedRoute('pressing.ticket.public', ['depot' => $depot->id]);
         $suiviUrl = URL::signedRoute('pressing.suivi.public', ['depot' => $depot->id]);
 
-        return view('dashboard.pressing.depots.show', compact('depot', 'ticketUrl', 'suiviUrl'));
+        return compact('depot', 'ticketUrl', 'suiviUrl');
+    }
+
+    /**
+     * Fragment de la page d'origine : retraits du jour (`?fragment=retraits`)
+     * ou fiche du dépôt (par défaut).
+     */
+    private function fragment(Request $request, PressingDepot $depot, string $message): \Symfony\Component\HttpFoundation\Response
+    {
+        if (! $request->expectsJson()) {
+            return back()->with('success', $message);
+        }
+
+        if ($request->input('fragment') === 'retraits') {
+            return response()->json(FragmentPage::charge('dashboard.pressing._retraits', PressingRetraitController::donnees(), $message));
+        }
+
+        return response()->json(FragmentPage::charge('dashboard.pressing.depots._show', self::donneesShow($depot->fresh()), $message));
     }
 
     public function changerStatut(Request $request, PressingDepot $depot)
@@ -203,10 +231,10 @@ class PressingDepotController extends Controller
         try {
             $this->service->changerStatut($depot, $data['statut'], Auth::user(), $data['commentaire'] ?? null);
         } catch (\InvalidArgumentException $e) {
-            return back()->with('error', $e->getMessage());
+            return $request->expectsJson() ? FragmentPage::refus($e->getMessage()) : back()->with('error', $e->getMessage());
         }
 
-        return back()->with('success', 'Statut mis à jour : '.(PressingDepot::STATUTS[$data['statut']] ?? $data['statut']).'.');
+        return $this->fragment($request, $depot, 'Statut mis à jour : '.(PressingDepot::STATUTS[$data['statut']] ?? $data['statut']).'.');
     }
 
     /**
@@ -234,17 +262,14 @@ class PressingDepotController extends Controller
         try {
             $this->service->retirerPartiellement($depot, $lignes, Auth::user());
         } catch (\InvalidArgumentException $e) {
-            return back()->with('error', $e->getMessage());
+            return $request->expectsJson() ? FragmentPage::refus($e->getMessage()) : back()->with('error', $e->getMessage());
         }
 
         $depot->refresh();
 
-        return back()->with(
-            'success',
-            $depot->statut === 'retire'
-                ? 'Retrait complet enregistré.'
-                : 'Retrait partiel enregistré : '.$depot->total_restant.' pièce(s) restante(s).'
-        );
+        return $this->fragment($request, $depot, $depot->statut === 'retire'
+            ? 'Retrait complet enregistré.'
+            : 'Retrait partiel enregistré : '.$depot->total_restant.' pièce(s) restante(s).');
     }
 
     public function payer(Request $request, PressingDepot $depot)
@@ -264,10 +289,10 @@ class PressingDepotController extends Controller
                 Auth::user()
             );
         } catch (\InvalidArgumentException $e) {
-            return back()->with('error', $e->getMessage());
+            return $request->expectsJson() ? FragmentPage::refus($e->getMessage()) : back()->with('error', $e->getMessage());
         }
 
-        return back()->with('success', 'Encaissement enregistré.');
+        return $this->fragment($request, $depot, 'Encaissement enregistré.');
     }
 
     public function annuler(Request $request, PressingDepot $depot)
@@ -279,10 +304,10 @@ class PressingDepotController extends Controller
         try {
             $this->service->annuler($depot, Auth::user(), $data['motif_annulation'] ?? null);
         } catch (\InvalidArgumentException $e) {
-            return back()->with('error', $e->getMessage());
+            return $request->expectsJson() ? FragmentPage::refus($e->getMessage()) : back()->with('error', $e->getMessage());
         }
 
-        return back()->with('success', 'Dépôt annulé. Les encaissements éventuels ont été transformés en avoir.');
+        return $this->fragment($request, $depot, 'Dépôt annulé. Les encaissements éventuels ont été transformés en avoir.');
     }
 
     public function ticket(PressingDepot $depot, PressingTicketPdfService $pdf)

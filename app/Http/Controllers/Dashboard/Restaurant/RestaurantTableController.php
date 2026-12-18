@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Dashboard\Restaurant;
 use App\Http\Controllers\Controller;
 use App\Models\RestaurantCommande;
 use App\Models\RestaurantTable;
+use App\Support\FragmentPage;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -19,6 +20,16 @@ use Illuminate\Validation\ValidationException;
 class RestaurantTableController extends Controller
 {
     public function index()
+    {
+        return view('dashboard.restaurant.salle', self::donnees());
+    }
+
+    /**
+     * Variables de la page « Salle » (page et fragment AJAX).
+     *
+     * @return array<string, mixed>
+     */
+    public static function donnees(): array
     {
         $tables = RestaurantTable::query()->ordonnees()->get();
 
@@ -36,7 +47,22 @@ class RestaurantTableController extends Controller
             ])
             ->values();
 
-        return view('dashboard.restaurant.salle', compact('tables', 'commandesOuvertes', 'zones'));
+        return compact('tables', 'commandesOuvertes', 'zones');
+    }
+
+    /** Fragment de la page Salle (AJAX) ou redirection + flash. */
+    private function repondre(Request $request, string $message, ?string $tableId = null, string $etat = 'modifiee'): \Symfony\Component\HttpFoundation\Response
+    {
+        if (! $request->expectsJson()) {
+            return back()->with('success', $message);
+        }
+
+        return response()->json(FragmentPage::charge(
+            'dashboard.restaurant._salle',
+            self::donnees(),
+            $message,
+            $tableId ? FragmentPage::cible('table', $tableId, $etat) : null
+        ));
     }
 
     public function store(Request $request)
@@ -51,7 +77,7 @@ class RestaurantTableController extends Controller
         $this->verifierNomLibre($nom);
 
         try {
-            RestaurantTable::create([
+            $table = RestaurantTable::create([
                 'nom' => $nom,
                 'zone' => $data['zone'],
                 'capacite' => max(1, (int) ($data['capacite'] ?? 2)),
@@ -63,7 +89,7 @@ class RestaurantTableController extends Controller
             throw ValidationException::withMessages(['nom' => 'Une table porte déjà ce nom.']);
         }
 
-        return back()->with('success', 'Table ajoutée à la salle.');
+        return $this->repondre($request, 'Table ajoutée à la salle.', $table->id, 'nouvelle');
     }
 
     public function update(Request $request, RestaurantTable $table)
@@ -87,29 +113,30 @@ class RestaurantTableController extends Controller
             throw ValidationException::withMessages(['nom' => 'Une table porte déjà ce nom.']);
         }
 
-        return back()->with('success', 'Table mise à jour.');
+        return $this->repondre($request, 'Table mise à jour.', $table->id);
     }
 
-    public function toggle(RestaurantTable $table)
+    public function toggle(Request $request, RestaurantTable $table)
     {
         $table->update(['active' => ! $table->active]);
 
-        return back()->with('success', $table->active ? 'Table activée.' : 'Table désactivée.');
+        return $this->repondre($request, $table->active ? 'Table activée.' : 'Table désactivée.', $table->id);
     }
 
     /**
      * Une table ne se supprime que si aucune commande n'y est rattachée :
      * sinon, on la désactive pour conserver l'historique du service.
      */
-    public function destroy(RestaurantTable $table)
+    public function destroy(Request $request, RestaurantTable $table)
     {
         if ($table->commandes()->exists()) {
-            return back()->with('error', 'Cette table a déjà servi : désactivez-la plutôt que de la supprimer.');
+            return $request->expectsJson() ? FragmentPage::refus('Cette table a déjà servi : désactivez-la plutôt que de la supprimer.') : back()->with('error', 'Cette table a déjà servi : désactivez-la plutôt que de la supprimer.');
         }
 
+        $id = $table->id;
         $table->delete();
 
-        return back()->with('success', 'Table supprimée.');
+        return $this->repondre($request, 'Table supprimée.', $id);
     }
 
     /**

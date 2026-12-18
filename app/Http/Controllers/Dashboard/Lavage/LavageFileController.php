@@ -12,6 +12,16 @@ class LavageFileController extends Controller
 {
     public function index()
     {
+        return view('dashboard.lavage.file', self::donnees());
+    }
+
+    /**
+     * Variables de la file d'attente (page et fragment AJAX).
+     *
+     * @return array<string, mixed>
+     */
+    public static function donnees(): array
+    {
         $passages = LavagePassage::query()
             ->whereIn('statut', ['en_attente', 'en_cours'])
             ->whereDate('date_passage', now()->toDateString())
@@ -23,6 +33,6 @@ class LavageFileController extends Controller
         $enCours = $passages->where('statut', 'en_cours')->values();
         $enAttente = $passages->where('statut', 'en_attente')->values();
 
-        return view('dashboard.lavage.file', compact('enCours', 'enAttente'));
+        return compact('enCours', 'enAttente');
     }
 }

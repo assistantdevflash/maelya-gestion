@@ -9,6 +9,16 @@ class PressingRetraitController extends Controller
 {
     public function index()
     {
+        return view('dashboard.pressing.retraits', self::donnees());
+    }
+
+    /**
+     * Variables de la page « Retraits du jour » (page et fragment AJAX).
+     *
+     * @return array<string, mixed>
+     */
+    public static function donnees(): array
+    {
         $depots = PressingDepot::retraitsDuJour()
             ->with(['client', 'user', 'lignes'])
             ->withSum('lignes as nb_pieces', 'quantite')
@@ -20,6 +30,6 @@ class PressingRetraitController extends Controller
         $enRetard = $depots->filter(fn (PressingDepot $depot) => $depot->est_en_retard)->values();
         $aujourdhui = $depots->reject(fn (PressingDepot $depot) => $depot->est_en_retard)->values();
 
-        return view('dashboard.pressing.retraits', compact('enRetard', 'aujourdhui'));
+        return compact('enRetard', 'aujourdhui');
     }
 }

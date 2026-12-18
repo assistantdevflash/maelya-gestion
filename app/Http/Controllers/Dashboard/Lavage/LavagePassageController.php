@@ -13,6 +13,7 @@ use App\Models\Prestation;
 use App\Models\User;
 use App\Models\Vente;
 use App\Services\LavageService;
+use App\Support\FragmentPage;
 use App\Services\LavageTicketPdfService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -194,6 +195,16 @@ class LavagePassageController extends Controller
 
     public function show(LavagePassage $passage)
     {
+        return view('dashboard.lavage.passages.show', self::donneesShow($passage));
+    }
+
+    /**
+     * Variables de la fiche d'un passage (page et fragment AJAX).
+     *
+     * @return array<string, mixed>
+     */
+    public static function donneesShow(LavagePassage $passage): array
+    {
         $passage->load([
             'lignes.prestation', 'client', 'vehicule', 'user', 'employe',
             'statuts.user', 'ventes', 'abonnement', 'annulePar',
@@ -201,9 +212,26 @@ class LavagePassageController extends Controller
 
         $ticketUrl = URL::signedRoute('lavage.ticket.public', ['passage' => $passage->id]);
         $suiviUrl = URL::signedRoute('lavage.suivi.public', ['passage' => $passage->id]);
-        $employes = $this->employes();
+        $employes = app(self::class)->employes();
 
-        return view('dashboard.lavage.passages.show', compact('passage', 'ticketUrl', 'suiviUrl', 'employes'));
+        return compact('passage', 'ticketUrl', 'suiviUrl', 'employes');
+    }
+
+    /**
+     * Fragment de la page d'origine : file d'attente (`?fragment=file`) ou
+     * fiche du passage (par défaut).
+     */
+    private function fragment(Request $request, LavagePassage $passage, string $message): \Symfony\Component\HttpFoundation\Response
+    {
+        if (! $request->expectsJson()) {
+            return back()->with('success', $message);
+        }
+
+        if ($request->input('fragment') === 'file') {
+            return response()->json(FragmentPage::charge('dashboard.lavage._file', LavageFileController::donnees(), $message));
+        }
+
+        return response()->json(FragmentPage::charge('dashboard.lavage.passages._show', self::donneesShow($passage->fresh()), $message));
     }
 
     public function changerStatut(Request $request, LavagePassage $passage)
@@ -223,10 +251,10 @@ class LavagePassageController extends Controller
                 $data['employe_id'] ?? null
             );
         } catch (\InvalidArgumentException $e) {
-            return back()->with('error', $e->getMessage());
+            return $request->expectsJson() ? FragmentPage::refus($e->getMessage()) : back()->with('error', $e->getMessage());
         }
 
-        return back()->with('success', 'Statut mis à jour.');
+        return $this->fragment($request, $passage, 'Statut mis à jour.');
     }
 
     public function payer(Request $request, LavagePassage $passage)
@@ -246,10 +274,10 @@ class LavagePassageController extends Controller
                 Auth::user()
             );
         } catch (\InvalidArgumentException $e) {
-            return back()->with('error', $e->getMessage());
+            return $request->expectsJson() ? FragmentPage::refus($e->getMessage()) : back()->with('error', $e->getMessage());
         }
 
-        return back()->with('success', 'Encaissement enregistré.');
+        return $this->fragment($request, $passage, 'Encaissement enregistré.');
     }
 
     public function annuler(Request $request, LavagePassage $passage)
@@ -261,10 +289,10 @@ class LavagePassageController extends Controller
         try {
             $this->service->annuler($passage, Auth::user(), $data['motif_annulation'] ?? null);
         } catch (\InvalidArgumentException $e) {
-            return back()->with('error', $e->getMessage());
+            return $request->expectsJson() ? FragmentPage::refus($e->getMessage()) : back()->with('error', $e->getMessage());
         }
 
-        return back()->with('success', 'Lavage annulé.');
+        return $this->fragment($request, $passage, 'Lavage annulé.');
     }
 
     public function ticket(LavagePassage $passage, LavageTicketPdfService $pdf)
