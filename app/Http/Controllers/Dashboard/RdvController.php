@@ -13,6 +13,7 @@ use App\Models\RendezVous;
 use App\Models\User;
 use App\Services\PushNotificationService;
 use App\Services\RdvService;
+use App\Support\FragmentRdv;
 use Illuminate\Support\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -37,114 +38,7 @@ class RdvController extends Controller
 
     public function index(Request $request)
     {
-        // ⚠️ `$request->get()` (Symfony, déprécié) peut renvoyer null quand le
-        // paramètre est présent mais vide (?statut=&employe=), ce qui faisait
-        // échouer le typage `string $statut` de appliquerFiltres() → 500.
-        // On normalise systématiquement en chaîne.
-        $filtre     = $this->parametre($request, 'filtre') ?: 'semaine'; // today | semaine | mois | tous
-        $statut     = $this->parametre($request, 'statut');
-        $employe    = $this->parametre($request, 'employe');
-        $search     = $this->parametre($request, 'q');
-        $isEmploye  = Auth::user()->isEmploye();
-        $institutId = $this->institutId();
-
-        $query = RendezVous::with(['client', 'prestations', 'employe'])
-            ->orderBy('debut_le');
-
-        $this->appliquerFiltres($query, $filtre, $statut, $employe, $search, $isEmploye);
-
-        // Pagination réelle : l'ancien `->limit(300)` tronquait la liste sans
-        // le dire (des RDV disparaissaient silencieusement).
-        $pagines = $query->paginate(60)->withQueryString();
-        $rdvs    = $pagines->getCollection()->groupBy(fn ($r) => $r->debut_le->toDateString());
-
-        // Compteurs des onglets en UNE requête (au lieu de 4 COUNT)
-        $base = RendezVous::query();
-        $this->appliquerFiltres($base, null, $statut, $employe, $search, $isEmploye);
-        $counts = $this->compterPeriodes($base);
-
-        // Prochain RDV (respecte rôle, employé et statut affichés)
-        $prochainQuery = RendezVous::with('prestations')->aVenir()->orderBy('debut_le');
-        if ($isEmploye) {
-            $prochainQuery->where('employe_id', Auth::id());
-        } elseif ($employe) {
-            $prochainQuery->where('employe_id', $employe);
-        }
-        if ($statut) {
-            $prochainQuery->where('statut', $statut);
-        }
-        $prochainRdv = $prochainQuery->first();
-
-        // Filtre « employé » (inutile pour un employé : il ne voit que lui)
-        $employes = $isEmploye
-            ? collect()
-            : User::where('institut_id', $institutId)
-                ->whereIn('role', ['admin', 'employe'])
-                ->where('actif', true)
-                ->orderBy('prenom')
-                ->get(['id', 'prenom', 'nom_famille']);
-
-        return view('dashboard.rdv.index', compact(
-            'rdvs', 'pagines', 'filtre', 'statut', 'employe', 'search',
-            'prochainRdv', 'counts', 'employes'
-        ));
-    }
-
-    /** Lit un paramètre de requête et le normalise en chaîne (jamais null). */
-    private function parametre(Request $request, string $cle): string
-    {
-        $valeur = $request->input($cle);
-
-        return is_scalar($valeur) ? trim((string) $valeur) : '';
-    }
-
-    /** Applique période / statut / employé / recherche à une requête de RDV. */
-    private function appliquerFiltres($query, ?string $filtre, ?string $statut, ?string $employe, ?string $search, bool $isEmploye): void
-    {
-        $statut  = (string) $statut;
-        $employe = (string) $employe;
-        $search  = (string) $search;
-
-        if ($isEmploye) {
-            $query->where('employe_id', Auth::id());
-        } elseif ($employe) {
-            $query->where('employe_id', $employe);
-        }
-
-        $query->when($filtre === 'today', fn ($q) => $q->whereDate('debut_le', today()))
-            ->when($filtre === 'semaine', fn ($q) => $q->whereBetween('debut_le', [now()->startOfWeek(), now()->endOfWeek()]))
-            ->when($filtre === 'mois', fn ($q) => $q->whereBetween('debut_le', [now()->startOfMonth(), now()->endOfMonth()]))
-            ->when($statut, fn ($q) => $q->where('statut', $statut))
-            ->when($search !== '', function ($q) use ($search) {
-                $q->where(function ($q2) use ($search) {
-                    $q2->where('client_nom', 'like', "%{$search}%")
-                        ->orWhere('client_telephone', 'like', "%{$search}%")
-                        ->orWhere('client_email', 'like', "%{$search}%");
-                });
-            });
-    }
-
-    /** Compteurs Aujourd'hui / Semaine / Mois / Tous en une seule requête. */
-    private function compterPeriodes($query): array
-    {
-        $row = $query->selectRaw(
-            'COUNT(*) as total,
-             SUM(CASE WHEN debut_le >= ? AND debut_le < ? THEN 1 ELSE 0 END) as aujourdhui,
-             SUM(CASE WHEN debut_le BETWEEN ? AND ? THEN 1 ELSE 0 END) as semaine,
-             SUM(CASE WHEN debut_le BETWEEN ? AND ? THEN 1 ELSE 0 END) as mois',
-            [
-                today()->toDateString(), today()->addDay()->toDateString(),
-                now()->startOfWeek()->toDateTimeString(), now()->endOfWeek()->toDateTimeString(),
-                now()->startOfMonth()->toDateTimeString(), now()->endOfMonth()->toDateTimeString(),
-            ]
-        )->first();
-
-        return [
-            'tous'    => (int) ($row->total ?? 0),
-            'today'   => (int) ($row->aujourdhui ?? 0),
-            'semaine' => (int) ($row->semaine ?? 0),
-            'mois'    => (int) ($row->mois ?? 0),
-        ];
+        return view('dashboard.rdv.index', FragmentRdv::donnees($request));
     }
 
     public function create(Request $request)
@@ -349,7 +243,7 @@ class RdvController extends Controller
             ->with('success', 'Rendez-vous mis à jour.');
     }
 
-    public function annuler(RendezVous $rdv)
+    public function annuler(Request $request, RendezVous $rdv)
     {
         // Les employés ne peuvent annuler que leurs RDV
         if (Auth::user()->isEmploye() && $rdv->employe_id !== Auth::id()) {
@@ -366,10 +260,10 @@ class RdvController extends Controller
             } catch (\Throwable $e) { \Log::warning('[RDV Annulation Mail] ' . $e->getMessage()); }
         }
 
-        return back()->with('success', 'Rendez-vous annulé.');
+        return $this->repondre($request, $rdv, 'Rendez-vous annulé.');
     }
 
-    public function terminer(RendezVous $rdv)
+    public function terminer(Request $request, RendezVous $rdv)
     {
         // Les employés ne peuvent terminer que leurs RDV
         if (Auth::user()->isEmploye() && $rdv->employe_id !== Auth::id()) {
@@ -398,7 +292,7 @@ class RdvController extends Controller
             }
         }
 
-        return back()->with('success', 'Rendez-vous marqué comme terminé.');
+        return $this->repondre($request, $rdv, 'Rendez-vous marqué comme terminé.');
     }
 
     /** Vue calendrier interactif (FullCalendar) */
@@ -483,14 +377,20 @@ class RdvController extends Controller
      * formulaire d'édition — les demandes venues de la vitrine restaient donc
      * « en attente » et le client n'était jamais rassuré.
      */
-    public function confirmer(RendezVous $rdv)
+    public function confirmer(Request $request, RendezVous $rdv)
     {
         if (Auth::user()->isEmploye() && $rdv->employe_id !== Auth::id()) {
             abort(403, 'Vous n\'êtes pas autorisé à confirmer ce rendez-vous.');
         }
 
         if ($rdv->statut === 'annule') {
-            return back()->with('error', 'Un rendez-vous annulé ne peut pas être confirmé.');
+            $erreur = 'Un rendez-vous annulé ne peut pas être confirmé.';
+
+            if ($this->attendFragment($request)) {
+                return response()->json(['ok' => false, 'message' => $erreur], 422);
+            }
+
+            return back()->with('error', $erreur);
         }
 
         $rdv->update(['statut' => 'confirme']);
@@ -517,6 +417,29 @@ class RdvController extends Controller
         }
         if ($fiche) {
             $message .= ' Fiche client : ' . $fiche->nom_complet . '.';
+        }
+
+        return $this->repondre($request, $rdv, $message);
+    }
+
+    /**
+     * La page « Rendez-vous » demande le fragment re-rendu (`?fragment=index`) :
+     * les mêmes actions servent aussi la fiche du RDV, qui garde la redirection
+     * historique.
+     */
+    private function attendFragment(Request $request): bool
+    {
+        return $request->expectsJson() && $request->input('fragment') === 'index';
+    }
+
+    /**
+     * Réponse à une action sur un rendez-vous : fragment de la liste (AJAX) ou
+     * redirection + flash (historique, fiche du RDV, sans JavaScript).
+     */
+    private function repondre(Request $request, RendezVous $rdv, string $message)
+    {
+        if ($this->attendFragment($request)) {
+            return response()->json(FragmentRdv::charge($request, $message, FragmentRdv::cibleRdv($rdv->id)));
         }
 
         return back()->with('success', $message);
