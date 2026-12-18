@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CategorieProduit;
 use App\Models\Produit;
 use App\Models\ProduitImage;
+use App\Support\FragmentProduits;
 use App\Support\HtmlRiche;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -17,35 +18,7 @@ class ProduitController extends Controller
 {
     public function index(Request $request)
     {
-        $recherche = trim((string) $request->input('q'));
-        $stock     = (string) $request->input('stock');
-        $tri       = (string) $request->input('tri', 'nom');
-
-        $produits = Produit::with(['categorie', 'fournisseur'])->withCount('images')
-            ->when($recherche !== '', fn ($q) => $q->where(function ($q) use ($recherche) {
-                $like = "%{$recherche}%";
-                $q->where('nom', 'like', $like)
-                  ->orWhere('reference', 'like', $like)
-                  ->orWhere('code_barre', 'like', $like);
-            }))
-            ->when($request->input('categorie'), fn ($q, $catId) => $q->where('categorie_id', $catId))
-            ->when($stock === 'rupture', fn ($q) => $q->where('stock', '<=', 0))
-            ->when($stock === 'bas', fn ($q) => $q->whereColumn('stock', '<=', 'seuil_alerte'))
-            ->when($request->boolean('masques'), fn ($q) => $q->where('visible_boutique', false))
-            ->when(true, function ($q) use ($tri) {
-                match ($tri) {
-                    'stock'     => $q->orderBy('stock'),
-                    'prix'      => $q->orderByDesc('prix_vente'),
-                    'recent'    => $q->latest(),
-                    default     => $q->orderBy('nom'),
-                };
-            })
-            ->paginate(25)
-            ->withQueryString();
-
-        $categories = CategorieProduit::orderBy('nom')->get();
-
-        return view('dashboard.produits.index', compact('produits', 'categories', 'recherche', 'stock', 'tri'));
+        return view('dashboard.produits.index', FragmentProduits::donnees($request));
     }
 
     // ─── Import CSV ──────────────────────────────────────────────────────
@@ -212,7 +185,13 @@ class ProduitController extends Controller
             'desactiver'   => $produits->update(['actif' => false]),
         };
 
-        $redirection = back()->with('success', \App\Helpers\TexteHelper::pluriel($nb, 'produit modifié', 'produits modifiés') . '.');
+        $message = \App\Helpers\TexteHelper::pluriel($nb, 'produit modifié', 'produits modifiés') . '.';
+
+        if ($request->expectsJson()) {
+            return response()->json(FragmentProduits::charge($request, $message, null, $avertissement));
+        }
+
+        $redirection = back()->with('success', $message);
 
         if ($avertissement) {
             $redirection->with('warning', $avertissement);
@@ -271,7 +250,7 @@ class ProduitController extends Controller
         $data = $this->valider($request, $institutId);
 
         if (isset($data['prix_achat']) && $data['prix_vente'] < $data['prix_achat']) {
-            return back()->withErrors(['prix_vente' => 'Le prix de vente ne peut pas être inférieur au prix d\'achat.'])->withInput();
+            throw ValidationException::withMessages(['prix_vente' => 'Le prix de vente ne peut pas être inférieur au prix d\'achat.']);
         }
 
         $data['prix_achat'] = $data['prix_achat'] ?? 0;
@@ -310,11 +289,22 @@ class ProduitController extends Controller
 
         $this->viderCaches($produit->institut_id);
 
+        $avertissement = $sansImage ? 'Ajoutez une image au produit pour l\'afficher dans la boutique.' : null;
+
+        if ($request->expectsJson()) {
+            return response()->json(FragmentProduits::charge(
+                $request,
+                'Produit ajouté.',
+                FragmentProduits::cibleProduit($produit->id, 'nouvelle'),
+                $avertissement
+            ));
+        }
+
         $redirection = redirect()->route('dashboard.produits.index')
             ->with('success', 'Produit ajouté.');
 
-        if ($sansImage) {
-            $redirection->with('warning', 'Ajoutez une image au produit pour l\'afficher dans la boutique.');
+        if ($avertissement) {
+            $redirection->with('warning', $avertissement);
         }
 
         return $redirection;
@@ -333,7 +323,7 @@ class ProduitController extends Controller
         $data = $this->valider($request, $produit->institut_id, $produit);
 
         if (isset($data['prix_achat']) && $data['prix_vente'] < $data['prix_achat']) {
-            return back()->withErrors(['prix_vente' => 'Le prix de vente ne peut pas être inférieur au prix d\'achat.'])->withInput();
+            throw ValidationException::withMessages(['prix_vente' => 'Le prix de vente ne peut pas être inférieur au prix d\'achat.']);
         }
 
         $data['prix_achat'] = $data['prix_achat'] ?? 0;
@@ -365,11 +355,22 @@ class ProduitController extends Controller
 
         $this->viderCaches($produit->institut_id);
 
+        $avertissement = $sansImage ? 'Ajoutez une image au produit pour l\'afficher dans la boutique.' : null;
+
+        if ($request->expectsJson()) {
+            return response()->json(FragmentProduits::charge(
+                $request,
+                'Produit mis à jour.',
+                FragmentProduits::cibleProduit($produit->id, 'modifiee'),
+                $avertissement
+            ));
+        }
+
         $redirection = redirect()->route('dashboard.produits.index')
             ->with('success', 'Produit mis à jour.');
 
-        if ($sansImage) {
-            $redirection->with('warning', 'Ajoutez une image au produit pour l\'afficher dans la boutique.');
+        if ($avertissement) {
+            $redirection->with('warning', $avertissement);
         }
 
         return $redirection;
@@ -505,7 +506,7 @@ class ProduitController extends Controller
         }
     }
 
-    public function destroy(Produit $produit)
+    public function destroy(Request $request, Produit $produit)
     {
         $institutId = $produit->institut_id;
         $produit->delete();
@@ -513,6 +514,10 @@ class ProduitController extends Controller
         // Vider le cache de la caisse ET de la boutique
         Cache::forget('caisse_catalog_' . $institutId);
         Cache::forget('boutique_' . $institutId . '_produits');
+
+        if ($request->expectsJson()) {
+            return response()->json(FragmentProduits::charge($request, 'Produit supprimé.'));
+        }
 
         return redirect()->route('dashboard.produits.index')
             ->with('success', 'Produit supprimé.');
