@@ -326,7 +326,12 @@
 
                 /** Remplace la liste par le fragment serveur et resynchronise la modale. */
                 appliquer(resultat) {
-                    if (resultat.data.html && this.zone) this.zone.innerHTML = resultat.data.html;
+                    if (resultat.data.html && this.zone) {
+                        this.zone.innerHTML = resultat.data.html;
+                        // La ligne ajoutée ou modifiée est mise en évidence dans la liste.
+                        window.maelyaAjax.surligner(this.zone, resultat.data.cible);
+                    }
+
                     if (Array.isArray(resultat.data.categories)) this.categories = resultat.data.categories;
                 },
             }));

@@ -327,6 +327,16 @@ pas JSON : toutes les actions se replient sur le comportement historique).
   la mutation (query string conservée) : la liste re-rendue reste filtrée ;
 - aucune `session()->flash()` sur le chemin JSON : elle s'afficherait au
   prochain rechargement (message « fantôme ») ;
+- **ligne ajoutée / modifiée** : la charge utile porte
+  `cible: { type, id, etat: 'nouvelle'|'modifiee' }` ; les lignes et cartes du
+  fragment portent `data-prestation="…"` / `data-categorie="…"` et
+  `maelyaAjax.surligner(zone, cible)` ajoute `maelya-ligne-nouvelle` (fondu +
+  glissement + surlignage) ou `maelya-ligne-modifiee` (surlignage seul), puis
+  la retire à la fin de l'animation. La ligne hors écran est ramenée au centre ;
+- **bandeau de message** : conteneur `.maelya-retour` (grid `0fr → 1fr`,
+  animé 260 ms) — il pousse la page en douceur au lieu de la faire sauter ;
+  `maelyaAjax.message()` le déplie, le replie après 5 s (succès) ou au clic sur
+  ✕, sans vider le contenu avant la fin du repli ;
 - la modale de confirmation globale (`layouts/dashboard.blade.php`,
   `proceed()`) utilise `form.requestSubmit()` : `form.submit()` ne déclenche
   pas l'événement `submit`, les formulaires `data-ajax` n'auraient pas été

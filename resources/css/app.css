@@ -1086,3 +1086,49 @@ form.is-submitting button.btn-submit {
         transition: none;
     }
 }
+
+/* ─── Ligne ajoutée / modifiée dans une liste re-rendue en AJAX ─────────────
+   La classe est posée par `maelyaAjax.surligner()` sur la ligne concernée
+   après le remplacement du fragment : l'œil retrouve l'élément dans la liste. */
+@keyframes maelya-ligne-nouvelle {
+    0%   { opacity: 0; transform: translateY(-8px); background-color: rgba(147, 51, 234, 0.14); }
+    25%  { opacity: 1; transform: translateY(0);    background-color: rgba(147, 51, 234, 0.14); }
+    100% { opacity: 1; transform: translateY(0);    background-color: transparent; }
+}
+
+@keyframes maelya-ligne-modifiee {
+    0%   { background-color: rgba(147, 51, 234, 0.16); }
+    100% { background-color: transparent; }
+}
+
+.maelya-ligne-nouvelle {
+    animation: maelya-ligne-nouvelle 1.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.maelya-ligne-modifiee {
+    animation: maelya-ligne-modifiee 1.2s ease-out;
+}
+
+.dark .maelya-ligne-nouvelle {
+    animation-name: maelya-ligne-nouvelle-sombre;
+}
+
+.dark .maelya-ligne-modifiee {
+    animation-name: maelya-ligne-modifiee-sombre;
+}
+
+@keyframes maelya-ligne-nouvelle-sombre {
+    0%   { opacity: 0; transform: translateY(-8px); background-color: rgba(168, 85, 247, 0.25); }
+    25%  { opacity: 1; transform: translateY(0);    background-color: rgba(168, 85, 247, 0.25); }
+    100% { opacity: 1; transform: translateY(0);    background-color: transparent; }
+}
+
+@keyframes maelya-ligne-modifiee-sombre {
+    0%   { background-color: rgba(168, 85, 247, 0.28); }
+    100% { background-color: transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .maelya-ligne-nouvelle,
+    .maelya-ligne-modifiee { animation: none; }
+}

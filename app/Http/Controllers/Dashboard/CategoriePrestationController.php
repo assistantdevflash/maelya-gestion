@@ -22,7 +22,7 @@ class CategoriePrestationController extends Controller
         if ($request->expectsJson()) {
             // `id` et `nom` restent en tête de réponse : la modale s'en sert pour
             // sélectionner la catégorie créée, `html` pour rafraîchir la liste.
-            return response()->json(FragmentPrestations::charge($request, 'Catégorie créée.') + [
+            return response()->json(FragmentPrestations::charge($request, 'Catégorie créée.', self::cible($categorie, 'nouvelle')) + [
                 'id' => $categorie->id,
                 'nom' => $categorie->nom,
             ]);
@@ -37,10 +37,18 @@ class CategoriePrestationController extends Controller
         $categoriesPrestation->update(['nom' => $request->nom]);
 
         if ($request->expectsJson()) {
-            return response()->json(FragmentPrestations::charge($request, 'Catégorie renommée.'));
+            return response()->json(FragmentPrestations::charge($request, 'Catégorie renommée.', self::cible($categoriesPrestation, 'modifiee')));
         }
 
         return back()->with('success', 'Catégorie renommée.');
+    }
+
+    /**
+     * @return array{type:string, id:string, etat:string}
+     */
+    private static function cible(CategoriePrestation $categorie, string $etat): array
+    {
+        return ['type' => 'categorie', 'id' => $categorie->id, 'etat' => $etat];
     }
 
     public function destroy(Request $request, CategoriePrestation $categoriesPrestation)

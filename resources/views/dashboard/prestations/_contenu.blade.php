@@ -90,7 +90,7 @@
 
 {{-- Par Catégorie --}}
 @forelse($categories as $categorie)
-<div class="card overflow-hidden" x-data="{ editing: false, nom: '{{ addslashes($categorie->nom) }}', open: true }">
+<div class="card overflow-hidden" data-categorie="{{ $categorie->id }}" x-data="{ editing: false, nom: '{{ addslashes($categorie->nom) }}', open: true }">
     <div class="px-5 py-3 bg-gray-50 dark:bg-slate-800/60 border-b border-gray-100 dark:border-slate-700/60 flex items-center justify-between">
         <div class="flex items-center gap-2 flex-1 min-w-0">
             {{-- Bouton toggle repliage --}}
@@ -157,7 +157,7 @@
          x-transition:leave-end="opacity-0 -translate-y-1"
          class="divide-y divide-gray-50 dark:divide-slate-700/60">
         @foreach($categorie->prestations as $prestation)
-        <div class="px-5 py-3 flex items-center gap-3 hover:bg-gray-50 group">
+        <div class="px-5 py-3 flex items-center gap-3 hover:bg-gray-50 group" data-prestation="{{ $prestation->id }}">
             <div class="flex-1 min-w-0">
                 <div class="flex items-center gap-2">
                     <span class="font-medium text-gray-900 truncate">{{ $prestation->nom }}</span>

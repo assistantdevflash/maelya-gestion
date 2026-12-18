@@ -71,9 +71,13 @@ class FragmentPrestations
     /**
      * Charge utile JSON d'une mutation réussie : message + fragment re-rendu.
      *
+     * `$cible` désigne l'élément à mettre en évidence dans le fragment
+     * (`['type' => 'prestation'|'categorie', 'id' => …, 'etat' => 'nouvelle'|'modifiee']`).
+     *
+     * @param  array{type:string, id:string, etat:string}|null  $cible
      * @return array<string, mixed>
      */
-    public static function charge(Request $request, string $message): array
+    public static function charge(Request $request, string $message, ?array $cible = null): array
     {
         $donnees = self::donnees($request);
 
@@ -82,6 +86,7 @@ class FragmentPrestations
             'message' => $message,
             'html' => view('dashboard.prestations._contenu', $donnees)->render(),
             'categories' => $donnees['categoriesModal'],
+            'cible' => $cible,
         ];
     }
 }

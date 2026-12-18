@@ -74,6 +74,15 @@ class PrestationsAjaxTest extends TestCase
         // Les catégories de la modale suivent aussi.
         $this->assertSame([['id' => $categorie->id, 'nom' => 'Coiffure']], $reponse->json('categories'));
 
+        // La ligne créée est désignée pour être mise en évidence dans la liste.
+        $prestation = Prestation::where('nom', 'Coupe femme')->firstOrFail();
+        $this->assertSame(
+            ['type' => 'prestation', 'id' => $prestation->id, 'etat' => 'nouvelle'],
+            $reponse->json('cible')
+        );
+        $this->assertStringContainsString('data-prestation="'.$prestation->id.'"', $html);
+        $this->assertStringContainsString('data-categorie="'.$categorie->id.'"', $html);
+
         $this->assertDatabaseHas('prestations', ['nom' => 'Coupe femme', 'prix' => 3500]);
         // Aucun flash n'est posé : sans rechargement, il s'afficherait plus tard.
         $this->assertFalse(session()->has('success'));
@@ -163,6 +172,10 @@ class PrestationsAjaxTest extends TestCase
         $html = $reponse->json('html');
         $this->assertStringContainsString('Nouveau nom', $html);
         $this->assertStringNotContainsString('Ancien nom', $html);
+        $this->assertSame(
+            ['type' => 'prestation', 'id' => $prestation->id, 'etat' => 'modifiee'],
+            $reponse->json('cible')
+        );
         $this->assertDatabaseHas('prestations', ['id' => $prestation->id, 'nom' => 'Nouveau nom', 'prix' => 4000]);
     }
 
@@ -221,6 +234,10 @@ class PrestationsAjaxTest extends TestCase
         $this->assertFalse($prestation->fresh()->actif);
         $this->assertStringContainsString('Inactive', $reponse->json('html'));
         $this->assertSame([1, 1, 0, 1], $this->compteurs($reponse->json('html')));
+        $this->assertSame(
+            ['type' => 'prestation', 'id' => $prestation->id, 'etat' => 'modifiee'],
+            $reponse->json('cible')
+        );
 
         $this->patch(route('dashboard.prestations.toggle', $prestation), [], self::JSON)
             ->assertOk()
@@ -250,6 +267,8 @@ class PrestationsAjaxTest extends TestCase
         $this->assertStringNotContainsString('À supprimer', $html);
         $this->assertStringContainsString('Coupe', $html);
         $this->assertSoftDeleted('prestations', ['id' => $prestation->id]);
+        // Plus rien à mettre en évidence.
+        $this->assertNull($reponse->json('cible'));
     }
 
     // ── Catégories ────────────────────────────────────────────────────────────
@@ -270,6 +289,11 @@ class PrestationsAjaxTest extends TestCase
         $this->assertSame($categorie->id, $reponse->json('id'));
         $this->assertStringContainsString('Onglerie', $reponse->json('html'));
         $this->assertContains(['id' => $categorie->id, 'nom' => 'Onglerie'], $reponse->json('categories'));
+        $this->assertSame(
+            ['type' => 'categorie', 'id' => $categorie->id, 'etat' => 'nouvelle'],
+            $reponse->json('cible')
+        );
+        $this->assertStringContainsString('data-categorie="'.$categorie->id.'"', $reponse->json('html'));
     }
 
     public function test_categorie_renommee_en_json(): void
@@ -284,6 +308,10 @@ class PrestationsAjaxTest extends TestCase
 
         $reponse->assertOk()->assertJsonPath('message', 'Catégorie renommée.');
         $this->assertStringContainsString('Coiffure &amp; beauté', $reponse->json('html'));
+        $this->assertSame(
+            ['type' => 'categorie', 'id' => $categorie->id, 'etat' => 'modifiee'],
+            $reponse->json('cible')
+        );
         $this->assertSame('Coiffure & beauté', $categorie->fresh()->nom);
     }
 

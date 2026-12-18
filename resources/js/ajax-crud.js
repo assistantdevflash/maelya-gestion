@@ -113,6 +113,33 @@ export async function envoyer(url, { body = null, method = 'POST' } = {}) {
     return { ok: true, status: reponse.status, data, message: data.message || '' };
 }
 
+/**
+ * Met en évidence l'élément qui vient d'être ajouté ou modifié par une mutation.
+ *
+ * @param {HTMLElement|null} zone   Zone qui vient d'être remplacée par le fragment serveur
+ * @param {{type?: string, id?: string, etat?: 'nouvelle'|'modifiee'}|null} cible
+ */
+export function surligner(zone, cible) {
+    if (! zone || ! cible || ! cible.type || ! cible.id) return;
+
+    const element = zone.querySelector(`[data-${cible.type}="${cible.id}"]`);
+
+    if (! element) return;
+
+    const classe = cible.etat === 'nouvelle' ? 'maelya-ligne-nouvelle' : 'maelya-ligne-modifiee';
+
+    element.classList.add(classe);
+    element.addEventListener('animationend', () => element.classList.remove(classe), { once: true });
+
+    // Ligne hors de l'écran (liste longue) : on l'amène au centre pour que
+    // l'animation soit vue.
+    const rect = element.getBoundingClientRect();
+    if (rect.top < 0 || rect.bottom > window.innerHeight) {
+        const doux = ! window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        element.scrollIntoView({ block: 'center', behavior: doux ? 'smooth' : 'auto' });
+    }
+}
+
 /** Durée de l'animation de dépliage/repliage (accord avec `.maelya-retour`). */
 const DUREE_RETOUR = 260;
 

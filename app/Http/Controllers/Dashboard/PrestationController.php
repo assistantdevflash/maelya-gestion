@@ -33,7 +33,7 @@ class PrestationController extends Controller
         Cache::forget('caisse_catalog_'.$prestation->institut_id);
 
         if ($request->expectsJson()) {
-            return response()->json(FragmentPrestations::charge($request, 'Prestation ajoutée.'));
+            return response()->json(FragmentPrestations::charge($request, 'Prestation ajoutée.', self::cible($prestation, 'nouvelle')));
         }
 
         return redirect()->route('dashboard.prestations.index')
@@ -61,7 +61,7 @@ class PrestationController extends Controller
         Cache::forget('caisse_catalog_'.$prestation->institut_id);
 
         if ($request->expectsJson()) {
-            return response()->json(FragmentPrestations::charge($request, 'Prestation mise à jour.'));
+            return response()->json(FragmentPrestations::charge($request, 'Prestation mise à jour.', self::cible($prestation, 'modifiee')));
         }
 
         return redirect()->route('dashboard.prestations.index')
@@ -94,10 +94,20 @@ class PrestationController extends Controller
         $message = $prestation->actif ? 'Prestation activée.' : 'Prestation désactivée.';
 
         if ($request->expectsJson()) {
-            return response()->json(FragmentPrestations::charge($request, $message));
+            return response()->json(FragmentPrestations::charge($request, $message, self::cible($prestation, 'modifiee')));
         }
 
         return back()->with('success', $message);
+    }
+
+    /**
+     * Élément à mettre en évidence dans le fragment renvoyé.
+     *
+     * @return array{type:string, id:string, etat:string}
+     */
+    private static function cible(Prestation $prestation, string $etat): array
+    {
+        return ['type' => 'prestation', 'id' => $prestation->id, 'etat' => $etat];
     }
 
     /**
