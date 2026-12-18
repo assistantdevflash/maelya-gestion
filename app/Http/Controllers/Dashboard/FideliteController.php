@@ -8,19 +8,30 @@ use App\Models\CodeReduction;
 use App\Models\HistoriquePoints;
 use App\Models\ProgrammeFidelite;
 use App\Services\FideliteService;
+use App\Support\FragmentPage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 class FideliteController extends Controller
 {
-    private function institutId(): string
+    private static function institutId(): string
     {
         return session('current_institut_id', Auth::user()->institut_id);
     }
 
     public function index(Request $request)
     {
-        $institutId = $this->institutId();
+        return view('dashboard.fidelite.index', self::donnees($request));
+    }
+
+    /**
+     * Variables de la page Fidélité (page et fragment AJAX).
+     *
+     * @return array<string, mixed>
+     */
+    public static function donnees(Request $request): array
+    {
+        $institutId = self::institutId();
 
         $programme = ProgrammeFidelite::where('institut_id', $institutId)->first();
 
@@ -77,10 +88,50 @@ class FideliteController extends Controller
             ->limit(12)
             ->get();
 
-        return view('dashboard.fidelite.index', compact(
+        return compact(
             'programme', 'clients', 'totalPoints', 'clientsAvecPoints', 'clientsEligibles',
             'recompensesDistribuees', 'derniersMouvements', 'search', 'filtrePoints'
+        );
+    }
+
+    /** Fragment de la page Fidélité (AJAX) ou redirection + flash. */
+    private function repondre(Request $request, string $message, ?string $clientId = null): \Symfony\Component\HttpFoundation\Response
+    {
+        if (! $request->expectsJson()) {
+            return back()->with('success', $message);
+        }
+
+        return response()->json(FragmentPage::charge(
+            'dashboard.fidelite._index',
+            self::donnees($request),
+            $message,
+            $clientId ? FragmentPage::cible('client-fidelite', $clientId) : null
         ));
+    }
+
+    /** Refus : 422 en JSON (message dans le bandeau), redirection sinon. */
+    private function refuser(Request $request, string $message): \Symfony\Component\HttpFoundation\Response
+    {
+        return $request->expectsJson()
+            ? FragmentPage::refus($message)
+            : back()->with('error', $message);
+    }
+
+    /**
+     * Erreurs de validation d'un service : 422 en JSON (messages champ par
+     * champ), redirection avec les erreurs sinon.
+     */
+    private function refuserValidation(Request $request, \Illuminate\Validation\ValidationException $e): \Symfony\Component\HttpFoundation\Response
+    {
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => false,
+                'message' => collect($e->errors())->flatten()->first(),
+                'errors' => $e->errors(),
+            ], 422);
+        }
+
+        return back()->withErrors($e->errors());
     }
 
     public function configurer(Request $request)
@@ -101,7 +152,7 @@ class FideliteController extends Controller
             $request->only(['actif', 'tranche_fcfa', 'points_par_tranche', 'seuil_recompense', 'type_recompense', 'valeur_recompense'])
         );
 
-        return back()->with('success', 'Programme de fidélité mis à jour.');
+        return $this->repondre($request, 'Programme de fidélité mis à jour.');
     }
 
     public function recompenser(Request $request, Client $client, FideliteService $service)
@@ -117,12 +168,12 @@ class FideliteController extends Controller
         try {
             $code = $service->convertir($client, $programme, Auth::id());
         } catch (\Illuminate\Validation\ValidationException $e) {
-            return back()->withErrors($e->errors());
+            return $this->refuserValidation($request, $e);
         }
 
         $valeur = $programme->valeur_recompense . ($programme->type_recompense === 'pourcentage' ? '%' : ' FCFA');
 
-        return back()->with('success', "Code {$code->code} généré pour {$client->nom_complet} ({$valeur} de réduction).");
+        return $this->repondre($request, "Code {$code->code} généré pour {$client->nom_complet} ({$valeur} de réduction).", $client->id);
     }
 
     public function ajuster(Request $request, Client $client, FideliteService $service)
@@ -137,13 +188,13 @@ class FideliteController extends Controller
         try {
             $applique = $service->ajuster($client, (int) $data['points'], $data['description'], Auth::id());
         } catch (\Illuminate\Validation\ValidationException $e) {
-            return back()->withErrors($e->errors());
+            return $this->refuserValidation($request, $e);
         }
 
         // On annonce le mouvement réellement appliqué, pas celui demandé.
         $signe = $applique > 0 ? '+' : '';
 
-        return back()->with('success', "{$signe}{$applique} points pour {$client->nom_complet}. Solde : {$client->fresh()->points_fidelite} pts.");
+        return $this->repondre($request, "{$signe}{$applique} points pour {$client->nom_complet}. Solde : {$client->fresh()->points_fidelite} pts.", $client->id);
     }
 
     /**

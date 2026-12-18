@@ -21,7 +21,7 @@
         Modifier
     </button>
 
-    <form method="POST" action="{{ route('dashboard.lavage.vehicules.toggle', $vehicule) }}">
+    <form method="POST" data-ajax action="{{ route('dashboard.lavage.vehicules.toggle', $vehicule) }}">
         @csrf
         @method('PATCH')
         <button type="submit" class="btn-ghost text-xs {{ $vehicule->actif ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400' }}">
@@ -30,7 +30,7 @@
     </form>
 
     @if($supprimable)
-        <form method="POST" action="{{ route('dashboard.lavage.vehicules.destroy', $vehicule) }}"
+        <form method="POST" data-ajax action="{{ route('dashboard.lavage.vehicules.destroy', $vehicule) }}"
               data-confirm="Supprimer définitivement la fiche {{ $vehicule->plaque_formatee }} ?">
             @csrf
             @method('DELETE')

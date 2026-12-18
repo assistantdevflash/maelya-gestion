@@ -7,6 +7,7 @@ use App\Models\CategoriePrestation;
 use App\Models\PressingCategorieTarif;
 use App\Models\PressingTarifPrix;
 use App\Models\Prestation;
+use App\Support\FragmentPage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 
@@ -14,7 +15,17 @@ class PressingTarifController extends Controller
 {
     public function index()
     {
-        $categorie = $this->categorie();
+        return view('dashboard.pressing.tarifs', self::donnees());
+    }
+
+    /**
+     * Variables de l'écran Tarifs (page et fragment AJAX).
+     *
+     * @return array<string, mixed>
+     */
+    public static function donnees(): array
+    {
+        $categorie = self::categorie();
 
         $prestations = $categorie
             ? $categorie->prestations()->with('pressingPrix')->orderBy('nom')->get()
@@ -32,7 +43,22 @@ class PressingTarifController extends Controller
             }
         }
 
-        return view('dashboard.pressing.tarifs', compact('categorie', 'prestations', 'categoriesTarif', 'grille'));
+        return compact('categorie', 'prestations', 'categoriesTarif', 'grille');
+    }
+
+    /** Fragment de l'écran Tarifs (AJAX) ou redirection + flash. */
+    public static function fragment(Request $request, string $message, ?string $prestationId = null, string $etat = 'modifiee'): \Symfony\Component\HttpFoundation\Response
+    {
+        if (! $request->expectsJson()) {
+            return back()->with('success', $message);
+        }
+
+        return response()->json(FragmentPage::charge(
+            'dashboard.pressing._tarifs',
+            self::donnees(),
+            $message,
+            $prestationId ? FragmentPage::cible('tarif', $prestationId, $etat) : null
+        ));
     }
 
     public function store(Request $request)
@@ -60,7 +86,7 @@ class PressingTarifController extends Controller
         $this->enregistrerGrille($prestation, $request);
         $this->purgerCacheCaisse();
 
-        return back()->with('success', 'Tarif ajouté.');
+        return self::fragment($request, 'Tarif ajouté.', $prestation->id, 'nouvelle');
     }
 
     public function update(Request $request, Prestation $prestation)
@@ -84,41 +110,42 @@ class PressingTarifController extends Controller
         $this->enregistrerGrille($prestation, $request);
         $this->purgerCacheCaisse();
 
-        return back()->with('success', 'Tarif mis à jour.');
+        return self::fragment($request, 'Tarif mis à jour.', $prestation->id);
     }
 
-    public function toggle(Prestation $prestation)
+    public function toggle(Request $request, Prestation $prestation)
     {
         $prestation->update(['actif' => ! $prestation->actif]);
         $this->purgerCacheCaisse();
 
-        return back()->with('success', $prestation->actif ? 'Tarif activé.' : 'Tarif désactivé.');
+        return self::fragment($request, $prestation->actif ? 'Tarif activé.' : 'Tarif désactivé.', $prestation->id);
     }
 
-    public function destroy(Prestation $prestation)
+    public function destroy(Request $request, Prestation $prestation)
     {
+        $id = $prestation->id;
         $prestation->delete();
         $this->purgerCacheCaisse();
 
-        return back()->with('success', 'Tarif supprimé.');
+        return self::fragment($request, 'Tarif supprimé.', $id);
     }
 
-    private function categorie(): ?CategoriePrestation
+    private static function categorie(): ?CategoriePrestation
     {
         return CategoriePrestation::query()
-            ->where('nom', $this->nomCategorie())
+            ->where('nom', self::nomCategorie())
             ->first();
     }
 
     private function creerCategorie(): CategoriePrestation
     {
         return CategoriePrestation::firstOrCreate(
-            ['nom' => $this->nomCategorie()],
+            ['nom' => self::nomCategorie()],
             ['ordre' => 0]
         );
     }
 
-    private function nomCategorie(): string
+    private static function nomCategorie(): string
     {
         return (string) config('modules-metier.pressing.categorie_prestation', 'Pressing');
     }

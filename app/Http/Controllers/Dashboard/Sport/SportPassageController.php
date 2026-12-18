@@ -7,12 +7,23 @@ use App\Models\SportCours;
 use App\Models\SportMembre;
 use App\Models\SportPassage;
 use App\Services\SportService;
+use App\Support\FragmentPage;
 use Illuminate\Http\Request;
 
 /** Accueil de la salle : pointage des entrées du jour et encaissement. */
 class SportPassageController extends Controller
 {
     public function index(Request $request)
+    {
+        return view('dashboard.sport.accueil', self::donnees($request));
+    }
+
+    /**
+     * Variables de la page « Accueil / pointage » (page et fragment AJAX).
+     *
+     * @return array<string, mixed>
+     */
+    public static function donnees(Request $request): array
     {
         // Accès rapide au comptoir : les membres venus le plus récemment.
         $recents = SportMembre::actifs()
@@ -65,9 +76,46 @@ class SportPassageController extends Controller
         $recetteJour = app(SportService::class)->recette($institutId, now(), now());
         $enAttente = (int) $passages->whereNull('annule_le')->sum(fn (SportPassage $p) => $p->montant_restant);
 
-        return view('dashboard.sport.accueil', compact(
+        return compact(
             'recents', 'passages', 'prixSeance', 'recetteJour', 'enAttente', 'membreInitial', 'coursJour'
+        );
+    }
+
+    /**
+     * Fragment du comptoir (AJAX) ou redirection + flash.
+     *
+     * L'encaissement d'une séance est partagé avec le planning des cours :
+     * `?fragment=cours` demande le planning, sinon c'est le comptoir.
+     */
+    private function repondre(Request $request, string $message, ?string $passageId = null, string $etat = 'modifiee'): \Symfony\Component\HttpFoundation\Response
+    {
+        if (! $request->expectsJson()) {
+            return back()->with('success', $message);
+        }
+
+        if ($request->input('fragment') === 'cours') {
+            return response()->json(FragmentPage::charge(
+                'dashboard.sport.cours._index',
+                SportCoursController::donnees($request),
+                $message,
+                $passageId ? FragmentPage::cible('cours', $passageId, $etat) : null
+            ));
+        }
+
+        return response()->json(FragmentPage::charge(
+            'dashboard.sport._accueil',
+            self::donnees($request),
+            $message,
+            $passageId ? FragmentPage::cible('passage', $passageId, $etat) : null
         ));
+    }
+
+    /** Refus métier : 422 en JSON (message dans le bandeau), redirection sinon. */
+    private function refuser(Request $request, string $message): \Symfony\Component\HttpFoundation\Response
+    {
+        return $request->expectsJson()
+            ? FragmentPage::refus($message)
+            : back()->with('error', $message);
     }
 
     public function store(Request $request, SportService $service)
@@ -90,16 +138,17 @@ class SportPassageController extends Controller
             : $service->prixSeanceUnite((string) session('current_institut_id', $request->user()->institut_id));
 
         if (! $membre->abonnementValide() && $montantEffectif <= 0) {
-            return back()->withInput()->with(
-                'error',
-                'Ce membre n’a pas d’abonnement en cours : indiquez le montant de la séance ou créez une formule « Séance à l’unité ».'
-            );
+            $message = 'Ce membre n’a pas d’abonnement en cours : indiquez le montant de la séance ou créez une formule « Séance à l’unité ».';
+
+            return $request->expectsJson()
+                ? FragmentPage::refus($message)
+                : back()->withInput()->with('error', $message);
         }
 
         try {
             $passage = $service->pointer($membre, $data, $request->user());
         } catch (\InvalidArgumentException $e) {
-            return back()->with('error', $e->getMessage());
+            return $this->refuser($request, $e->getMessage());
         }
 
         $message = $passage->type === 'abonnement'
@@ -108,7 +157,11 @@ class SportPassageController extends Controller
 
         // Retour sans le membre dans l'URL : le formulaire est vidé pour la
         // personne suivante et l'entrée ne peut pas être pointée deux fois.
-        return redirect()->route('dashboard.sport.accueil')->with('success', $message);
+        if (! $request->expectsJson()) {
+            return redirect()->route('dashboard.sport.accueil')->with('success', $message);
+        }
+
+        return $this->repondre($request, $message, $passage->id, 'nouvelle');
     }
 
     public function paiement(Request $request, SportPassage $passage, SportService $service)
@@ -128,20 +181,20 @@ class SportPassageController extends Controller
                 $request->user()
             );
         } catch (\InvalidArgumentException $e) {
-            return back()->with('error', $e->getMessage());
+            return $this->refuser($request, $e->getMessage());
         }
 
-        return back()->with('success', 'Encaissement enregistré (vente '.$vente->numero.').');
+        return $this->repondre($request, 'Encaissement enregistré (vente '.$vente->numero.').', $passage->id);
     }
 
-    public function annuler(SportPassage $passage, SportService $service)
+    public function annuler(Request $request, SportPassage $passage, SportService $service)
     {
         try {
             $service->annulerPassage($passage);
         } catch (\InvalidArgumentException $e) {
-            return back()->with('error', $e->getMessage());
+            return $this->refuser($request, $e->getMessage());
         }
 
-        return back()->with('success', 'Passage annulé.');
+        return $this->repondre($request, 'Passage annulé.', $passage->id);
     }
 }

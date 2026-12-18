@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Dashboard\Pressing;
 use App\Http\Controllers\Controller;
 use App\Models\PressingCategorieTarif;
 use App\Models\PressingTarifPrix;
+use App\Support\FragmentPage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
@@ -48,7 +49,7 @@ class PressingCategorieTarifController extends Controller
             'actif' => true,
         ]);
 
-        return back()->with('success', 'Catégorie de prestation ajoutée.');
+        return $this->repondre($request, 'Catégorie de prestation ajoutée.');
     }
 
     public function update(Request $request, PressingCategorieTarif $categorieTarif)
@@ -74,10 +75,10 @@ class PressingCategorieTarifController extends Controller
             'prix' => max(0, (int) ($data['prix'] ?? 0)),
         ]);
 
-        return back()->with('success', 'Catégorie mise à jour.');
+        return $this->repondre($request, 'Catégorie mise à jour.', $categorieTarif->id);
     }
 
-    public function toggle(PressingCategorieTarif $categorieTarif)
+    public function toggle(Request $request, PressingCategorieTarif $categorieTarif)
     {
         if ($categorieTarif->actif) {
             $autres = PressingCategorieTarif::query()
@@ -86,31 +87,32 @@ class PressingCategorieTarifController extends Controller
                 ->count();
 
             if ($autres === 0) {
-                return back()->with('error', 'Gardez au moins une catégorie active.');
+                return $this->refuser($request, 'Gardez au moins une catégorie active.');
             }
         }
 
         $categorieTarif->update(['actif' => ! $categorieTarif->actif]);
 
-        return back()->with('success', $categorieTarif->actif ? 'Catégorie activée.' : 'Catégorie désactivée.');
+        return $this->repondre($request, $categorieTarif->actif ? 'Catégorie activée.' : 'Catégorie désactivée.', $categorieTarif->id);
     }
 
-    public function destroy(PressingCategorieTarif $categorieTarif)
+    public function destroy(Request $request, PressingCategorieTarif $categorieTarif)
     {
         $prix = PressingTarifPrix::query()
             ->where('categorie_tarif_id', $categorieTarif->id)
             ->count();
 
         if ($prix > 0) {
-            return back()->with('error', 'Des tarifs ont un prix pour cette catégorie : retirez ces prix avant de la supprimer.');
+            return $this->refuser($request, 'Des tarifs ont un prix pour cette catégorie : retirez ces prix avant de la supprimer.');
         }
 
+        $id = $categorieTarif->id;
         $categorieTarif->delete();
 
-        return back()->with('success', 'Catégorie supprimée.');
+        return $this->repondre($request, 'Catégorie supprimée.', $id);
     }
 
-    public function creerParDefaut()
+    public function creerParDefaut(Request $request)
     {
         $existants = PressingCategorieTarif::query()->pluck('code')->all();
         $creees = 0;
@@ -131,9 +133,32 @@ class PressingCategorieTarifController extends Controller
             $creees++;
         }
 
-        return back()->with(
-            'success',
+        return $this->repondre(
+            $request,
             $creees > 0 ? $creees.' catégorie(s) créée(s).' : 'Les catégories standard existent déjà.'
         );
+    }
+
+    /** Fragment de l'écran Tarifs (AJAX) ou redirection + flash. */
+    private function repondre(Request $request, string $message, ?string $categorieId = null): \Symfony\Component\HttpFoundation\Response
+    {
+        if (! $request->expectsJson()) {
+            return back()->with('success', $message);
+        }
+
+        return response()->json(FragmentPage::charge(
+            'dashboard.pressing._tarifs',
+            PressingTarifController::donnees(),
+            $message,
+            $categorieId ? FragmentPage::cible('categorie-tarif', $categorieId) : null
+        ));
+    }
+
+    /** Refus métier : 422 en JSON (message dans le bandeau), redirection sinon. */
+    private function refuser(Request $request, string $message): \Symfony\Component\HttpFoundation\Response
+    {
+        return $request->expectsJson()
+            ? FragmentPage::refus($message)
+            : back()->with('error', $message);
     }
 }

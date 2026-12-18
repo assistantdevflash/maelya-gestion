@@ -21,7 +21,7 @@
     </button>
 
     @if($peutBasculer)
-        <form method="POST" action="{{ route('dashboard.lavage.abonnements.toggle', $abonnement) }}">
+        <form method="POST" data-ajax action="{{ route('dashboard.lavage.abonnements.toggle', $abonnement) }}">
             @csrf
             @method('PATCH')
             <button type="submit" class="btn-ghost text-xs {{ $abonnement->statut === 'actif' ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400' }}">
@@ -31,7 +31,7 @@
     @endif
 
     @if($supprimable)
-        <form method="POST" action="{{ route('dashboard.lavage.abonnements.destroy', $abonnement) }}"
+        <form method="POST" data-ajax action="{{ route('dashboard.lavage.abonnements.destroy', $abonnement) }}"
               data-confirm="Supprimer définitivement ce carnet ?">
             @csrf
             @method('DELETE')

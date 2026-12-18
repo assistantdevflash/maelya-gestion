@@ -8,6 +8,7 @@ use App\Models\Institut;
 use App\Models\Prestation;
 use App\Models\RestaurantCommandeLigne;
 use App\Scopes\InstitutScope;
+use App\Support\FragmentPage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
@@ -29,6 +30,16 @@ class RestaurantMenuController extends Controller
     public const MODULE = 'restaurant';
 
     public function index()
+    {
+        return view('dashboard.restaurant.menu', self::donnees());
+    }
+
+    /**
+     * Variables de l'écran Menu (page et fragment AJAX).
+     *
+     * @return array<string, mixed>
+     */
+    public static function donnees(): array
     {
         $sections = CategoriePrestation::query()
             ->duModule(self::MODULE)
@@ -71,9 +82,32 @@ class RestaurantMenuController extends Controller
         // Fiche de menu publique (§3.12) : le QR code de l'écran Menu.
         $menuUrl = $institut ? route('public.menu', $institut->slug) : null;
 
-        return view('dashboard.restaurant.menu', compact(
+        return compact(
             'sections', 'sectionsDisponibles', 'carteCadree', 'boutiquePrete', 'platsEnLigne', 'menuUrl', 'institut'
+        );
+    }
+
+    /** Fragment de l'écran Menu (AJAX) ou redirection + flash. */
+    private function repondre(Request $request, string $message, ?string $cibleId = null, string $type = 'plat', string $etat = 'modifiee'): \Symfony\Component\HttpFoundation\Response
+    {
+        if (! $request->expectsJson()) {
+            return back()->with('success', $message);
+        }
+
+        return response()->json(FragmentPage::charge(
+            'dashboard.restaurant._menu',
+            self::donnees(),
+            $message,
+            $cibleId ? FragmentPage::cible($type, $cibleId, $etat) : null
         ));
+    }
+
+    /** Refus métier : 422 en JSON (message dans le bandeau), redirection sinon. */
+    private function refuser(Request $request, string $message): \Symfony\Component\HttpFoundation\Response
+    {
+        return $request->expectsJson()
+            ? FragmentPage::refus($message)
+            : back()->with('error', $message);
     }
 
     public function storePlat(Request $request)
@@ -82,7 +116,7 @@ class RestaurantMenuController extends Controller
 
         $this->verifierSection($data['categorie_id']);
 
-        Prestation::create([
+        $plat = Prestation::create([
             'categorie_id' => $data['categorie_id'],
             'nom' => $data['nom'],
             'prix' => max(0, (int) $data['prix']),
@@ -97,7 +131,7 @@ class RestaurantMenuController extends Controller
 
         $this->purgerCacheCaisse();
 
-        return back()->with('success', 'Plat ajouté au menu.');
+        return $this->repondre($request, 'Plat ajouté au menu.', $plat->id, 'plat', 'nouvelle');
     }
 
     public function updatePlat(Request $request, Prestation $plat)
@@ -120,20 +154,21 @@ class RestaurantMenuController extends Controller
 
         $this->purgerCacheCaisse();
 
-        return back()->with('success', 'Plat mis à jour.');
+        return $this->repondre($request, 'Plat mis à jour.', $plat->id);
     }
 
     /** Publie ou retire un plat de la boutique en ligne (§3.11). */
-    public function toggleEnLigne(Prestation $plat)
+    public function toggleEnLigne(Request $request, Prestation $plat)
     {
         $plat->update(['visible_boutique' => ! $plat->visible_boutique]);
         $this->purgerCacheCaisse();
 
-        return back()->with(
-            'success',
+        return $this->repondre(
+            $request,
             $plat->visible_boutique
                 ? '« '.$plat->nom.' » est proposé sur la boutique en ligne.'
-                : '« '.$plat->nom.' » n\'est plus proposé en ligne.'
+                : '« '.$plat->nom.' » n\'est plus proposé en ligne.',
+            $plat->id
         );
     }
 
@@ -186,7 +221,7 @@ class RestaurantMenuController extends Controller
         return back()->with('success', $message);
     }
 
-    public function destroyPlat(Prestation $plat)
+    public function destroyPlat(Request $request, Prestation $plat)
     {
         // Un plat déjà commandé doit rester lisible : la ligne de commande
         // conserve son libellé et son prix, mais on préfère la désactivation.
@@ -195,14 +230,15 @@ class RestaurantMenuController extends Controller
             ->exists();
 
         if ($utilise) {
-            return back()->with('error', 'Ce plat a déjà été commandé : désactivez-le plutôt que de le supprimer.');
+            return $this->refuser($request, 'Ce plat a déjà été commandé : désactivez-le plutôt que de le supprimer.');
         }
 
+        $id = $plat->id;
         $this->supprimerFichierPhoto($plat->photo);
         $plat->delete();
         $this->purgerCacheCaisse();
 
-        return back()->with('success', 'Plat supprimé.');
+        return $this->repondre($request, 'Plat supprimé.', $id);
     }
 
     public function storeSection(Request $request)
@@ -218,13 +254,13 @@ class RestaurantMenuController extends Controller
             'nom.unique' => 'Cette section existe déjà.',
         ]);
 
-        CategoriePrestation::create([
+        $section = CategoriePrestation::create([
             'nom' => $data['nom'],
             'module_metier' => self::MODULE,
             'ordre' => (int) CategoriePrestation::query()->max('ordre') + 1,
         ]);
 
-        return back()->with('success', 'Section ajoutée.');
+        return $this->repondre($request, 'Section ajoutée.', $section->id, 'section', 'nouvelle');
     }
 
     /** Rattache une catégorie existante à la carte du restaurant. */
@@ -239,20 +275,20 @@ class RestaurantMenuController extends Controller
         $section = CategoriePrestation::query()->find($data['categorie_id']);
 
         if (! $section) {
-            return back()->with('error', 'Cette section est introuvable.');
+            return $this->refuser($request, 'Cette section est introuvable.');
         }
 
         $section->update(['module_metier' => self::MODULE]);
 
-        return back()->with('success', '« '.$section->nom.' » fait maintenant partie de la carte.');
+        return $this->repondre($request, '« '.$section->nom.' » fait maintenant partie de la carte.', $section->id, 'section');
     }
 
     /** Retire une section de la carte sans toucher à la catégorie ni aux plats. */
-    public function detacherSection(CategoriePrestation $section)
+    public function detacherSection(Request $request, CategoriePrestation $section)
     {
         $section->update(['module_metier' => null]);
 
-        return back()->with('success', '« '.$section->nom.' » a été retirée de la carte.');
+        return $this->repondre($request, '« '.$section->nom.' » a été retirée de la carte.', $section->id, 'section');
     }
 
     public function updateSection(Request $request, CategoriePrestation $section)
@@ -272,22 +308,23 @@ class RestaurantMenuController extends Controller
 
         $section->update(['nom' => $data['nom']]);
 
-        return back()->with('success', 'Section renommée.');
+        return $this->repondre($request, 'Section renommée.', $section->id, 'section');
     }
 
-    public function destroySection(CategoriePrestation $section)
+    public function destroySection(Request $request, CategoriePrestation $section)
     {
         if ($section->prestations()->exists()) {
-            return back()->with('error', 'Cette section contient des plats : déplacez-les ou supprimez-les d\'abord.');
+            return $this->refuser($request, 'Cette section contient des plats : déplacez-les ou supprimez-les d\'abord.');
         }
 
+        $id = $section->id;
         $section->delete();
 
-        return back()->with('success', 'Section supprimée.');
+        return $this->repondre($request, 'Section supprimée.', $id, 'section');
     }
 
     /** Crée les sections standard d'un menu, sans doublon. */
-    public function sectionsParDefaut()
+    public function sectionsParDefaut(Request $request)
     {
         $existantes = CategoriePrestation::query()->pluck('nom')->map(fn ($n) => Str::lower($n))->all();
         $creees = 0;
@@ -301,8 +338,8 @@ class RestaurantMenuController extends Controller
             $creees++;
         }
 
-        return back()->with(
-            'success',
+        return $this->repondre(
+            $request,
             $creees > 0 ? $creees.' section(s) créée(s).' : 'Les sections standard existent déjà.'
         );
     }

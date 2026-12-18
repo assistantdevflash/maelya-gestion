@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\LavageCategorieVehicule;
 use App\Models\LavageFormulePrix;
 use App\Models\LavageVehicule;
+use App\Support\FragmentPage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
@@ -40,7 +41,7 @@ class LavageCategorieVehiculeController extends Controller
             'actif' => true,
         ]);
 
-        return back()->with('success', 'Catégorie de véhicule ajoutée.');
+        return $this->repondre($request, 'Catégorie de véhicule ajoutée.');
     }
 
     public function update(Request $request, LavageCategorieVehicule $categorieVehicule)
@@ -61,10 +62,10 @@ class LavageCategorieVehiculeController extends Controller
 
         $categorieVehicule->update(['nom' => $data['nom']]);
 
-        return back()->with('success', 'Catégorie de véhicule renommée.');
+        return $this->repondre($request, 'Catégorie de véhicule renommée.', $categorieVehicule->id);
     }
 
-    public function toggle(LavageCategorieVehicule $categorieVehicule)
+    public function toggle(Request $request, LavageCategorieVehicule $categorieVehicule)
     {
         if ($categorieVehicule->actif) {
             $autres = LavageCategorieVehicule::query()
@@ -73,27 +74,27 @@ class LavageCategorieVehiculeController extends Controller
                 ->count();
 
             if ($autres === 0) {
-                return back()->with('error', 'Gardez au moins une catégorie active.');
+                return $this->refuser($request, 'Gardez au moins une catégorie active.');
             }
         }
 
         $categorieVehicule->update(['actif' => ! $categorieVehicule->actif]);
 
-        return back()->with('success', $categorieVehicule->actif ? 'Catégorie activée.' : 'Catégorie désactivée.');
+        return $this->repondre($request, $categorieVehicule->actif ? 'Catégorie activée.' : 'Catégorie désactivée.', $categorieVehicule->id);
     }
 
     /**
      * Suppression possible seulement si aucun véhicule ni prix ne l'utilise :
      * sinon l'historique des lavages perdrait sa grille de lecture.
      */
-    public function destroy(LavageCategorieVehicule $categorieVehicule)
+    public function destroy(Request $request, LavageCategorieVehicule $categorieVehicule)
     {
         $vehicules = LavageVehicule::withoutGlobalScopes()
             ->where('categorie_vehicule_id', $categorieVehicule->id)
             ->count();
 
         if ($vehicules > 0) {
-            return back()->with('error', 'Cette catégorie est utilisée par '.$vehicules.' véhicule(s) : désactivez-la plutôt.');
+            return $this->refuser($request, 'Cette catégorie est utilisée par '.$vehicules.' véhicule(s) : désactivez-la plutôt.');
         }
 
         $prix = LavageFormulePrix::query()
@@ -101,19 +102,20 @@ class LavageCategorieVehiculeController extends Controller
             ->count();
 
         if ($prix > 0) {
-            return back()->with('error', 'Des formules ont un prix pour cette catégorie : retirez ces prix avant de la supprimer.');
+            return $this->refuser($request, 'Des formules ont un prix pour cette catégorie : retirez ces prix avant de la supprimer.');
         }
 
+        $id = $categorieVehicule->id;
         $categorieVehicule->delete();
 
-        return back()->with('success', 'Catégorie de véhicule supprimée.');
+        return $this->repondre($request, 'Catégorie de véhicule supprimée.', $id);
     }
 
     /**
      * Crée les catégories standard manquantes (amorçage d'un nouvel
      * établissement).
      */
-    public function creerParDefaut()
+    public function creerParDefaut(Request $request)
     {
         $existantes = LavageCategorieVehicule::query()->pluck('nom')->all();
         $creees = 0;
@@ -132,11 +134,34 @@ class LavageCategorieVehiculeController extends Controller
             $creees++;
         }
 
-        return back()->with(
-            'success',
+        return $this->repondre(
+            $request,
             $creees > 0
                 ? $creees.' catégorie(s) de véhicule créée(s).'
                 : 'Les catégories standard existent déjà.'
         );
+    }
+
+    /** Fragment de l'écran Formules (AJAX) ou redirection + flash. */
+    private function repondre(Request $request, string $message, ?string $categorieId = null): \Symfony\Component\HttpFoundation\Response
+    {
+        if (! $request->expectsJson()) {
+            return back()->with('success', $message);
+        }
+
+        return response()->json(FragmentPage::charge(
+            'dashboard.lavage._formules',
+            LavageFormuleController::donnees(),
+            $message,
+            $categorieId ? FragmentPage::cible('categorie-vehicule', $categorieId) : null
+        ));
+    }
+
+    /** Refus métier : 422 en JSON (message dans le bandeau), redirection sinon. */
+    private function refuser(Request $request, string $message): \Symfony\Component\HttpFoundation\Response
+    {
+        return $request->expectsJson()
+            ? FragmentPage::refus($message)
+            : back()->with('error', $message);
     }
 }

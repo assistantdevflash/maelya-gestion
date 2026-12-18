@@ -111,7 +111,8 @@ class PressingTarifCategorieTest extends TestCase
             ->getContent();
 
         $this->assertStringContainsString('Nouveau tarif', $html);
-        $this->assertStringContainsString('x-data="pressingTarifsPage(', $html);
+        $this->assertStringContainsString('...pressingTarifsPage(', $html);
+        $this->assertStringContainsString("maelyaAjax.page('[data-tarifs-zone]'", $html);
         $this->assertStringContainsString('x-show="creation"', $html);
         $this->assertStringContainsString('ouvrirCreation()', $html);
         $this->assertStringContainsString('Catégories de prestation', $html);

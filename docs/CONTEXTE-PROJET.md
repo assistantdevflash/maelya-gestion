@@ -307,9 +307,14 @@ paramètres), **Fiche vente** (annulation, avoir, sondage), **Bons de commande**
 **Commandes boutique** (liste + fiche), **Fournisseurs**, **Employés**,
 **Avis clients**, **Stock** (entrée / correction), **Dépenses** et **Finances**,
 **Inventaire** (validation), **Cuisine** et **Salle** (restaurant), **fiche
-commande restaurant**, **Lavage** (file d'attente et fiche passage), **Pressing**
-(retraits du jour et fiche dépôt) et **Sport** (formules et fiche abonnement),
-sans rechargement.
+commande restaurant**, **Menu du restaurant** (sections + plats), **Lavage**
+(file d'attente, fiche passage, formules, véhicules, carnets), **Pressing**
+(retraits du jour, fiche dépôt, tarifs et catégories), **Sport** (formules,
+fiche abonnement, accueil / pointage, planning des cours), **Remises & Avoirs**
+(codes de réduction : création, édition, duplication, activation, suppression,
+génération en lot, avoirs), **Fidélité** (programme, récompense, ajustement),
+**Mes établissements** (vitrine, réservation, logo, réactivation) et **fiche
+client** (photos, régénération de la carte de fidélité), sans rechargement.
 
 Pour les pages au gabarit simple, préférer le composant générique
 `maelyaAjax.page('[data-xxx-zone]', '[data-xxx-retour]')` (voir plus bas) :
@@ -325,9 +330,11 @@ Quand une action est partagée entre une liste et une fiche, la liste envoie
 `data-fragment="…"` (`retraits`, `file`, `finances`…) et le contrôleur choisit la
 vue partielle correspondante.
 
-Encore à convertir : codes de réduction, fidélité, mes établissements, fiche
-client (photos), restaurant (menu), pressing (tarifs), lavage (formules,
-véhicules, abonnements), sport (accueil / pointage, cours).
+Tous les écrans prévus par les lots 1 à 3 sont convertis. Restent
+volontairement en rechargement classique : les pages de création / édition
+dédiées, le paramétrage, les exports / PDF et **le changement d'établissement**
+(`mes-instituts.switch`, qui recharge toute l'application dans le nouveau
+contexte).
 
 **Principe** — le serveur reste seul maître du rendu :
 1. un formulaire marqué `data-ajax` est envoyé en `fetch` (`Accept: application/json`,
@@ -383,6 +390,30 @@ pas JSON : toutes les actions se replient sur le comportement historique).
   fragment pour rester à jour (le `max` du champ montant suit le reste à
   payer) ; les actions qui changent de page (`devis.transformer`,
   `devis.destroy`) répondent `{ ok, message, redirect }` et le JS navigue ;
+- **pages à composant Alpine maison** (`remisesAvoirs()`, `formulesPage()`,
+  `vehiculesPage()`, `carnetsPage()`, `pressingTarifsPage()`) : le composant
+  enveloppe `maelyaAjax.page(...)` (`const page = maelyaAjax.page(...)`,
+  `return { ...page, init() { page.init.call(this); this.initMetier(); }, ... }`)
+  pour ne pas écraser `init()` ; les modales `x-show` restent pilotées par
+  l'état du conteneur et se referment sur `@maelya-ajax-succes` ;
+- **Remises & Avoirs** : le bloc JSON `#codes-donnees` (données de la modale
+  d'édition) et la liste des clients vivent **hors** de la zone (un `<script>`
+  injecté par `innerHTML` ne s'exécute pas) ; chaque réponse JSON porte donc
+  `donnees` (carte des codes) et `clients`, et la page les recopie
+  (`@maelya-ajax-succes="donnees = $event.detail.data.donnees; …"`) ;
+- **fiche client** : l'onglet affiché est un état Alpine du conteneur
+  (`tab`, `setTab`) : le fragment garde donc le même onglet après une action ;
+  le compteur de l'onglet Photos et la galerie sont dans la zone ;
+- **menu du restaurant** : les bascules « menu du jour » et « activer /
+  désactiver » gardent leur appel JSON local (`platLigneMenu`, sans
+  rechargement) ; seul le reste (plats, sections) passe par le fragment. Les
+  états sont relus des attributs `data-*` après chaque re-rendu ;
+- **sport** : le paiement d'un passage est partagé entre l'accueil et le
+  planning des cours (`data-fragment="cours"`, `?fragment=cours`) ;
+- **un partiel rendu seul ne voit pas les `@php` de la vue parente** : toute
+  variable calculée dans la page (ex. `$typeDemande` des formules de sport,
+  `$tabs` de la fiche client, `$lienTri` des remises) doit être recalculée dans
+  le partiel ;
 - un formulaire `data-ajax` peut porter `data-fragment="…"` : les actions
   partagées entre une liste et une autre page ne renvoient le fragment que dans
   ce cas — `?fragment=clients` pour `avis.approuver` / `avis.rejeter` (page

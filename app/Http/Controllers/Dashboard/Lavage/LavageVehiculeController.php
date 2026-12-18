@@ -8,6 +8,7 @@ use App\Models\LavageAbonnement;
 use App\Models\LavageCategorieVehicule;
 use App\Models\LavagePassage;
 use App\Models\LavageVehicule;
+use App\Support\FragmentPage;
 use App\Support\PlaqueCiv;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -24,6 +25,16 @@ use Illuminate\Validation\ValidationException;
 class LavageVehiculeController extends Controller
 {
     public function index(Request $request)
+    {
+        return view('dashboard.lavage.vehicules', self::donnees($request));
+    }
+
+    /**
+     * Variables de la page Véhicules (page et fragment AJAX).
+     *
+     * @return array<string, mixed>
+     */
+    public static function donnees(Request $request): array
     {
         $search = trim((string) $request->input('q', ''));
         $statut = $request->input('statut');
@@ -61,9 +72,32 @@ class LavageVehiculeController extends Controller
             $clientInitialNom = Client::query()->find($clientInitial)?->nom_complet;
         }
 
-        return view('dashboard.lavage.vehicules', compact(
+        return compact(
             'vehicules', 'stats', 'search', 'statut', 'categories', 'clientInitialNom', 'institutId'
+        );
+    }
+
+    /** Fragment de la page Véhicules (AJAX) ou redirection + flash. */
+    private function repondre(Request $request, string $message, ?string $vehiculeId = null, string $etat = 'modifiee'): \Symfony\Component\HttpFoundation\Response
+    {
+        if (! $request->expectsJson()) {
+            return back()->with('success', $message);
+        }
+
+        return response()->json(FragmentPage::charge(
+            'dashboard.lavage._vehicules',
+            self::donnees($request),
+            $message,
+            $vehiculeId ? FragmentPage::cible('vehicule', $vehiculeId, $etat) : null
         ));
+    }
+
+    /** Refus métier : 422 en JSON (message dans le bandeau), redirection sinon. */
+    private function refuser(Request $request, string $message): \Symfony\Component\HttpFoundation\Response
+    {
+        return $request->expectsJson()
+            ? FragmentPage::refus($message)
+            : back()->with('error', $message);
     }
 
     public function store(Request $request)
@@ -83,7 +117,7 @@ class LavageVehiculeController extends Controller
             'actif' => true,
         ]);
 
-        return back()->with('success', 'Fiche du véhicule '.$vehicule->plaque_formatee.' créée.');
+        return $this->repondre($request, 'Fiche du véhicule '.$vehicule->plaque_formatee.' créée.', $vehicule->id, 'nouvelle');
     }
 
     public function update(Request $request, LavageVehicule $vehicule)
@@ -101,7 +135,7 @@ class LavageVehiculeController extends Controller
             'notes' => $data['notes'] ?? null,
         ])->save();
 
-        return back()->with('success', 'Fiche du véhicule '.$vehicule->plaque_formatee.' mise à jour.');
+        return $this->repondre($request, 'Fiche du véhicule '.$vehicule->plaque_formatee.' mise à jour.', $vehicule->id);
     }
 
     /**
@@ -168,15 +202,16 @@ class LavageVehiculeController extends Controller
         return $data;
     }
 
-    public function toggle(LavageVehicule $vehicule)
+    public function toggle(Request $request, LavageVehicule $vehicule)
     {
         $vehicule->update(['actif' => ! $vehicule->actif]);
 
-        return back()->with(
-            'success',
+        return $this->repondre(
+            $request,
             $vehicule->actif
                 ? 'Véhicule réactivé : il est de nouveau proposé au comptoir.'
-                : 'Véhicule archivé : il n\'est plus proposé au comptoir, son historique reste consultable.'
+                : 'Véhicule archivé : il n\'est plus proposé au comptoir, son historique reste consultable.',
+            $vehicule->id
         );
     }
 
@@ -184,14 +219,14 @@ class LavageVehiculeController extends Controller
      * Suppression réservée aux fiches jamais utilisées. Dès qu'un lavage ou un
      * carnet existe, il faut archiver pour conserver l'historique.
      */
-    public function destroy(LavageVehicule $vehicule)
+    public function destroy(Request $request, LavageVehicule $vehicule)
     {
         $passages = LavagePassage::withoutGlobalScopes()
             ->where('vehicule_id', $vehicule->id)
             ->count();
 
         if ($passages > 0) {
-            return back()->with('error', 'Ce véhicule est rattaché à '.$passages.' lavage(s) : archivez-le plutôt que de le supprimer.');
+            return $this->refuser($request, 'Ce véhicule est rattaché à '.$passages.' lavage(s) : archivez-le plutôt que de le supprimer.');
         }
 
         $carnets = LavageAbonnement::withoutGlobalScopes()
@@ -199,12 +234,13 @@ class LavageVehiculeController extends Controller
             ->count();
 
         if ($carnets > 0) {
-            return back()->with('error', 'Ce véhicule porte '.$carnets.' carnet(s) : archivez-le plutôt que de le supprimer.');
+            return $this->refuser($request, 'Ce véhicule porte '.$carnets.' carnet(s) : archivez-le plutôt que de le supprimer.');
         }
 
         $plaque = $vehicule->plaque_formatee;
+        $id = $vehicule->id;
         $vehicule->delete();
 
-        return back()->with('success', 'Fiche du véhicule '.$plaque.' supprimée.');
+        return $this->repondre($request, 'Fiche du véhicule '.$plaque.' supprimée.', $id);
     }
 }

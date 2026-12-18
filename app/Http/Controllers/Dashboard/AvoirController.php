@@ -98,12 +98,16 @@ class AvoirController extends Controller
     /**
      * Marque un avoir comme utilisé manuellement.
      */
-    public function marquerUtilise(Avoir $avoir)
+    public function marquerUtilise(Request $request, Avoir $avoir)
     {
         abort_unless($avoir->institut_id === $this->institutId(), 404);
 
         if ($avoir->statut !== 'emis') {
-            return back()->with('error', 'Cet avoir a déjà été marqué comme utilisé.');
+            $message = 'Cet avoir a déjà été marqué comme utilisé.';
+
+            return $request->expectsJson()
+                ? \App\Support\FragmentPage::refus($message)
+                : back()->with('error', $message);
         }
 
         $avoir->update(['statut' => 'utilise']);
@@ -113,6 +117,22 @@ class AvoirController extends Controller
             $avoir->codeReduction->update(['actif' => false]);
         }
 
-        return back()->with('success', "Avoir {$avoir->numero} marqué comme utilisé.");
+        $message = "Avoir {$avoir->numero} marqué comme utilisé.";
+
+        if (! $request->expectsJson()) {
+            return back()->with('success', $message);
+        }
+
+        $donnees = CodeReductionController::donnees($request);
+
+        return response()->json(\App\Support\FragmentPage::charge(
+            'dashboard.codes-reduction._index',
+            $donnees,
+            $message,
+            \App\Support\FragmentPage::cible('avoir', $avoir->id)
+        ) + [
+            'donnees' => $donnees['codesDonnees'],
+            'clients' => $donnees['clientsListe'],
+        ]);
     }
 }

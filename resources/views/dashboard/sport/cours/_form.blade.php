@@ -6,7 +6,7 @@
     $heure = $cours?->heure_debut ? substr((string) $cours->heure_debut, 0, 5) : '18:00';
 @endphp
 
-<form method="POST" action="{{ $action }}" class="grid gap-3 sm:grid-cols-4">
+<form method="POST" data-ajax action="{{ $action }}" class="grid gap-3 sm:grid-cols-4">
     @csrf
     @if($method !== 'POST')
         @method($method)

@@ -7,6 +7,7 @@ use App\Models\Avoir;
 use App\Models\Client;
 use App\Models\CodeReduction;
 use App\Models\CodeReductionUtilisation;
+use App\Support\FragmentPage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -20,14 +21,24 @@ class CodeReductionController extends Controller
     /** Alphabet sans caractères ambigus (I/1, O/0), lisible sur un ticket. */
     private const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
-    private function institutId(): string
+    private static function institutId(): string
     {
         return session('current_institut_id', Auth::user()->institut_id);
     }
 
     public function index(Request $request)
     {
-        $institutId   = $this->institutId();
+        return view('dashboard.codes-reduction.index', self::donnees($request));
+    }
+
+    /**
+     * Variables de l'écran Remises & Avoirs (page et fragment AJAX).
+     *
+     * @return array<string, mixed>
+     */
+    public static function donnees(Request $request): array
+    {
+        $institutId   = self::institutId();
         $search       = trim((string) $request->input('q'));
         $filtreStatut = (string) $request->input('statut');
         $filtreType   = (string) $request->input('type');
@@ -50,7 +61,7 @@ class CodeReductionController extends Controller
             })
             ->when($filtreType === 'pourcentage' || $filtreType === 'montant_fixe',
                 fn (Builder $q) => $q->where('type', $filtreType))
-            ->when($filtreStatut !== '', fn (Builder $q) => $this->filtrerParStatut($q, $filtreStatut, $aujourdhui, $maintenant));
+            ->when($filtreStatut !== '', fn (Builder $q) => self::filtrerParStatut($q, $filtreStatut, $aujourdhui, $maintenant));
 
         match ($tri) {
             'code'        => $codes->orderBy('code', $sens),
@@ -121,27 +132,102 @@ class CodeReductionController extends Controller
             ->paginate(20)
             ->withQueryString();
 
-        return view('dashboard.codes-reduction.index', [
+        // Données des codes de la page, lues par Alpine via un bloc JSON.
+        $codesDonnees = $codes->mapWithKeys(fn ($code) => [$code->id => [
+            'id' => $code->id,
+            'code' => $code->code,
+            'description' => $code->description ?? '',
+            'type' => $code->type,
+            'valeur' => $code->valeur,
+            'plafond_remise' => $code->plafond_remise ?? '',
+            'montant_minimum' => $code->montant_minimum ?? '',
+            'date_debut' => $code->date_debut?->toDateString() ?? '',
+            'date_fin' => $code->date_fin?->toDateString() ?? '',
+            'limite_utilisation' => $code->limite_utilisation ?? '',
+            'client_id' => $code->client_id ?? '',
+        ]])->all();
+
+        // Liste des clients pour le sélecteur avec recherche (comme à la caisse).
+        $clientsListe = $clients->map(fn ($c) => [
+            'id'            => $c->id,
+            'initiale'      => mb_strtoupper(mb_substr($c->prenom ?: ($c->nom ?: '?'), 0, 1)),
+            'nom_affichage' => $c->nom_complet ?: trim(($c->prenom ?? '') . ' ' . ($c->nom ?? '')),
+            'telephone'     => (string) ($c->telephone ?? ''),
+            'search'        => mb_strtolower(trim(($c->prenom ?? '') . ' ' . ($c->nom ?? '') . ' ' . ($c->telephone ?? ''))),
+        ])->values()->all();
+
+        return [
             'codes'        => $codes,
             'stats'        => $stats,
             'clients'      => $clients,
+            'codesDonnees' => $codesDonnees,
+            'clientsListe' => $clientsListe,
             'avoirs'       => $avoirs,
             // Permet d'ouvrir directement l'onglet demandé par un lien.
             'onglet'       => $request->input('tab') === 'avoirs' ? 'avoirs' : 'codes',
             'repartition'  => $repartition,
-            'sparkline'    => $this->sparkline($institutId),
+            'sparkline'    => self::sparkline($institutId),
             'filtreStatut' => $filtreStatut,
             'filtreType'   => $filtreType,
             'tri'          => $tri,
             'sens'         => $sens,
+        ];
+    }
+
+    /**
+     * Fragment de l'écran Remises & Avoirs (AJAX) ou redirection + flash.
+     *
+     * La charge utile porte aussi `donnees` (carte des codes) et `clients` :
+     * la modale d'édition et le sélecteur de client restent à jour sans que
+     * le bloc JSON `#codes-donnees` soit re-rendu (un <script> injecté par
+     * `innerHTML` n'est pas exécuté).
+     */
+    private function repondre(Request $request, string $message, ?string $type = null, ?string $id = null, string $etat = 'modifiee'): \Symfony\Component\HttpFoundation\Response
+    {
+        if (! $request->expectsJson()) {
+            return redirect()->route('dashboard.codes-reduction.index')->with('success', $message);
+        }
+
+        $donnees = self::donnees($request);
+
+        return response()->json(FragmentPage::charge(
+            'dashboard.codes-reduction._index',
+            $donnees,
+            $message,
+            ($type && $id) ? FragmentPage::cible($type, $id, $etat) : null
+        ) + [
+            'donnees' => $donnees['codesDonnees'],
+            'clients' => $donnees['clientsListe'],
         ]);
+    }
+
+    /** Erreurs de validation : 422 en JSON (messages champ par champ), retour sinon. */
+    private function refuserValidation(Request $request, array $errors): \Symfony\Component\HttpFoundation\Response
+    {
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => false,
+                'message' => collect($errors)->flatten()->first(),
+                'errors' => $errors,
+            ], 422);
+        }
+
+        return back()->withErrors($errors)->withInput();
+    }
+
+    /** Refus métier : 422 en JSON (message dans le bandeau), redirection sinon. */
+    private function refuser(Request $request, string $message): \Symfony\Component\HttpFoundation\Response
+    {
+        return $request->expectsJson()
+            ? FragmentPage::refus($message)
+            : redirect()->route('dashboard.codes-reduction.index')->with('error', $message);
     }
 
     /**
      * Applique le filtre de statut, en respectant la priorité d'affichage :
      * inactif → épuisé → expiré → programmé → actif.
      */
-    private function filtrerParStatut(Builder $query, string $statut, string $aujourdhui, string $maintenant): Builder
+    private static function filtrerParStatut(Builder $query, string $statut, string $aujourdhui, string $maintenant): Builder
     {
         $nonEpuise = fn (Builder $q) => $q->whereNull('limite_utilisation')
             ->orWhereColumn('nb_utilisations', '<', 'limite_utilisation');
@@ -169,7 +255,7 @@ class CodeReductionController extends Controller
     /**
      * Nombre d'utilisations par jour sur les 30 derniers jours.
      */
-    private function sparkline(string $institutId): array
+    private static function sparkline(string $institutId): array
     {
         $debut = now()->subDays(29)->startOfDay();
 
@@ -194,14 +280,12 @@ class CodeReductionController extends Controller
             ->exists();
 
         if ($exists) {
-            return back()->withErrors(['code' => 'Ce code existe déjà pour votre institut.'])->withInput();
+            return $this->refuserValidation($request, ['code' => 'Ce code existe déjà pour votre institut.']);
         }
 
-        CodeReduction::create([...$data, 'code' => $codeUp, 'institut_id' => $this->institutId()]);
+        $code = CodeReduction::create([...$data, 'code' => $codeUp, 'institut_id' => $this->institutId()]);
 
-        return redirect()
-            ->route('dashboard.codes-reduction.index')
-            ->with('success', 'Code de réduction créé.');
+        return $this->repondre($request, 'Code de réduction créé.', 'code', $code->id, 'nouvelle');
     }
 
     /**
@@ -220,20 +304,26 @@ class CodeReductionController extends Controller
             ->exists();
 
         if ($exists) {
-            return back()->withErrors(['code' => 'Ce code existe déjà pour votre institut.'])->withInput();
+            return $this->refuserValidation($request, ['code' => 'Ce code existe déjà pour votre institut.']);
         }
 
         $codeReduction->update([...$data, 'code' => $codeUp]);
 
-        return redirect()
-            ->route('dashboard.codes-reduction.index', ['q' => $codeUp])
-            ->with('success', 'Code de réduction modifié.');
+        if (! $request->expectsJson()) {
+            return redirect()
+                ->route('dashboard.codes-reduction.index', ['q' => $codeUp])
+                ->with('success', 'Code de réduction modifié.');
+        }
+
+        $request->merge(['q' => $codeUp]);
+
+        return $this->repondre($request, 'Code de réduction modifié.', 'code', $codeReduction->id);
     }
 
     /**
      * Dupliquer un code : nouvelle référence, compteur remis à zéro.
      */
-    public function dupliquer(CodeReduction $codeReduction)
+    public function dupliquer(Request $request, CodeReduction $codeReduction)
     {
         abort_unless($codeReduction->institut_id === $this->institutId(), 403);
 
@@ -243,9 +333,15 @@ class CodeReductionController extends Controller
         $copie->actif           = true;
         $copie->save();
 
-        return redirect()
-            ->route('dashboard.codes-reduction.index', ['q' => $copie->code])
-            ->with('success', 'Code dupliqué : ' . $copie->code);
+        if (! $request->expectsJson()) {
+            return redirect()
+                ->route('dashboard.codes-reduction.index', ['q' => $copie->code])
+                ->with('success', 'Code dupliqué : ' . $copie->code);
+        }
+
+        $request->merge(['q' => $copie->code]);
+
+        return $this->repondre($request, 'Code dupliqué : ' . $copie->code, 'code', $copie->id, 'nouvelle');
     }
 
     /**
@@ -270,7 +366,7 @@ class CodeReductionController extends Controller
         ]);
 
         if ($data['type'] === 'pourcentage' && $data['valeur'] > 100) {
-            return back()->withErrors(['valeur' => 'Un pourcentage ne peut pas dépasser 100%.'])->withInput();
+            return $this->refuserValidation($request, ['valeur' => 'Un pourcentage ne peut pas dépasser 100%.']);
         }
 
         $prefixe    = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $data['prefixe'] ?? '') ?: 'PROMO');
@@ -280,7 +376,7 @@ class CodeReductionController extends Controller
         // fidélité : sans ce garde-fou, un code manuel serait compté comme
         // une récompense dans la fiche client.
         if (str_starts_with($prefixe, rtrim(\App\Services\FideliteService::PREFIXE_CODE, '-'))) {
-            return back()->withErrors(['prefixe' => 'Le préfixe FID est réservé aux récompenses de fidélité.'])->withInput();
+            return $this->refuserValidation($request, ['prefixe' => 'Le préfixe FID est réservé aux récompenses de fidélité.']);
         }
 
         DB::transaction(function () use ($data, $prefixe, $institutId) {
@@ -302,10 +398,18 @@ class CodeReductionController extends Controller
             }
         });
 
-        return redirect()
-            ->route('dashboard.codes-reduction.index', ['q' => $prefixe])
-            ->with('success', \App\Helpers\TexteHelper::pluriel((int) $data['quantite'], 'code généré', 'codes générés')
-                . ' avec le préfixe ' . $prefixe . '.');
+        $message = \App\Helpers\TexteHelper::pluriel((int) $data['quantite'], 'code généré', 'codes générés')
+            . ' avec le préfixe ' . $prefixe . '.';
+
+        if (! $request->expectsJson()) {
+            return redirect()
+                ->route('dashboard.codes-reduction.index', ['q' => $prefixe])
+                ->with('success', $message);
+        }
+
+        $request->merge(['q' => $prefixe]);
+
+        return $this->repondre($request, $message);
     }
 
     /**
@@ -383,23 +487,24 @@ class CodeReductionController extends Controller
         ]);
     }
 
-    public function toggle(CodeReduction $codeReduction)
+    public function toggle(Request $request, CodeReduction $codeReduction)
     {
         // S'assurer que le code appartient à l'institut
         abort_unless($codeReduction->institut_id === $this->institutId(), 403);
 
         $codeReduction->update(['actif' => !$codeReduction->actif]);
 
-        return back()->with('success', $codeReduction->actif ? 'Code activé.' : 'Code désactivé.');
+        return $this->repondre($request, $codeReduction->actif ? 'Code activé.' : 'Code désactivé.', 'code', $codeReduction->id);
     }
 
-    public function destroy(CodeReduction $codeReduction)
+    public function destroy(Request $request, CodeReduction $codeReduction)
     {
         abort_unless($codeReduction->institut_id === $this->institutId(), 403);
 
+        $id = $codeReduction->id;
         $codeReduction->delete();
 
-        return back()->with('success', 'Code supprimé.');
+        return $this->repondre($request, 'Code supprimé.', 'code', $id);
     }
 
     /**

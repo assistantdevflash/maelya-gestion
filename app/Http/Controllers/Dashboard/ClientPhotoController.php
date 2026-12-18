@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Dashboard;
 use App\Http\Controllers\Controller;
 use App\Models\Client;
 use App\Models\ClientPhoto;
+use App\Support\FragmentPage;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
@@ -56,15 +57,32 @@ class ClientPhotoController extends Controller
         $count = count($request->file('photos'));
         $message = $count === 1 ? 'Fichier ajouté.' : "{$count} fichiers ajoutés.";
 
+        if ($request->expectsJson()) {
+            return response()->json(FragmentPage::charge(
+                'dashboard.clients._show',
+                ClientController::donnees($client->fresh()),
+                $message
+            ));
+        }
+
         return redirect()->route('dashboard.clients.show', ['client' => $client, 'onglet' => 'photos'])
             ->with('success', $message);
     }
 
-    public function destroy(Client $client, ClientPhoto $photo)
+    public function destroy(Request $request, Client $client, ClientPhoto $photo)
     {
         abort_unless($photo->client_id === $client->id, 404);
         abort_unless(Auth::user()->isAdmin(), 403);
         $photo->delete();
+
+        if ($request->expectsJson()) {
+            return response()->json(FragmentPage::charge(
+                'dashboard.clients._show',
+                ClientController::donnees($client->fresh()),
+                'Fichier supprimé.'
+            ));
+        }
+
         return redirect()->route('dashboard.clients.show', ['client' => $client, 'onglet' => 'photos'])
             ->with('success', 'Fichier supprimé.');
     }

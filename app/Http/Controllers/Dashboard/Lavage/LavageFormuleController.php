@@ -7,6 +7,7 @@ use App\Models\CategoriePrestation;
 use App\Models\LavageCategorieVehicule;
 use App\Models\LavageFormulePrix;
 use App\Models\Prestation;
+use App\Support\FragmentPage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 
@@ -18,7 +19,17 @@ class LavageFormuleController extends Controller
 {
     public function index()
     {
-        $categorie = $this->categorie();
+        return view('dashboard.lavage.formules', self::donnees());
+    }
+
+    /**
+     * Variables de l'écran Formules (page et fragment AJAX).
+     *
+     * @return array<string, mixed>
+     */
+    public static function donnees(): array
+    {
+        $categorie = self::categorie();
 
         $prestations = $categorie
             ? $categorie->prestations()->with('lavagePrix')->orderBy('nom')->get()
@@ -37,7 +48,22 @@ class LavageFormuleController extends Controller
             }
         }
 
-        return view('dashboard.lavage.formules', compact('categorie', 'prestations', 'categoriesVehicule', 'grille'));
+        return compact('categorie', 'prestations', 'categoriesVehicule', 'grille');
+    }
+
+    /** Fragment de l'écran Formules (AJAX) ou redirection + flash. */
+    public static function fragment(Request $request, string $message, ?string $prestationId = null, string $etat = 'modifiee'): \Symfony\Component\HttpFoundation\Response
+    {
+        if (! $request->expectsJson()) {
+            return back()->with('success', $message);
+        }
+
+        return response()->json(FragmentPage::charge(
+            'dashboard.lavage._formules',
+            self::donnees(),
+            $message,
+            $prestationId ? FragmentPage::cible('formule', $prestationId, $etat) : null
+        ));
     }
 
     public function store(Request $request)
@@ -57,7 +83,7 @@ class LavageFormuleController extends Controller
         $this->enregistrerGrille($prestation, $request);
         $this->purgerCacheCaisse();
 
-        return back()->with('success', 'Formule ajoutée.');
+        return self::fragment($request, 'Formule ajoutée.', $prestation->id, 'nouvelle');
     }
 
     public function update(Request $request, Prestation $prestation)
@@ -74,23 +100,24 @@ class LavageFormuleController extends Controller
         $this->enregistrerGrille($prestation, $request);
         $this->purgerCacheCaisse();
 
-        return back()->with('success', 'Formule mise à jour.');
+        return self::fragment($request, 'Formule mise à jour.', $prestation->id);
     }
 
-    public function toggle(Prestation $prestation)
+    public function toggle(Request $request, Prestation $prestation)
     {
         $prestation->update(['actif' => ! $prestation->actif]);
         $this->purgerCacheCaisse();
 
-        return back()->with('success', $prestation->actif ? 'Formule activée.' : 'Formule désactivée.');
+        return self::fragment($request, $prestation->actif ? 'Formule activée.' : 'Formule désactivée.', $prestation->id);
     }
 
-    public function destroy(Prestation $prestation)
+    public function destroy(Request $request, Prestation $prestation)
     {
+        $id = $prestation->id;
         $prestation->delete();
         $this->purgerCacheCaisse();
 
-        return back()->with('success', 'Formule supprimée.');
+        return self::fragment($request, 'Formule supprimée.', $id);
     }
 
     private function valider(Request $request): array
@@ -143,22 +170,22 @@ class LavageFormuleController extends Controller
         }
     }
 
-    private function categorie(): ?CategoriePrestation
+    private static function categorie(): ?CategoriePrestation
     {
         return CategoriePrestation::query()
-            ->where('nom', $this->nomCategorie())
+            ->where('nom', self::nomCategorie())
             ->first();
     }
 
     private function creerCategorie(): CategoriePrestation
     {
         return CategoriePrestation::firstOrCreate(
-            ['nom' => $this->nomCategorie()],
+            ['nom' => self::nomCategorie()],
             ['ordre' => 0]
         );
     }
 
-    private function nomCategorie(): string
+    private static function nomCategorie(): string
     {
         return (string) config('modules-metier.lavage_auto.categorie_prestation', 'Lavage auto');
     }

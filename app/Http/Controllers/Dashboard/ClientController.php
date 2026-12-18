@@ -195,6 +195,16 @@ class ClientController extends Controller
 
     public function show(Client $client)
     {
+        return view('dashboard.clients.show', self::donnees($client));
+    }
+
+    /**
+     * Variables de la fiche client (page et fragment AJAX).
+     *
+     * @return array<string, mixed>
+     */
+    public static function donnees(Client $client): array
+    {
         $ventes = $client->ventes()->with('items')->where('statut', 'validee')->latest()->paginate(20);
 
         $rdvAVenir = $client->rendezVous()
@@ -297,7 +307,7 @@ class ClientController extends Controller
             $lavagePassages = $client->lavagePassages()->with('vehicule')->take(5)->get();
         }
 
-        return view('dashboard.clients.show', compact('client', 'ventes', 'rdvAVenir', 'rdvPasses', 'timeline', 'credits', 'devis', 'factures', 'commandes', 'codesReduction', 'avoirs', 'pressingDepots', 'lavagePassages'));
+        return compact('client', 'ventes', 'rdvAVenir', 'rdvPasses', 'timeline', 'credits', 'devis', 'factures', 'commandes', 'codesReduction', 'avoirs', 'pressingDepots', 'lavagePassages');
     }
 
     public function update(Request $request, Client $client)
@@ -459,11 +469,23 @@ class ClientController extends Controller
     }
 
     /** Régénère le token de la carte de fidélité (invalide l'ancien lien) */
-    public function regenererTokenFidelite(Client $client)
+    public function regenererTokenFidelite(Request $request, Client $client)
     {
         abort_unless($client->institut_id === $this->institutId(), 403);
         $client->forceFill(['fidelite_token' => \Illuminate\Support\Str::random(40)])->save();
-        return back()->with('success', 'Token de la carte de fidélité régénéré. L\'ancien lien n\'est plus valide.');
+
+        $message = 'Token de la carte de fidélité régénéré. L\'ancien lien n\'est plus valide.';
+
+        if (! $request->expectsJson()) {
+            return back()->with('success', $message);
+        }
+
+        return response()->json(\App\Support\FragmentPage::charge(
+            'dashboard.clients._show',
+            self::donnees($client),
+            $message,
+            \App\Support\FragmentPage::cible('client', $client->id)
+        ));
     }
 
     /** PDF fiche client */

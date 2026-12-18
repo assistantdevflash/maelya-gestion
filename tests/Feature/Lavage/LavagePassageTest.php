@@ -451,7 +451,8 @@ class LavagePassageTest extends TestCase
             ->getContent();
 
         // Le formulaire est replié derrière le bouton, pas affiché d'emblée.
-        $this->assertStringContainsString('x-data="carnetsPage(', $html);
+        $this->assertStringContainsString('...carnetsPage(', $html);
+        $this->assertStringContainsString("maelyaAjax.page('[data-carnets-zone]'", $html);
         $this->assertStringContainsString('ouvrirCreation()', $html);
         $this->assertStringContainsString('x-show="creation"', $html);
 
@@ -698,7 +699,8 @@ class LavagePassageTest extends TestCase
             ->getContent();
 
         // Le formulaire est replié derrière le bouton, pas affiché d'emblée.
-        $this->assertStringContainsString('x-data="formulesPage(', $html);
+        $this->assertStringContainsString('...formulesPage(', $html);
+        $this->assertStringContainsString("maelyaAjax.page('[data-formules-zone]'", $html);
         $this->assertStringContainsString('ouvrirCreation()', $html);
         $this->assertStringContainsString('x-show="creation"', $html);
 

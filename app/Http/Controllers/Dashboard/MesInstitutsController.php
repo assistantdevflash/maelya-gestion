@@ -12,6 +12,7 @@ use App\Models\RendezVous;
 use App\Models\User;
 use App\Models\Vente;
 use App\Services\PlanLimitesService;
+use App\Support\FragmentPage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
@@ -19,6 +20,16 @@ use Illuminate\Validation\Rule;
 class MesInstitutsController extends Controller
 {
     public function index()
+    {
+        return view('dashboard.mes-instituts.index', self::donnees());
+    }
+
+    /**
+     * Variables de la page Mes établissements (page et fragment AJAX).
+     *
+     * @return array<string, mixed>
+     */
+    public static function donnees(): array
     {
         $user = Auth::user();
 
@@ -41,9 +52,32 @@ class MesInstitutsController extends Controller
         $currentInstitutId = $user->currentInstitutId();
         $etablissementTypes = EtablissementType::actifs()->ordered()->get();
 
-        return view('dashboard.mes-instituts.index', compact(
+        return compact(
             'instituts', 'peutCreer', 'maxInstituts', 'currentInstitutId', 'abonnement', 'plan', 'etablissementTypes'
+        );
+    }
+
+    /** Fragment de la page Mes établissements (AJAX) ou redirection + flash. */
+    private function repondre(Request $request, string $message, ?string $institutId = null): \Symfony\Component\HttpFoundation\Response
+    {
+        if (! $request->expectsJson()) {
+            return redirect()->route('dashboard.mes-instituts.index')->with('success', $message);
+        }
+
+        return response()->json(FragmentPage::charge(
+            'dashboard.mes-instituts._index',
+            self::donnees(),
+            $message,
+            $institutId ? FragmentPage::cible('institut', $institutId) : null
         ));
+    }
+
+    /** Refus métier : 422 en JSON (message dans le bandeau), redirection sinon. */
+    private function refuser(Request $request, string $message): \Symfony\Component\HttpFoundation\Response
+    {
+        return $request->expectsJson()
+            ? FragmentPage::refus($message)
+            : redirect()->route('dashboard.mes-instituts.index')->with('error', $message);
     }
 
     public function store(Request $request)
@@ -169,11 +203,17 @@ class MesInstitutsController extends Controller
         $logo = $request->file('logo')->store('logos', 'public');
         $institut->update(['logo' => $logo]);
 
+        $message = "Logo de \"{$institut->nom}\" mis à jour.";
+
+        if ($request->expectsJson()) {
+            return $this->repondre($request, $message, $institut->id);
+        }
+
         return redirect()->route('dashboard.mes-instituts.edit', $institut)
-            ->with('success', "Logo de \"{$institut->nom}\" mis à jour.");
+            ->with('success', $message);
     }
 
-    public function toggleVitrine(Institut $institut)
+    public function toggleVitrine(Request $request, Institut $institut)
     {
         $user = Auth::user();
         $aAcces = $institut->proprietaire_id === $user->id || $user->institut_id === $institut->id;
@@ -190,10 +230,10 @@ class MesInstitutsController extends Controller
             ? "Vitrine publique activée pour \"{$institut->nom}\"."
             : "Vitrine publique désactivée pour \"{$institut->nom}\".";
 
-        return redirect()->route('dashboard.mes-instituts.index')->with('success', $msg);
+        return $this->repondre($request, $msg, $institut->id);
     }
 
-    public function toggleReservation(Institut $institut)
+    public function toggleReservation(Request $request, Institut $institut)
     {
         $user = Auth::user();
         $aAcces = $institut->proprietaire_id === $user->id || $user->institut_id === $institut->id;
@@ -201,8 +241,7 @@ class MesInstitutsController extends Controller
 
         // Impossible d'activer la réservation si la vitrine est désactivée
         if (! $institut->vitrine_active && ! $institut->reservation_en_ligne) {
-            return redirect()->route('dashboard.mes-instituts.index')
-                ->with('error', 'Activez d\'abord la page vitrine avant d\'activer la réservation en ligne.');
+            return $this->refuser($request, 'Activez d\'abord la page vitrine avant d\'activer la réservation en ligne.');
         }
 
         $institut->update(['reservation_en_ligne' => ! $institut->reservation_en_ligne]);
@@ -211,7 +250,7 @@ class MesInstitutsController extends Controller
             ? "Réservation en ligne activée pour \"{$institut->nom}\"."
             : "Réservation en ligne désactivée pour \"{$institut->nom}\".";
 
-        return redirect()->route('dashboard.mes-instituts.index')->with('success', $msg);
+        return $this->repondre($request, $msg, $institut->id);
     }
 
     public function switch(Institut $institut)
@@ -247,7 +286,7 @@ class MesInstitutsController extends Controller
     /**
      * Réactive un établissement mis en sommeil, si le quota le permet encore.
      */
-    public function reactiver(Institut $institut)
+    public function reactiver(Request $request, Institut $institut)
     {
         $user = Auth::user();
 
@@ -256,11 +295,13 @@ class MesInstitutsController extends Controller
         $ok = app(PlanLimitesService::class)->reactiverInstitut($institut, $user);
 
         if (! $ok) {
-            return back()->with('error', 'Votre plan ne permet pas de réactiver cet établissement. '
-                .'Passez à un plan supérieur pour augmenter votre quota.');
+            return $request->expectsJson()
+                ? FragmentPage::refus('Votre plan ne permet pas de réactiver cet établissement. Passez à un plan supérieur pour augmenter votre quota.')
+                : back()->with('error', 'Votre plan ne permet pas de réactiver cet établissement. '
+                    .'Passez à un plan supérieur pour augmenter votre quota.');
         }
 
-        return back()->with('success', "L'établissement \"{$institut->nom}\" est de nouveau actif.");
+        return $this->repondre($request, "L'établissement \"{$institut->nom}\" est de nouveau actif.", $institut->id);
     }
 
     // ─── Fiche détaillée (lecture seule) ───────────────────────────────────

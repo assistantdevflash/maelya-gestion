@@ -17,7 +17,7 @@
         Modifier
     </button>
 
-    <form method="POST" action="{{ route('dashboard.lavage.formules.toggle', $prestation) }}">
+    <form method="POST" data-ajax action="{{ route('dashboard.lavage.formules.toggle', $prestation) }}">
         @csrf
         @method('PATCH')
         <button type="submit" class="btn-ghost text-xs {{ $prestation->actif ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400' }}">
@@ -25,7 +25,7 @@
         </button>
     </form>
 
-    <form method="POST" action="{{ route('dashboard.lavage.formules.destroy', $prestation) }}"
+    <form method="POST" data-ajax action="{{ route('dashboard.lavage.formules.destroy', $prestation) }}"
           data-confirm="Supprimer cette formule ?">
         @csrf
         @method('DELETE')

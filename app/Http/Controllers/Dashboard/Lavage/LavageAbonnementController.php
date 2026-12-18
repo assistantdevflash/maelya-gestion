@@ -10,6 +10,7 @@ use App\Models\LavageVehicule;
 use App\Models\Prestation;
 use App\Services\LavageCarnetPdfService;
 use App\Services\LavageService;
+use App\Support\FragmentPage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -22,6 +23,16 @@ class LavageAbonnementController extends Controller
     public function __construct(private LavageService $service) {}
 
     public function index(Request $request)
+    {
+        return view('dashboard.lavage.abonnements', self::donnees($request));
+    }
+
+    /**
+     * Variables de la page Carnets (page et fragment AJAX).
+     *
+     * @return array<string, mixed>
+     */
+    public static function donnees(Request $request): array
     {
         $search = trim((string) $request->input('q', ''));
         $statut = $request->input('statut');
@@ -56,7 +67,7 @@ class LavageAbonnementController extends Controller
 
         $prestations = Prestation::query()
             ->where('actif', true)
-            ->whereHas('categorie', fn ($q) => $q->where('nom', $this->nomCategorie()))
+            ->whereHas('categorie', fn ($q) => $q->where('nom', self::nomCategorie()))
             ->orderBy('nom')
             ->get(['id', 'nom', 'prix']);
 
@@ -65,7 +76,30 @@ class LavageAbonnementController extends Controller
             ->ordonne()
             ->get(['id', 'nom']);
 
-        return view('dashboard.lavage.abonnements', compact('abonnements', 'stats', 'search', 'statut', 'prestations', 'categoriesVehicule'));
+        return compact('abonnements', 'stats', 'search', 'statut', 'prestations', 'categoriesVehicule');
+    }
+
+    /** Fragment de la page Carnets (AJAX) ou redirection + flash. */
+    private function repondre(Request $request, string $message, ?string $abonnementId = null, string $etat = 'modifiee'): \Symfony\Component\HttpFoundation\Response
+    {
+        if (! $request->expectsJson()) {
+            return back()->with('success', $message);
+        }
+
+        return response()->json(FragmentPage::charge(
+            'dashboard.lavage._abonnements',
+            self::donnees($request),
+            $message,
+            $abonnementId ? FragmentPage::cible('carnet', $abonnementId, $etat) : null
+        ));
+    }
+
+    /** Refus métier : 422 en JSON (message dans le bandeau), redirection sinon. */
+    private function refuser(Request $request, string $message): \Symfony\Component\HttpFoundation\Response
+    {
+        return $request->expectsJson()
+            ? FragmentPage::refus($message)
+            : back()->with('error', $message);
     }
 
     public function store(Request $request)
@@ -120,10 +154,12 @@ class LavageAbonnementController extends Controller
         try {
             $abonnement = $this->service->vendreAbonnement($data, Auth::user());
         } catch (\InvalidArgumentException $e) {
-            return back()->withInput()->with('error', $e->getMessage());
+            return $request->expectsJson()
+                ? FragmentPage::refus($e->getMessage())
+                : back()->withInput()->with('error', $e->getMessage());
         }
 
-        return back()->with('success', 'Carnet « '.$abonnement->libelle.' » créé ('.$abonnement->nb_lavages.' lavages).');
+        return $this->repondre($request, 'Carnet « '.$abonnement->libelle.' » créé ('.$abonnement->nb_lavages.' lavages).', $abonnement->id, 'nouvelle');
     }
 
     public function show(LavageAbonnement $abonnement)
@@ -243,26 +279,26 @@ class LavageAbonnementController extends Controller
 
         $abonnement->save();
 
-        return back()->with('success', 'Carnet mis à jour.');
+        return $this->repondre($request, 'Carnet mis à jour.', $abonnement->id);
     }
 
     /**
      * Active / suspend un carnet. La suspension est réversible et n'efface
      * aucun lavage : elle empêche simplement la consommation du solde.
      */
-    public function toggle(LavageAbonnement $abonnement)
+    public function toggle(Request $request, LavageAbonnement $abonnement)
     {
         if (! in_array($abonnement->statut, ['actif', 'suspendu'], true)) {
-            return back()->with('error', 'Seul un carnet actif ou suspendu peut être basculé.');
+            return $this->refuser($request, 'Seul un carnet actif ou suspendu peut être basculé.');
         }
 
         if ($abonnement->statut === 'suspendu') {
             if ($abonnement->solde <= 0) {
-                return back()->with('error', 'Ce carnet n\'a plus de lavage restant : ajoutez des lavages avant de l\'activer.');
+                return $this->refuser($request, 'Ce carnet n\'a plus de lavage restant : ajoutez des lavages avant de l\'activer.');
             }
 
             if ($abonnement->expire_le !== null && $abonnement->expire_le->endOfDay()->isPast()) {
-                return back()->with('error', 'Ce carnet est expiré : modifiez sa date d\'expiration avant de l\'activer.');
+                return $this->refuser($request, 'Ce carnet est expiré : modifiez sa date d\'expiration avant de l\'activer.');
             }
         }
 
@@ -270,7 +306,7 @@ class LavageAbonnementController extends Controller
             'statut' => $abonnement->statut === 'actif' ? 'suspendu' : 'actif',
         ]);
 
-        return back()->with('success', $abonnement->statut === 'actif' ? 'Carnet activé.' : 'Carnet suspendu.');
+        return $this->repondre($request, $abonnement->statut === 'actif' ? 'Carnet activé.' : 'Carnet suspendu.', $abonnement->id);
     }
 
     /**
@@ -278,18 +314,19 @@ class LavageAbonnementController extends Controller
      * le carnet fait partie de l'historique : il faut l'annuler, pas le
      * supprimer.
      */
-    public function destroy(LavageAbonnement $abonnement)
+    public function destroy(Request $request, LavageAbonnement $abonnement)
     {
         if ((int) $abonnement->lavages_utilises > 0) {
-            return back()->with('error', 'Ce carnet a déjà été utilisé : annulez-le plutôt que de le supprimer.');
+            return $this->refuser($request, 'Ce carnet a déjà été utilisé : annulez-le plutôt que de le supprimer.');
         }
 
+        $id = $abonnement->id;
         $abonnement->delete();
 
-        return back()->with('success', 'Carnet supprimé.');
+        return $this->repondre($request, 'Carnet supprimé.', $id);
     }
 
-    private function nomCategorie(): string
+    private static function nomCategorie(): string
     {
         return (string) config('modules-metier.lavage_auto.categorie_prestation', 'Lavage auto');
     }
