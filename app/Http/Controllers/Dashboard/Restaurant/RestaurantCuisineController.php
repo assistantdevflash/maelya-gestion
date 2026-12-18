@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\RestaurantCommande;
 use App\Models\RestaurantCommandeLigne;
 use App\Services\RestaurantService;
+use App\Support\FragmentCuisine;
 use Illuminate\Support\Facades\Auth;
 
 /**
@@ -17,39 +18,44 @@ class RestaurantCuisineController extends Controller
 {
     public function index()
     {
-        $lignes = RestaurantCommandeLigne::query()
-            ->whereIn('statut', ['en_preparation', 'pret'])
-            ->whereHas('commande', fn ($q) => $q->whereIn('statut', ['en_cours', 'servie']))
-            ->with(['commande.tableSalle', 'commande.user'])
-            ->orderBy('envoye_le')
-            ->orderBy('created_at')
-            ->get()
-            ->groupBy('commande_id');
-
-        return view('dashboard.restaurant.cuisine', compact('lignes'));
+        return view('dashboard.restaurant.cuisine', FragmentCuisine::donnees());
     }
 
-    public function statut(RestaurantCommandeLigne $ligne, RestaurantService $service)
+    public function statut(\Illuminate\Http\Request $request, RestaurantCommandeLigne $ligne, RestaurantService $service)
     {
-        $statut = request()->validate([
+        $statut = $request->validate([
             'statut' => ['required', 'in:en_preparation,pret'],
         ])['statut'];
 
         try {
             $service->changerStatutLigne($ligne, $statut, Auth::user());
         } catch (\InvalidArgumentException $e) {
+            if ($request->expectsJson()) {
+                return response()->json(['ok' => false, 'message' => $e->getMessage()], 422);
+            }
+
             return back()->with('error', $e->getMessage());
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json(FragmentCuisine::charge());
         }
 
         return back();
     }
 
-    public function commandePrete(RestaurantCommande $commande, RestaurantService $service)
+    public function commandePrete(\Illuminate\Http\Request $request, RestaurantCommande $commande, RestaurantService $service)
     {
         foreach ($commande->lignes()->where('statut', 'en_preparation')->get() as $ligne) {
             $service->changerStatutLigne($ligne, 'pret', Auth::user());
         }
 
-        return back()->with('success', 'Commande '.$commande->numero.' prête.');
+        $message = 'Commande '.$commande->numero.' prête.';
+
+        if ($request->expectsJson()) {
+            return response()->json(FragmentCuisine::charge($message));
+        }
+
+        return back()->with('success', $message);
     }
 }

@@ -2,10 +2,17 @@
 
 namespace App\Support;
 
+use App\Models\Commande;
 use App\Models\Credit;
 use App\Models\Depense;
+use App\Models\Devis;
+use App\Models\Echeance;
+use App\Models\Produit;
+use App\Models\RendezVous;
 use App\Models\Vente;
 use App\Models\VenteItem;
+use App\Services\FinanceService;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -29,43 +36,41 @@ class FragmentFinances
 
         $periode = $request->input('periode', 'mois');
         [$debutStr, $finStr] = self::getPeriode($periode, $request);
-        $debut = \Carbon\Carbon::parse($debutStr);
-        $fin = \Carbon\Carbon::parse($finStr);
+        $debut = Carbon::parse($debutStr);
+        $fin = Carbon::parse($finStr);
 
         $institutId = session('current_institut_id', Auth::user()->institut_id);
 
         // ── Chaîne de résultat : CA − coût marchandises − dépenses ──
-        $finance   = app(\App\Services\FinanceService::class);
-        $resultat  = $finance->resultat($institutId, $debut->copy()->startOfDay(), $fin->copy()->endOfDay());
+        $finance = app(FinanceService::class);
+        $resultat = $finance->resultat($institutId, $debut->copy()->startOfDay(), $fin->copy()->endOfDay());
 
         // Période précédente de même durée, pour comparer.
-        $duree      = $debut->diffInSeconds($fin) + 1;
-        $precFin    = $debut->copy()->subSecond();
-        $precDebut  = $precFin->copy()->subSeconds($duree - 1);
+        $duree = $debut->diffInSeconds($fin) + 1;
+        $precFin = $debut->copy()->subSecond();
+        $precDebut = $precFin->copy()->subSeconds($duree - 1);
         $resultatPrec = $finance->resultat($institutId, $precDebut, $precFin);
 
         $comparaison = function (int $actuel, int $precedent): ?float {
             return $precedent > 0 ? round(($actuel - $precedent) * 100 / $precedent, 1) : null;
         };
 
-        $totalVentes    = $resultat['ca'];
-        $nbVentes       = $resultat['nb_ventes'];
-        $totalDepenses  = $resultat['depenses'];
-        $benefice       = $resultat['resultat'];
-        $marge          = $resultat['marge_nette'];
+        $totalVentes = $resultat['ca'];
+        $nbVentes = $resultat['nb_ventes'];
+        $totalDepenses = $resultat['depenses'];
+        $benefice = $resultat['resultat'];
+        $marge = $resultat['marge_nette'];
 
-        $encoursCredit  = $finance->encoursCredit($institutId);
+        $encoursCredit = $finance->encoursCredit($institutId);
         $sansJustificatif = $finance->depensesSansJustificatif($institutId, $debut, $fin);
 
         // Valorisation du stock + marge potentielle (basée sur CMP)
-        $produitsValorisation = \App\Models\Produit::where('actif', true)
+        $produitsValorisation = Produit::where('actif', true)
             ->where('stock', '>', 0)
             ->get(['stock', 'cout_moyen_pondere', 'prix_achat', 'prix_vente']);
-        $valeurStock = $produitsValorisation->sum(fn ($p) =>
-            $p->stock * ($p->cout_moyen_pondere ?: $p->prix_achat)
+        $valeurStock = $produitsValorisation->sum(fn ($p) => $p->stock * ($p->cout_moyen_pondere ?: $p->prix_achat)
         );
-        $margePotentielleStock = $produitsValorisation->sum(fn ($p) =>
-            $p->stock * max(0, $p->prix_vente - ($p->cout_moyen_pondere ?: $p->prix_achat))
+        $margePotentielleStock = $produitsValorisation->sum(fn ($p) => $p->stock * max(0, $p->prix_vente - ($p->cout_moyen_pondere ?: $p->prix_achat))
         );
 
         // Répartition dépenses par catégorie
@@ -148,8 +153,8 @@ class FragmentFinances
         $prestationsParCategorie = $regularPresta->concat($librePresta)
             ->groupBy('categorie_nom')
             ->map(fn ($group) => (object) [
-                'categorie_nom'   => $group->first()->categorie_nom,
-                'quantite'         => (int) $group->sum('quantite'),
+                'categorie_nom' => $group->first()->categorie_nom,
+                'quantite' => (int) $group->sum('quantite'),
                 'chiffre_affaires' => (int) $group->sum('chiffre_affaires'),
             ])
             ->sortByDesc('chiffre_affaires')
@@ -195,8 +200,8 @@ class FragmentFinances
         $produitsParCategorie = $regularProduits->concat($libreProduits)
             ->groupBy('categorie_nom')
             ->map(fn ($group) => (object) [
-                'categorie_nom'   => $group->first()->categorie_nom,
-                'quantite'         => (int) $group->sum('quantite'),
+                'categorie_nom' => $group->first()->categorie_nom,
+                'quantite' => (int) $group->sum('quantite'),
                 'chiffre_affaires' => (int) $group->sum('chiffre_affaires'),
             ])
             ->sortByDesc('chiffre_affaires')
@@ -206,11 +211,11 @@ class FragmentFinances
         $joursPrevi = (int) $request->input('jours_previ', 30);
         $joursPrevi = max(7, min(90, $joursPrevi));
 
-        $debutPrevi = \Carbon\Carbon::today();
-        $finPrevi = \Carbon\Carbon::today()->addDays($joursPrevi);
+        $debutPrevi = Carbon::today();
+        $finPrevi = Carbon::today()->addDays($joursPrevi);
 
         // RDV confirmés ou en attente futurs
-        $rdvFuturs = \App\Models\RendezVous::with('prestations')
+        $rdvFuturs = RendezVous::with('prestations')
             ->where('debut_le', '>=', $debutPrevi)
             ->where('debut_le', '<=', $finPrevi)
             ->whereIn('statut', ['confirme', 'en_attente'])
@@ -225,40 +230,40 @@ class FragmentFinances
         $revenusProbables = $revenusPrevu;
 
         // Devis envoyés ou acceptés (non transformés, non refusés)
-        $devisPrevu = \App\Models\Devis::whereIn('statut', ['envoye', 'accepte'])
+        $devisPrevu = Devis::whereIn('statut', ['envoye', 'accepte'])
             ->whereDate('date_expiration', '>=', $debutPrevi)
             ->whereDate('date_expiration', '<=', $finPrevi)
             ->sum('total_ttc');
-        $nbDevisPrevu = \App\Models\Devis::whereIn('statut', ['envoye', 'accepte'])
+        $nbDevisPrevu = Devis::whereIn('statut', ['envoye', 'accepte'])
             ->whereDate('date_expiration', '>=', $debutPrevi)
             ->whereDate('date_expiration', '<=', $finPrevi)
             ->count();
         $revenusPrevu += $devisPrevu;
 
         // Commandes boutique en cours (non livrées, non annulées) — toutes les actives
-        $commandesPrevues = \App\Models\Commande::whereIn('statut', ['nouvelle', 'acceptee', 'en_preparation', 'en_livraison'])
+        $commandesPrevues = Commande::whereIn('statut', ['nouvelle', 'acceptee', 'en_preparation', 'en_livraison'])
             ->sum('total');
-        $nbCommandesPrevues = \App\Models\Commande::whereIn('statut', ['nouvelle', 'acceptee', 'en_preparation', 'en_livraison'])
+        $nbCommandesPrevues = Commande::whereIn('statut', ['nouvelle', 'acceptee', 'en_preparation', 'en_livraison'])
             ->count();
         $revenusPrevu += $commandesPrevues;
 
         // Échéances de crédit client à encaisser sur l'horizon (y compris les
         // retards : c'est de l'argent attendu, pas encore encaissé).
-        $echeancesCredit = \App\Models\Echeance::whereIn('statut', ['en_attente', 'retard'])
+        $echeancesCredit = Echeance::whereIn('statut', ['en_attente', 'retard'])
             ->whereIn('credit_id', Credit::where('statut', '!=', 'solde')->select('id'))
             ->whereDate('date_prevue', '<=', $finPrevi)
             ->get(['date_prevue', 'montant', 'montant_paye']);
 
-        $creditsPrevu       = (int) $echeancesCredit->sum(fn ($e) => max(0, (int) $e->montant - (int) $e->montant_paye));
-        $nbEcheancesPrevu   = $echeancesCredit->count();
+        $creditsPrevu = (int) $echeancesCredit->sum(fn ($e) => max(0, (int) $e->montant - (int) $e->montant_paye));
+        $nbEcheancesPrevu = $echeancesCredit->count();
 
         // ── Classement par degré de certitude ──
         // « Certain » : argent déjà engagé (échéances de crédit, commandes en cours).
         // « Probable » : rendez-vous pris.
         // « Espéré » : devis envoyés, pas encore acceptés.
-        $revenusCertains  = (int) $commandesPrevues + (int) $creditsPrevu;
-        $revenusEsperes   = (int) $devisPrevu;
-        $revenusPrevu     = $revenusCertains + $revenusProbables + $revenusEsperes;
+        $revenusCertains = (int) $commandesPrevues + (int) $creditsPrevu;
+        $revenusEsperes = (int) $devisPrevu;
+        $revenusPrevu = $revenusCertains + $revenusProbables + $revenusEsperes;
 
         // Moyenne quotidienne des ventes des 30 derniers jours (hors crédits non payés)
         $caRecent = Vente::where('statut', 'validee')
@@ -276,9 +281,9 @@ class FragmentFinances
         // On n'ajoute PAS la projection statistique des ventes : elle décrit
         // déjà les RDV, devis, commandes et échéances comptés ci-dessus.
         // L'additionner reviendrait à compter deux fois le même argent.
-        $soldePrevi        = $revenusPrevu - $projectionDepenses;
+        $soldePrevi = $revenusPrevu - $projectionDepenses;
         // Le solde « prudent » ne retient que le certain et le probable.
-        $soldePrudent      = $revenusCertains + $revenusProbables - $projectionDepenses;
+        $soldePrudent = $revenusCertains + $revenusProbables - $projectionDepenses;
 
         // Détail par jour pour graphique
         $jourLabel = [];
@@ -286,13 +291,13 @@ class FragmentFinances
         $jourSorties = [];
 
         // Pré-charger devis et commandes pour le détail journalier
-        $devisJournaliers = \App\Models\Devis::whereIn('statut', ['envoye', 'accepte'])
+        $devisJournaliers = Devis::whereIn('statut', ['envoye', 'accepte'])
             ->whereDate('date_expiration', '>=', $debutPrevi)
             ->whereDate('date_expiration', '<=', $finPrevi)
             ->get(['date_expiration', 'total_ttc']);
 
         // Commandes actives : réparties uniformément sur l'horizon
-        $commandesJournalieres = \App\Models\Commande::whereIn('statut', ['nouvelle', 'acceptee', 'en_preparation', 'en_livraison'])
+        $commandesJournalieres = Commande::whereIn('statut', ['nouvelle', 'acceptee', 'en_preparation', 'en_livraison'])
             ->get(['total']);
         $cmdQuotidien = $commandesJournalieres->sum('total') / $joursPrevi;
 

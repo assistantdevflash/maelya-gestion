@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\User;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 
 /**
@@ -42,7 +43,7 @@ class FragmentEmployes
         ];
     }
 
-    public static function refus(string $message): \Illuminate\Http\JsonResponse
+    public static function refus(string $message): JsonResponse
     {
         return response()->json(['ok' => false, 'message' => $message], 422);
     }

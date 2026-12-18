@@ -300,11 +300,23 @@ public static function genererNumero(string $institutId): string
 ### 2 bis. Formulaires AJAX — motif « fragment serveur »
 Modules équipés : **Prestations** (création / édition / bascule / suppression de
 prestations et de catégories), **Clients** (création / édition / archivage /
-suppression, approuver / rejeter un avis), **Rendez-vous** (confirmer /
-terminer / annuler depuis la liste), **Produits** (modale produit, actions
-groupées, suppression, catégories) et **Devis & Factures** (fiches devis et
-facture : statut, email, transformation, suppression, paiement, relance, pied
-de page, annulation), sans rechargement.
+suppression, approuver / rejeter un avis), **Rendez-vous** (liste + fiche),
+**Produits** (modale produit, actions groupées, suppression, catégories),
+**Devis & Factures** (fiches devis et facture), **Crédits** (fiche et
+paramètres), **Fiche vente** (annulation, avoir, sondage), **Bons de commande**,
+**Commandes boutique** (liste + fiche), **Fournisseurs**, **Employés**,
+**Avis clients**, **Stock** (entrée / correction), **Dépenses** et **Finances**,
+**Inventaire** (validation) et l'écran **Cuisine** (restaurant), sans
+rechargement.
+
+Pour les pages au gabarit simple, préférer le composant générique
+`maelyaAjax.page('[data-xxx-zone]', '[data-xxx-retour]')` (voir plus bas) :
+la vue se résume alors à un bandeau `.maelya-retour`, une zone
+`[data-xxx-zone class="space-y-…"]` qui inclut un partiel `_contenu`, et
+`data-ajax` sur les formulaires. Encore à convertir : codes de réduction,
+fidélité, mes établissements, fiche client, restaurant (commande, salle, menu),
+pressing (dépôt, retraits, tarifs), lavage (file, passage, formules, véhicules,
+abonnements), sport (accueil, cours, formules, abonnement).
 
 **Principe** — le serveur reste seul maître du rendu :
 1. un formulaire marqué `data-ajax` est envoyé en `fetch` (`Accept: application/json`,
@@ -317,6 +329,23 @@ de page, annulation), sans rechargement.
    `html` et affiche `message` (`window.maelyaAjax.message(...)`) ;
 4. en 422 (modale), `errors` est affiché champ par champ dans la modale ;
    en 403 / 419 / 500 / réseau, `message` est affiché tel quel.
+
+**Composant générique** (`resources/js/ajax-crud.js`) :
+```blade
+<div x-data="maelyaAjax.page('[data-xxx-zone]', '[data-xxx-retour]')">
+    <div data-xxx-retour class="maelya-retour" role="status" aria-live="polite"><div class="maelya-retour-interieur"></div></div>
+    <div data-xxx-zone class="space-y-5">@include('dashboard.xxx._contenu')</div>
+</div>
+```
+Il branche par délégation tous les `form[data-ajax]` de la page, lit
+`form.getAttribute('action')` (un champ `name="action"` masque `form.action`),
+ajoute `?fragment=…` si le formulaire porte `data-fragment`, navigue si la
+réponse porte `redirect`, referme la modale désignée par `data-fermer="#id"`,
+remplace la zone par `html` (et met en évidence `cible`), affiche `message`
+dans le bandeau et émet `maelya-ajax-succes` (bubbles) — les modales `x-show`
+s'y abonnent (`@maelya-ajax-succes="show = false"` ou
+`window.addEventListener('maelya-ajax-succes', …)`) pour se refermer.
+`data-selection-requise` empêche l'envoi d'une action groupée sans case cochée.
 
 **Pourquoi ce choix** (plutôt qu'un JSON « métier » + rendu JS) : rien n'est
 réécrit en JavaScript (lignes, badges, compteurs, filtres restent dans Blade),

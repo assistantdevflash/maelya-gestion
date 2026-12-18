@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Credit;
+use Illuminate\Http\JsonResponse;
 
 /**
  * Réponse AJAX de la fiche « Crédit ».
@@ -39,7 +40,7 @@ class FragmentCredit
         ];
     }
 
-    public static function refus(string $message): \Illuminate\Http\JsonResponse
+    public static function refus(string $message): JsonResponse
     {
         return response()->json(['ok' => false, 'message' => $message], 422);
     }

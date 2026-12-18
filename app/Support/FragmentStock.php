@@ -32,11 +32,11 @@ class FragmentStock
         $tousLesProduits = Produit::where('actif', true)->orderBy('nom')->limit(500)->get(['id', 'nom']);
 
         $agregat = Produit::where('actif', true)
-            ->selectRaw("
+            ->selectRaw('
                 COALESCE(SUM(stock * COALESCE(NULLIF(cout_moyen_pondere, 0), prix_achat, 0)), 0) as valeur,
                 SUM(CASE WHEN COALESCE(NULLIF(cout_moyen_pondere, 0), prix_achat, 0) > 0 THEN 1 ELSE 0 END) as valorises,
                 SUM(CASE WHEN COALESCE(NULLIF(cout_moyen_pondere, 0), prix_achat, 0) <= 0 THEN 1 ELSE 0 END) as sans_cout
-            ")
+            ')
             ->first();
 
         $valeurStock = (int) ($agregat->valeur ?? 0);
