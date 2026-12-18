@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Dashboard\Sport;
 
 use App\Http\Controllers\Controller;
 use App\Models\SportFormule;
+use App\Support\FragmentPage;
 use App\Services\SportService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -12,6 +13,16 @@ use Illuminate\Validation\ValidationException;
 class SportFormuleController extends Controller
 {
     public function index(Request $request)
+    {
+        return view('dashboard.sport.formules', self::donnees($request));
+    }
+
+    /**
+     * Variables de la page « Formules » (page et fragment AJAX).
+     *
+     * @return array<string, mixed>
+     */
+    public static function donnees(Request $request): array
     {
         $formules = SportFormule::orderBy('ordre')->orderBy('prix')->get();
 
@@ -24,8 +35,21 @@ class SportFormuleController extends Controller
         // en existe une (même retirée), on n'en propose plus la création.
         $seanceExistante = $formules->firstWhere('type', 'seance');
 
-        return view('dashboard.sport.formules', compact(
-            'formules', 'tarifUnitaire', 'seancesActives', 'seanceExistante'
+        return compact('formules', 'tarifUnitaire', 'seancesActives', 'seanceExistante');
+    }
+
+    /** Fragment de la page Formules (AJAX) ou redirection + flash. */
+    private function repondre(Request $request, string $message, ?string $cible = null, string $etat = 'modifiee'): \Symfony\Component\HttpFoundation\Response
+    {
+        if (! $request->expectsJson()) {
+            return back()->with('success', $message);
+        }
+
+        return response()->json(FragmentPage::charge(
+            'dashboard.sport._formules',
+            self::donnees($request),
+            $message,
+            $cible ? FragmentPage::cible('formule', $cible, $etat) : null
         ));
     }
 
@@ -36,7 +60,9 @@ class SportFormuleController extends Controller
 
         SportFormule::create($data + ['institut_id' => session('current_institut_id', $request->user()->institut_id)]);
 
-        return back()->with('success', 'Formule « '.$data['nom'].' » ajoutée.');
+        $formule = SportFormule::where('nom', $data['nom'])->orderByDesc('created_at')->first();
+
+        return $this->repondre($request, 'Formule « '.$data['nom'].' » ajoutée.', $formule?->id, 'nouvelle');
     }
 
     public function update(Request $request, SportFormule $formule)
@@ -46,26 +72,27 @@ class SportFormuleController extends Controller
 
         $formule->update($data);
 
-        return back()->with('success', 'Formule mise à jour.');
+        return $this->repondre($request, 'Formule mise à jour.', $formule->id);
     }
 
-    public function basculer(SportFormule $formule)
+    public function basculer(Request $request, SportFormule $formule)
     {
         $formule->actif = ! $formule->actif;
         $formule->save();
 
-        return back()->with('success', $formule->actif ? 'Formule proposée au comptoir.' : 'Formule retirée du comptoir.');
+        return $this->repondre($request, $formule->actif ? 'Formule proposée au comptoir.' : 'Formule retirée du comptoir.', $formule->id);
     }
 
-    public function destroy(SportFormule $formule)
+    public function destroy(Request $request, SportFormule $formule)
     {
         if ($formule->abonnements()->exists()) {
-            return back()->with('error', 'Cette formule a déjà été vendue : désactivez-la au lieu de la supprimer.');
+            return $request->expectsJson() ? FragmentPage::refus('Cette formule a déjà été vendue : désactivez-la au lieu de la supprimer.') : back()->with('error', 'Cette formule a déjà été vendue : désactivez-la au lieu de la supprimer.');
         }
 
+        $id = $formule->id;
         $formule->delete();
 
-        return back()->with('success', 'Formule supprimée.');
+        return $this->repondre($request, 'Formule supprimée.', $id);
     }
 
     /**

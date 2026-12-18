@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Dashboard\Sport;
 
 use App\Http\Controllers\Controller;
 use App\Models\SportAbonnement;
+use App\Support\FragmentPage;
 use App\Models\SportFormule;
 use App\Models\SportMembre;
 use App\Services\SportAbonnementPdfService;
@@ -94,11 +95,35 @@ class SportAbonnementController extends Controller
 
     public function show(SportAbonnement $abonnement)
     {
+        return view('dashboard.sport.abonnements.show', self::donneesShow($abonnement));
+    }
+
+    /**
+     * Variables de la fiche abonnement (page et fragment AJAX).
+     *
+     * @return array<string, mixed>
+     */
+    public static function donneesShow(SportAbonnement $abonnement): array
+    {
         $abonnement->load(['membre.client', 'formule', 'credit.echeances', 'credit.paiements', 'vente']);
 
         $passages = $abonnement->passages()->latest('date_entree')->limit(30)->get();
 
-        return view('dashboard.sport.abonnements.show', compact('abonnement', 'passages'));
+        return compact('abonnement', 'passages');
+    }
+
+    /** Fragment de la fiche abonnement (AJAX) ou redirection + flash. */
+    private function fragment(Request $request, SportAbonnement $abonnement, string $message): \Symfony\Component\HttpFoundation\Response
+    {
+        if (! $request->expectsJson()) {
+            return back()->with('success', $message);
+        }
+
+        return response()->json(FragmentPage::charge(
+            'dashboard.sport.abonnements._show',
+            self::donneesShow($abonnement->fresh()),
+            $message
+        ));
     }
 
     /** Fiche A4 remise au membre (imprimable ou téléchargeable). */
@@ -124,10 +149,10 @@ class SportAbonnementController extends Controller
                 $request->user()
             );
         } catch (\InvalidArgumentException $e) {
-            return back()->with('error', $e->getMessage());
+            return $request->expectsJson() ? FragmentPage::refus($e->getMessage()) : back()->with('error', $e->getMessage());
         }
 
-        return back()->with('success', 'Encaissement enregistré (vente '.$vente->numero.').');
+        return $this->fragment($request, $abonnement, 'Encaissement enregistré (vente '.$vente->numero.').');
     }
 
     public function renouveler(Request $request, SportAbonnement $abonnement, SportService $service)
@@ -144,28 +169,38 @@ class SportAbonnementController extends Controller
         try {
             $nouveau = $service->renouveler($abonnement, $data, $request->user());
         } catch (\InvalidArgumentException $e) {
-            return back()->with('error', $e->getMessage());
+            return $request->expectsJson() ? FragmentPage::refus($e->getMessage()) : back()->with('error', $e->getMessage());
         }
 
-        return redirect()->route('dashboard.sport.abonnements.show', $nouveau)
-            ->with('success', 'Abonnement renouvelé jusqu’au '.($nouveau->date_fin?->format('d/m/Y') ?? '—').'.');
+        $message = 'Abonnement renouvelé jusqu’au '.($nouveau->date_fin?->format('d/m/Y') ?? '—').'.';
+
+        if ($request->expectsJson()) {
+            // Le renouvellement crée un NOUVEL abonnement : on navigue vers sa fiche.
+            return response()->json([
+                'ok' => true,
+                'message' => $message,
+                'redirect' => route('dashboard.sport.abonnements.show', $nouveau),
+            ]);
+        }
+
+        return redirect()->route('dashboard.sport.abonnements.show', $nouveau)->with('success', $message);
     }
 
-    public function basculer(SportAbonnement $abonnement, SportService $service)
+    public function basculer(Request $request, SportAbonnement $abonnement, SportService $service)
     {
         try {
             $service->basculerStatut($abonnement);
         } catch (\InvalidArgumentException $e) {
-            return back()->with('error', $e->getMessage());
+            return $request->expectsJson() ? FragmentPage::refus($e->getMessage()) : back()->with('error', $e->getMessage());
         }
 
-        return back()->with('success', $abonnement->statut === 'actif' ? 'Abonnement réactivé.' : 'Abonnement suspendu.');
+        return $this->fragment($request, $abonnement, $abonnement->statut === 'actif' ? 'Abonnement réactivé.' : 'Abonnement suspendu.');
     }
 
-    public function annuler(SportAbonnement $abonnement, SportService $service)
+    public function annuler(Request $request, SportAbonnement $abonnement, SportService $service)
     {
         $service->annulerAbonnement($abonnement);
 
-        return back()->with('success', 'Abonnement annulé.');
+        return $this->fragment($request, $abonnement, 'Abonnement annulé.');
     }
 }
