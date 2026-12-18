@@ -3,8 +3,9 @@
          @open-prestation.window="ouvrirCreation()"
          @open-prestation-with-cat.window="ouvrirCreationDansCategorie($event.detail.categorieId)"
          @edit-prestation.window="ouvrirEdition($event.detail)">
-        {{-- Message d'action (succès / erreur) : reste hors de la zone, sinon il disparaîtrait au re-rendu --}}
-        <div data-prestations-retour class="hidden mb-4" role="status" aria-live="polite"></div>
+        {{-- Message d'action (succès / erreur) : reste hors de la zone, sinon il disparaîtrait au re-rendu.
+             Replié à 0 (`maelya-retour`), il pousse la page en douceur quand il s'affiche. --}}
+        <div data-prestations-retour class="maelya-retour" role="status" aria-live="polite"><div class="maelya-retour-interieur"></div></div>
         {{-- La zone porte elle-même l'espacement des sections : ses enfants sont
              remplacés en bloc à chaque mutation. --}}
         <div data-prestations-zone class="space-y-5">

@@ -113,8 +113,37 @@ export async function envoyer(url, { body = null, method = 'POST' } = {}) {
     return { ok: true, status: reponse.status, data, message: data.message || '' };
 }
 
+/** Durée de l'animation de dépliage/repliage (accord avec `.maelya-retour`). */
+const DUREE_RETOUR = 260;
+
+/**
+ * Prépare le conteneur animé et renvoie son contenu interne.
+ *
+ * Le conteneur (`class="maelya-retour"`) est un `grid` dont la ligne passe de
+ * `0fr` à `1fr` : replié il ne prend aucune place, déployé il pousse la suite
+ * de la page. Un conteneur qui ne porte pas encore la classe est converti à la
+ * volée pour que l'appel reste unique.
+ */
+function conteneurRetour(conteneur) {
+    conteneur.classList.add('maelya-retour');
+    conteneur.classList.remove('hidden');
+
+    let interieur = conteneur.querySelector(':scope > .maelya-retour-interieur');
+
+    if (! interieur) {
+        interieur = document.createElement('div');
+        interieur.className = 'maelya-retour-interieur';
+        conteneur.appendChild(interieur);
+    }
+
+    return interieur;
+}
+
 /**
  * Affiche un message d'action au-dessus de la zone (succès ou erreur).
+ *
+ * L'apparition et la disparition animent la hauteur : les éléments en dessous
+ * remontent et redescendent au lieu de sauter.
  *
  * @param {HTMLElement|null} conteneur
  * @param {string} texte
@@ -124,7 +153,10 @@ export function message(conteneur, texte, type = 'success') {
     if (! conteneur || ! texte) return;
 
     clearTimeout(conteneur._minuteur);
-    conteneur.innerHTML = '';
+    clearTimeout(conteneur._nettoyage);
+
+    const interieur = conteneurRetour(conteneur);
+    interieur.innerHTML = '';
 
     const alerte = document.createElement('div');
     alerte.className = (type === 'error' ? 'alert-error' : 'alert-success') + ' animate-slide-down';
@@ -134,24 +166,32 @@ export function message(conteneur, texte, type = 'success') {
     texteElement.className = 'flex-1';
     texteElement.textContent = texte;
 
-    const fermer = document.createElement('button');
-    fermer.type = 'button';
-    fermer.className = 'flex-shrink-0 opacity-70 transition-opacity hover:opacity-100';
-    fermer.setAttribute('aria-label', 'Fermer le message');
-    fermer.textContent = '✕';
-    fermer.addEventListener('click', () => {
-        conteneur.classList.add('hidden');
-        conteneur.innerHTML = '';
-    });
+    const boutonFermer = document.createElement('button');
+    boutonFermer.type = 'button';
+    boutonFermer.className = 'flex-shrink-0 opacity-70 transition-opacity hover:opacity-100';
+    boutonFermer.setAttribute('aria-label', 'Fermer le message');
+    boutonFermer.textContent = '✕';
 
-    alerte.append(texteElement, fermer);
-    conteneur.appendChild(alerte);
-    conteneur.classList.remove('hidden');
+    alerte.append(texteElement, boutonFermer);
+    interieur.appendChild(alerte);
+
+    const fermer = () => {
+        conteneur.classList.remove('ouverte');
+        // Le contenu n'est vidé qu'une fois replié (sinon le message
+        // disparaîtrait d'un coup au lieu de laisser remonter la page).
+        conteneur._nettoyage = setTimeout(() => {
+            interieur.innerHTML = '';
+        }, DUREE_RETOUR + 40);
+    };
+
+    boutonFermer.addEventListener('click', fermer);
+
+    // Reflow : sans lui, un conteneur tout juste replié passerait directement à
+    // sa hauteur finale et la transition ne serait pas jouée.
+    void conteneur.offsetHeight;
+    conteneur.classList.add('ouverte');
 
     if (type !== 'error') {
-        conteneur._minuteur = setTimeout(() => {
-            conteneur.classList.add('hidden');
-            conteneur.innerHTML = '';
-        }, 5000);
+        conteneur._minuteur = setTimeout(fermer, 5000);
     }
 }

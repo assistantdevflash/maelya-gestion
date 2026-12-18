@@ -1056,3 +1056,33 @@ form.is-submitting button.btn-submit {
 .contenu-riche blockquote { @apply border-l-4 border-gray-200 dark:border-slate-600 pl-3 italic mb-2; }
 .contenu-riche a { @apply underline break-words; }
 .contenu-riche strong { @apply font-semibold; }
+
+/* ─── Bandeau de message d'une action AJAX ──────────────────────────────────
+   Le conteneur est toujours dans le flux : replié à 0 (grid 0fr + contenu
+   masqué) il ne prend aucune place, déployé il pousse la suite de la page.
+   `grid-template-rows` s'anime de 0fr à 1fr : pas de hauteur à mesurer en JS,
+   et les éléments en dessous remontent/redescendent en douceur. */
+.maelya-retour {
+    display: grid;
+    grid-template-rows: 0fr;
+    margin-bottom: 0;
+    transition:
+        grid-template-rows 260ms cubic-bezier(0.4, 0, 0.2, 1),
+        margin-bottom 260ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.maelya-retour.ouverte {
+    grid-template-rows: 1fr;
+    margin-bottom: 1.25rem;
+}
+
+.maelya-retour > .maelya-retour-interieur {
+    overflow: hidden;
+    min-height: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .maelya-retour {
+        transition: none;
+    }
+}

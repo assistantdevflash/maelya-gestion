@@ -360,7 +360,9 @@ class PrestationsAjaxTest extends TestCase
 
         // La zone porte l'espacement des sections (sinon tout s'affiche collé).
         $reponse->assertSee('data-prestations-zone class="space-y-5"', false);
-        $reponse->assertSee('data-prestations-retour', false);
+        // Bandeau de message replié à 0 tant qu'il est vide (dépliage animé).
+        $reponse->assertSee('data-prestations-retour class="maelya-retour"', false);
+        $reponse->assertSee('maelya-retour-interieur', false);
         $reponse->assertSee('x-data="prestationsPage"', false);
         $reponse->assertSee('data-ajax', false);
         // Le fragment partagé est bien celui de la page.
