@@ -367,8 +367,8 @@ class CommandeController extends Controller
                 : back()->with('error', $message);
         }
 
-        $message = $traitees . ' '
-            . \App\Helpers\TexteHelper::pluriel($traitees, 'commande traitée', 'commandes traitées') . '.';
+        // `pluriel()` préfixe déjà le nombre (« 1 commande traitée »).
+        $message = \App\Helpers\TexteHelper::pluriel($traitees, 'commande traitée', 'commandes traitées') . '.';
 
         if ($request->expectsJson()) {
             return response()->json(FragmentCommande::chargeIndex($request, $message));

@@ -232,6 +232,26 @@ export function message(conteneur, texte, type = 'success') {
 }
 
 /**
+ * `FormData` d'un formulaire, bouton de soumission inclus.
+ *
+ * `new FormData(form)` ignore le bouton qui a soumis : un
+ * `<button name="action" value="accepter">` disparaissait de la requête.
+ * `new FormData(form, submitter)` le prend en compte ; le repli couvre les
+ * navigateurs qui ne connaissent pas le second argument.
+ */
+function donneesFormulaire(form, submitter) {
+    if (! submitter) return new FormData(form);
+
+    try {
+        return new FormData(form, submitter);
+    } catch (e) {
+        const donnees = new FormData(form);
+        if (submitter.name) donnees.append(submitter.name, submitter.value);
+        return donnees;
+    }
+}
+
+/**
  * Composant Alpine générique d'une page « fragment serveur ».
  *
  *   <div x-data="maelyaAjax.page('[data-credits-zone]', '[data-credits-retour]')">
@@ -262,11 +282,13 @@ export function page(zoneSelector, retourSelector, options = {}) {
                 if (! (form instanceof HTMLFormElement) || ! form.hasAttribute('data-ajax')) return;
 
                 e.preventDefault();
-                this.envoyer(form);
+                // Le bouton qui a soumis (`name="action"` des actions groupées)
+                // ne fait pas partie de `new FormData(form)` : on le transmet.
+                this.envoyer(form, e.submitter || null);
             });
         },
 
-        async envoyer(form) {
+        async envoyer(form, submitter = null) {
             if (this.enCours) return;
 
             // Actions groupées : rien à envoyer tant qu'aucune ligne n'est cochée.
@@ -275,6 +297,11 @@ export function page(zoneSelector, retourSelector, options = {}) {
             }
 
             this.enCours = true;
+
+            // ⚠️ Le corps est construit AVANT de désactiver le bouton : un
+            // contrôle désactivé est exclu du FormData, le bouton `name="action"`
+            // disparaissait donc des actions groupées.
+            const donnees = donneesFormulaire(form, submitter);
 
             const bouton = form.querySelector('button[type="submit"], button:not([type])');
             if (bouton) bouton.disabled = true;
@@ -289,7 +316,7 @@ export function page(zoneSelector, retourSelector, options = {}) {
                 url = cible.href;
             }
 
-            const resultat = await window.maelyaAjax.envoyer(url, { body: new FormData(form) });
+            const resultat = await window.maelyaAjax.envoyer(url, { body: donnees });
 
             if (bouton) bouton.disabled = false;
             this.enCours = false;

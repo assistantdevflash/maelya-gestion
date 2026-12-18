@@ -450,6 +450,41 @@ class OptimisationAjaxLot1Test extends TestCase
         $this->assertStringContainsString('Commandes boutique', $html);
     }
 
+    public function test_actions_groupees_de_la_liste_renvoient_la_liste_et_le_bon_message(): void
+    {
+        Mail::fake();
+        $commande = $this->commande(['statut' => 'nouvelle']);
+
+        $reponse = $this->actingAs($this->admin)
+            ->post(route('dashboard.boutique.commandes.actions-groupees'), [
+                'ids' => [$commande->id],
+                'action' => 'accepter',
+            ], self::JSON);
+
+        $reponse->assertOk()
+            ->assertJsonPath('ok', true)
+            // `pluriel()` porte déjà le nombre : pas de « 1 1 commande traitée ».
+            ->assertJsonPath('message', '1 commande traitée.');
+
+        $this->assertSame('acceptee', $commande->fresh()->statut);
+        $this->assertStringContainsString('data-commande="'.$commande->id.'"', $reponse->json('html'));
+    }
+
+    public function test_les_boutons_d_action_groupee_portent_le_champ_action(): void
+    {
+        $this->commande(['statut' => 'nouvelle']);
+
+        $html = $this->actingAs($this->admin)
+            ->get(route('dashboard.boutique.commandes.index'))
+            ->assertOk()
+            ->getContent();
+
+        // `new FormData(form)` ignore le bouton de soumission : le helper JS le
+        // transmet explicitement (`e.submitter`), encore faut-il qu'il soit nommé.
+        $this->assertMatchesRegularExpression('/<button type="submit" name="action" value="accepter"/', $html);
+        $this->assertMatchesRegularExpression('/<button type="submit" name="action" value="refuser"/', $html);
+    }
+
     public function test_commande_transition_interdite_renvoie_422_en_json(): void
     {
         $commande = $this->commande(['statut' => 'nouvelle']);
