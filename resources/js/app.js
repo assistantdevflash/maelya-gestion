@@ -3,6 +3,7 @@
 import caisseApp, { selecteurClient } from './caisse';
 import { toasts, ficheProspect, ligneRelance } from './commercial';
 import { formaterPlaque, masquerPlaque, initialiserMasquePlaques } from './plaque';
+import * as ajaxCrud from './ajax-crud';
 
 // Expose les composants Alpine de la caisse
 window.caisseApp = caisseApp;
@@ -16,6 +17,9 @@ window.ligneRelance = ligneRelance;
 // Masque des plaques d'immatriculation (module lavage auto).
 window.formaterPlaque = formaterPlaque;
 window.masquerPlaque = masquerPlaque;
+
+// Formulaires AJAX — motif « fragment serveur » (voir resources/js/ajax-crud.js)
+window.maelyaAjax = ajaxCrud;
 
 // Les formulaires injectés après le chargement (modales, Alpine) sont pris en
 // charge via `window.masquerPlaque`.

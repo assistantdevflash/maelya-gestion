@@ -297,6 +297,50 @@ public static function genererNumero(string $institutId): string
 <div x-data="galerieManager({ images: {{ json_encode($imagesData) }}, ... })">
 ```
 
+### 2 bis. Formulaires AJAX — motif « fragment serveur »
+Lot pilote : page **Prestations** (création / édition / bascule / suppression de
+prestations et de catégories, sans rechargement).
+
+**Principe** — le serveur reste seul maître du rendu :
+1. un formulaire marqué `data-ajax` est envoyé en `fetch` (`Accept: application/json`,
+   `X-CSRF-TOKEN`) par `window.maelyaAjax.envoyer(url, { body })`
+   (`resources/js/ajax-crud.js`, exposé dans `app.js`) ;
+2. la route répond la **même chose qu'au rendu initial** — mêmes règles de
+   validation, mêmes messages `lang/fr/validation.php` — mais en JSON :
+   `{ ok, message, html, … }` où `html` est le fragment Blade re-rendu ;
+3. en cas de succès, la page remplace la zone (`[data-prestations-zone]`) par
+   `html` et affiche `message` (`window.maelyaAjax.message(...)`) ;
+4. en 422 (modale), `errors` est affiché champ par champ dans la modale ;
+   en 403 / 419 / 500 / réseau, `message` est affiché tel quel.
+
+**Pourquoi ce choix** (plutôt qu'un JSON « métier » + rendu JS) : rien n'est
+réécrit en JavaScript (lignes, badges, compteurs, filtres restent dans Blade),
+aucun message de validation n'est dupliqué, et le site fonctionne sans
+JavaScript (les contrôleurs gardent la redirection + flash si la requête n'est
+pas JSON : toutes les actions se replient sur le comportement historique).
+
+**Points d'attention :**
+- `src/Support/FragmentPrestations.php` porte les données de la page
+  (`donnees()`) et la charge utile (`charge()`) — la vue et le fragment
+  partagent exactement les mêmes variables ;
+- les filtres de la page (`search`, `categorie_id`) sont renvoyés dans l'URL de
+  la mutation (query string conservée) : la liste re-rendue reste filtrée ;
+- aucune `session()->flash()` sur le chemin JSON : elle s'afficherait au
+  prochain rechargement (message « fantôme ») ;
+- la modale de confirmation globale (`layouts/dashboard.blade.php`,
+  `proceed()`) utilise `form.requestSubmit()` : `form.submit()` ne déclenche
+  pas l'événement `submit`, les formulaires `data-ajax` n'auraient pas été
+  interceptés. Elle se ferme aussi immédiatement (aucune navigation) ;
+- le message d'action (`[data-prestations-retour]`, `aria-live`) est **hors**
+  de la zone remplacée ; le composant Alpine `prestationsPage` est enregistré
+  dans `@push('scripts')` (avant `alpine-app.js`, comme le module restaurant) ;
+- `AbonnementActif` renvoie déjà un 403 JSON aux requêtes JSON (mode lecture
+  seule) : le message s'affiche dans le bandeau d'erreur, sans rechargement.
+
+**Ne pas généraliser sans le prévoir :** téléchargements (PDF/CSV) et
+impressions restent en `GET` classique ; un `fetch` qui suit une redirection
+vers `/login` renvoie du HTML en 200 (détecté par `ajax-crud.js`).
+
 ### 3. Formulaires Imbriqués (DANGER !)
 **BUG CRITIQUE CORRIGÉ :** Ne JAMAIS imbriquer `<form>` dans `<form>`.
 

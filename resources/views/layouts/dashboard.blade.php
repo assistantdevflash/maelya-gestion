@@ -1371,9 +1371,29 @@
             });
         },
         proceed() {
-            if (this.processing) return;
+            if (this.processing || ! this.formId) return;
             this.processing = true;
-            if (this.formId) document.getElementById(this.formId).submit();
+
+            const form = document.getElementById(this.formId);
+            if (! form) {
+                this.show = false;
+                this.processing = false;
+                return;
+            }
+
+            // `requestSubmit` déclenche l'événement `submit` : les formulaires
+            // `data-ajax` (et tout gestionnaire de soumission) sont interceptés,
+            // là où `form.submit()` passait directement au navigateur.
+            if (typeof form.requestSubmit === 'function') {
+                form.requestSubmit();
+            } else {
+                form.submit();
+            }
+
+            // Fermeture immédiate : sans navigation (AJAX), la modale resterait
+            // ouverte avec son indicateur de traitement.
+            this.show = false;
+            this.processing = false;
         }
      }"
      x-show="show" x-cloak class="modal-backdrop z-[60]" @keydown.escape.window="show = false" @click.self="show = false">
