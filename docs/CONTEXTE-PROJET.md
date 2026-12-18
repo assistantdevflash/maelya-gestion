@@ -298,8 +298,9 @@ public static function genererNumero(string $institutId): string
 ```
 
 ### 2 bis. Formulaires AJAX — motif « fragment serveur »
-Lot pilote : page **Prestations** (création / édition / bascule / suppression de
-prestations et de catégories, sans rechargement).
+Modules équipés : **Prestations** (création / édition / bascule / suppression de
+prestations et de catégories) et **Clients** (création / édition / archivage /
+suppression, approuver / rejeter un avis), sans rechargement.
 
 **Principe** — le serveur reste seul maître du rendu :
 1. un formulaire marqué `data-ajax` est envoyé en `fetch` (`Accept: application/json`,
@@ -320,9 +321,16 @@ JavaScript (les contrôleurs gardent la redirection + flash si la requête n'est
 pas JSON : toutes les actions se replient sur le comportement historique).
 
 **Points d'attention :**
-- `src/Support/FragmentPrestations.php` porte les données de la page
-  (`donnees()`) et la charge utile (`charge()`) — la vue et le fragment
-  partagent exactement les mêmes variables ;
+- `app/Support/FragmentPrestations.php` et `app/Support/FragmentClients.php`
+  portent les données de la page (`donnees()`) et la charge utile (`charge()`)
+  — la vue et le fragment partagent exactement les mêmes variables ;
+- un formulaire `data-ajax` peut porter `data-fragment="clients"` : l'action
+  `avis.approuver` / `avis.rejeter`, commune à la page Clients (onglet Avis) et
+  à la page Avis autonome, ne renvoie le fragment Clients que dans ce cas
+  (`?fragment=clients`) — la page autonome garde sa redirection ;
+- dans une page à deux vues (Clients : grille + tableau), la même entité existe
+  deux fois : `surligner()` met en évidence **toutes** les occurrences et ne
+  fait défiler que la visible ;
 - les filtres de la page (`search`, `categorie_id`) sont renvoyés dans l'URL de
   la mutation (query string conservée) : la liste re-rendue reste filtrée ;
 - aucune `session()->flash()` sur le chemin JSON : elle s'afficherait au

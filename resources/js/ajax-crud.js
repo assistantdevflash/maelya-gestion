@@ -122,21 +122,29 @@ export async function envoyer(url, { body = null, method = 'POST' } = {}) {
 export function surligner(zone, cible) {
     if (! zone || ! cible || ! cible.type || ! cible.id) return;
 
-    const element = zone.querySelector(`[data-${cible.type}="${cible.id}"]`);
+    // Un même élément peut exister dans plusieurs vues (grille + tableau) :
+    // on met en évidence chaque occurrence, seule la visible défile.
+    const elements = zone.querySelectorAll(`[data-${cible.type}="${cible.id}"]`);
 
-    if (! element) return;
+    if (! elements.length) return;
 
     const classe = cible.etat === 'nouvelle' ? 'maelya-ligne-nouvelle' : 'maelya-ligne-modifiee';
 
-    element.classList.add(classe);
-    element.addEventListener('animationend', () => element.classList.remove(classe), { once: true });
+    elements.forEach((element) => {
+        element.classList.add(classe);
+        element.addEventListener('animationend', () => element.classList.remove(classe), { once: true });
+    });
+
+    const visible = Array.from(elements).find((element) => element.offsetParent !== null);
+
+    if (! visible) return;
 
     // Ligne hors de l'écran (liste longue) : on l'amène au centre pour que
     // l'animation soit vue.
-    const rect = element.getBoundingClientRect();
+    const rect = visible.getBoundingClientRect();
     if (rect.top < 0 || rect.bottom > window.innerHeight) {
         const doux = ! window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        element.scrollIntoView({ block: 'center', behavior: doux ? 'smooth' : 'auto' });
+        visible.scrollIntoView({ block: 'center', behavior: doux ? 'smooth' : 'auto' });
     }
 }
 

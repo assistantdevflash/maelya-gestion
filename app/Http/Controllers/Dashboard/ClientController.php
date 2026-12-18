@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Client;
 use App\Models\CodeReduction;
 use App\Models\Vente;
+use App\Support\FragmentClients;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
@@ -19,80 +20,7 @@ class ClientController extends Controller
 
     public function index(Request $request)
     {
-        $search        = $request->input('q');
-        $segment       = $request->input('segment'); // nouveau | fidele | vip | inactif
-        $pointsMin     = $request->integer('points_min');
-        $moisAnniv     = $request->input('mois_anniv'); // 01..12
-        $inactifJours  = $request->integer('inactif_jours'); // ex: 90
-
-        $clients = Client::query()
-            ->withCount('ventes')
-            ->withMax(['ventes as derniere_vente_le' => fn ($q) => $q->where('statut', 'validee')], 'created_at')
-            ->when($search, fn ($q) => $q->recherche($search))
-            ->when($pointsMin > 0, fn ($q) => $q->where('points_fidelite', '>=', $pointsMin))
-            ->when($moisAnniv, fn ($q) => $q->whereNotNull('date_naissance')
-                ->where('date_naissance', 'like', $moisAnniv . '-%'))
-            ->when($segment === 'nouveau', fn ($q) => $q->where('created_at', '>=', now()->subDays(30)))
-            ->when($segment === 'fidele', fn ($q) => $q
-                ->whereHas('ventes', fn ($q2) => $q2->where('statut', 'validee'), '>=', 3)
-                ->whereHas('ventes', fn ($q2) => $q2->where('statut', 'validee'), '<', 10))
-            ->when($segment === 'vip', fn ($q) => $q
-                ->whereHas('ventes', fn ($q2) => $q2->where('statut', 'validee'), '>=', 10))
-            ->when($segment === 'inactif' || $inactifJours > 0, function ($q) use ($inactifJours) {
-                $jours = $inactifJours > 0 ? $inactifJours : 90;
-                $q->whereDoesntHave('ventes', function ($q2) use ($jours) {
-                    $q2->where('statut', 'validee')
-                       ->where('created_at', '>=', now()->subDays($jours));
-                });
-            })
-            ->orderBy('prenom')
-            ->paginate(25)
-            ->withQueryString();
-
-        // Clients fêtant leur anniversaire aujourd'hui sans cadeau déjà créé
-        $cadeauClientIds = CodeReduction::withoutGlobalScopes()
-            ->where('institut_id', $this->institutId())
-            ->where('code', 'like', 'ANNIV-%')
-            ->whereDate('date_debut', now()->toDateString())
-            ->pluck('client_id')
-            ->toArray();
-
-        $anniversairesAujourdhui = Client::where('actif', true)
-            ->where('date_naissance', now()->format('m-d'))
-            ->whereNotIn('id', $cadeauClientIds)
-            ->take(50)
-            ->get();
-
-        $statutAvis = $request->input('statut_avis');
-        $avis = \App\Models\AvisClient::query()
-            ->with(['rdv.prestations'])
-            ->whereNotNull('repondu_le')
-            ->when($statutAvis, fn ($q) => $q->where('statut', $statutAvis))
-            ->orderByDesc('repondu_le')
-            ->paginate(25)
-            ->withQueryString();
-
-        // KPIs globaux (tous les clients, pas seulement la page courante).
-        // Mis en cache 5 min : ce sont 3 sous-requêtes corrélées (whereHas /
-        // whereDoesntHave) exécutées à chaque affichage de la liste.
-        $iid = $this->institutId();
-        $kpis = \Illuminate\Support\Facades\Cache::remember(
-            'clients_kpis_' . $iid,
-            now()->addMinutes(5),
-            fn () => [
-                'total'  => Client::count(),
-                'vip'    => Client::whereHas('ventes', fn ($q) => $q->where('statut', 'validee'), '>=', 10)->count(),
-                'inactif' => Client::whereDoesntHave('ventes', fn ($q) => $q->where('statut', 'validee')->where('created_at', '>=', now()->subDays(90)))->count(),
-                'anniv'  => Client::whereNotNull('date_naissance')->where('date_naissance', 'like', now()->format('m') . '-%')->count(),
-            ]
-        );
-
-        $totalClients   = $kpis['total'];
-        $vipTotal       = $kpis['vip'];
-        $inactifTotal   = $kpis['inactif'];
-        $annivMoisTotal = $kpis['anniv'];
-
-        return view('dashboard.clients.index', compact('clients', 'search', 'anniversairesAujourdhui', 'avis', 'statutAvis', 'totalClients', 'vipTotal', 'inactifTotal', 'annivMoisTotal'));
+        return view('dashboard.clients.index', FragmentClients::donnees($request));
     }
 
     public function create()
@@ -137,16 +65,29 @@ class ClientController extends Controller
             $data['email'] ?? null
         );
         if ($existing) {
-            return back()->withInput()
-                ->with('error', "Un client existe déjà avec ce téléphone ou email : {$existing->nom_complet}.");
+            $message = "Un client existe déjà avec ce téléphone ou email : {$existing->nom_complet}.";
+
+            if ($request->expectsJson()) {
+                return response()->json(['ok' => false, 'message' => $message], 422);
+            }
+
+            return back()->withInput()->with('error', $message);
         }
 
-        Client::create($data);
+        $client = Client::create($data);
 
         // Le nombre de clients / VIP / inactifs est mis en cache : on l'invalide
         // immédiatement pour que les compteurs restent justes.
         \Illuminate\Support\Facades\Cache::forget('clients_kpis_' . $this->institutId());
         DashboardController::purgerCache();
+
+        if ($request->expectsJson()) {
+            return response()->json(FragmentClients::charge(
+                $request,
+                'Client ajouté avec succès.',
+                FragmentClients::cibleClient($client->id, 'nouvelle')
+            ));
+        }
 
         return redirect()->route('dashboard.clients.index')
             ->with('success', 'Client ajouté avec succès.');
@@ -400,19 +341,32 @@ class ClientController extends Controller
             })->first();
 
         if ($existing) {
-            return back()->withInput()
-                ->with('error', "Ce téléphone ou email est déjà utilisé par : {$existing->nom_complet}.");
+            $message = "Ce téléphone ou email est déjà utilisé par : {$existing->nom_complet}.";
+
+            if ($request->expectsJson()) {
+                return response()->json(['ok' => false, 'message' => $message], 422);
+            }
+
+            return back()->withInput()->with('error', $message);
         }
 
         $client->update($data);
 
         DashboardController::purgerCache();
 
+        if ($request->expectsJson()) {
+            return response()->json(FragmentClients::charge(
+                $request,
+                'Client mis à jour.',
+                FragmentClients::cibleClient($client->id, 'modifiee')
+            ));
+        }
+
         return redirect()->back()
             ->with('success', 'Client mis à jour.');
     }
 
-    public function destroy(Client $client)
+    public function destroy(Request $request, Client $client)
     {
         // Vérifier les dépendances avant suppression
         $ventes = $client->ventes()->count();
@@ -444,21 +398,41 @@ class ClientController extends Controller
         ]);
 
         if (!empty($bloqueurs)) {
-            return back()->with('error', 'Impossible de supprimer ce client car il est lié à : ' . implode(', ', $bloqueurs) . '.');
+            $message = 'Impossible de supprimer ce client car il est lié à : ' . implode(', ', $bloqueurs) . '.';
+
+            if ($request->expectsJson()) {
+                return response()->json(['ok' => false, 'message' => $message], 422);
+            }
+
+            return back()->with('error', $message);
         }
 
         $client->forceDelete();
+        \Illuminate\Support\Facades\Cache::forget('clients_kpis_' . $this->institutId());
         DashboardController::purgerCache();
+
+        if ($request->expectsJson()) {
+            return response()->json(FragmentClients::charge($request, 'Client définitivement supprimé.'));
+        }
 
         return redirect()->route('dashboard.clients.index')
             ->with('success', 'Client définitivement supprimé.');
     }
 
-    public function archiver(Client $client)
+    public function archiver(Request $request, Client $client)
     {
         $client->update(['actif' => !$client->actif]);
         DashboardController::purgerCache();
         $msg = $client->actif ? 'Client réactivé.' : 'Client archivé.';
+
+        if ($request->expectsJson()) {
+            return response()->json(FragmentClients::charge(
+                $request,
+                $msg,
+                FragmentClients::cibleClient($client->id, 'modifiee')
+            ));
+        }
+
         return back()->with('success', $msg);
     }
 
