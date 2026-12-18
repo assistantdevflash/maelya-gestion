@@ -198,17 +198,37 @@ class RdvAjaxTest extends TestCase
         $this->assertStringNotContainsString('RDV Autre Institut', $html);
     }
 
-    // ── Repli : sans `fragment=index`, comportement historique ────────────────
+    // ── Fiche du RDV : son propre fragment ────────────────────────────────────
 
-    public function test_sans_fragment_les_actions_redirigent_toujours(): void
+    public function test_sans_fragment_index_la_fiche_rdv_renvoie_son_fragment(): void
     {
         Mail::fake();
         $user = $this->creerAdminAvecRdv();
         $rdv = $this->creerRdv($user, ['client_email' => null]);
 
-        // Fiche du RDV ou sans JavaScript : redirection + flash.
+        // Fiche du RDV en AJAX : le fragment est celui de la fiche (`_show`).
+        $reponse = $this->actingAs($user)
+            ->post(route('dashboard.rdv.annuler', $rdv), [], self::JSON);
+
+        $reponse->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('message', 'Rendez-vous annulé.');
+
+        // Fragment de la fiche (et non celui de la liste).
+        $this->assertStringContainsString('Retour aux RDV', $reponse->json('html'));
+        // Le RDV annulé n'affiche plus le bloc d'actions.
+        $this->assertStringNotContainsString('Confirmer le rendez-vous', $reponse->json('html'));
+        $this->assertSame('annule', $rdv->fresh()->statut);
+    }
+
+    public function test_sans_javascript_les_actions_redirigent_toujours(): void
+    {
+        Mail::fake();
+        $user = $this->creerAdminAvecRdv();
+        $rdv = $this->creerRdv($user, ['client_email' => null]);
+
         $this->actingAs($user)
-            ->post(route('dashboard.rdv.annuler', $rdv), [], self::JSON)
+            ->post(route('dashboard.rdv.annuler', $rdv))
             ->assertRedirect()
             ->assertSessionHas('success');
 

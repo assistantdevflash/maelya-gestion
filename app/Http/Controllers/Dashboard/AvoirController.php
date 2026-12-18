@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Avoir;
 use App\Models\Vente;
 use App\Services\AvoirService;
+use App\Support\FragmentVente;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -68,10 +69,12 @@ class AvoirController extends Controller
         $totalVente = (int) $vente->total;
 
         if ($dejaEmis + (int) $data['montant'] > $totalVente) {
-            return back()->withErrors([
+            // ValidationException : 422 en JSON (erreur sur le champ), redirection
+            // avec les erreurs de saisie en formulaire classique.
+            throw \Illuminate\Validation\ValidationException::withMessages([
                 'montant' => 'Le total des avoirs (' . number_format($dejaEmis, 0, ',', ' ')
                     . ' F) dépasse déjà le montant de la vente (' . number_format($totalVente, 0, ',', ' ') . ' F).',
-            ])->withInput();
+            ]);
         }
 
         $avoir = $service->creer([
@@ -83,7 +86,13 @@ class AvoirController extends Controller
             'motif'       => $data['motif'] ?? null,
         ]);
 
-        return back()->with('success', "Avoir {$avoir->numero} créé — code : {$avoir->codeReduction->code}");
+        $message = "Avoir {$avoir->numero} créé — code : {$avoir->codeReduction->code}";
+
+        if ($request->expectsJson()) {
+            return response()->json(FragmentVente::charge($vente->fresh(), $message));
+        }
+
+        return back()->with('success', $message);
     }
 
     /**

@@ -9,6 +9,7 @@ use App\Models\Vente;
 use App\Models\VenteItem;
 use App\Services\CommandeService;
 use App\Services\StockInsuffisantException;
+use App\Support\FragmentCommande;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
@@ -27,63 +28,7 @@ class CommandeController extends Controller
      */
     public function index(Request $request)
     {
-        $institutId = session('current_institut_id', auth()->user()->institut_id);
-        $institut = \App\Models\Institut::find($institutId);
-        $zones = is_array($institut?->boutique_zones_livraison) ? $institut->boutique_zones_livraison : [];
-
-        $query = Commande::where('institut_id', $institutId)
-            ->with(['client', 'items.produit'])
-            ->orderBy('created_at', 'desc');
-
-        // Filtres
-        if ($request->filled('statut')) {
-            $query->where('statut', $request->statut);
-        }
-
-        if ($request->filled('payee')) {
-            $query->where('payee', $request->payee === '1');
-        }
-
-        if ($request->filled('search')) {
-            $search = $request->search;
-            $query->where(function ($q) use ($search) {
-                $q->where('numero', 'like', "%{$search}%")
-                    ->orWhere('client_nom', 'like', "%{$search}%")
-                    ->orWhere('client_prenom', 'like', "%{$search}%")
-                    ->orWhere('client_telephone', 'like', "%{$search}%")
-                    ->orWhere('client_email', 'like', "%{$search}%");
-            });
-        }
-
-        // Période : date exacte ou plage
-        if ($request->filled('du')) {
-            $query->whereDate('created_at', '>=', $request->du);
-        }
-        if ($request->filled('au')) {
-            $query->whereDate('created_at', '<=', $request->au);
-        }
-
-        // Zone de livraison : le libellé est retrouvé par SearchController via
-        // les frais, on filtre donc sur le montant de livraison.
-        if ($request->filled('zone')) {
-            $zones = is_array($institut?->boutique_zones_livraison) ? $institut->boutique_zones_livraison : [];
-            $index = (int) $request->zone;
-            if (isset($zones[$index]['frais'])) {
-                $query->where('frais_livraison', (int) $zones[$index]['frais']);
-            }
-        }
-
-        $commandes = $query->paginate(20)->withQueryString();
-
-        // Statistiques (1 seule requête au lieu de 4)
-        $stats = Cache::remember("cmd_stats:{$institutId}", now()->addMinutes(3), function () use ($institutId) {
-            $row = Commande::where('institut_id', $institutId)
-                ->selectRaw("SUM(CASE WHEN statut='nouvelle' THEN 1 ELSE 0 END) as nouvelles, SUM(CASE WHEN statut IN('acceptee','en_preparation','en_livraison') THEN 1 ELSE 0 END) as en_cours, SUM(CASE WHEN statut='livree' THEN 1 ELSE 0 END) as livrees, COALESCE(SUM(CASE WHEN payee=1 THEN total ELSE 0 END),0) as total_ca")
-                ->first();
-            return ['nouvelles' => (int) $row->nouvelles, 'en_cours' => (int) $row->en_cours, 'livrees' => (int) $row->livrees, 'total_ca' => (int) $row->total_ca];
-        });
-
-        return view('dashboard.boutique.commandes.index', compact('commandes', 'stats', 'zones'));
+        return view('dashboard.boutique.commandes.index', FragmentCommande::donneesIndex($request));
     }
 
     /**
@@ -109,9 +54,34 @@ class CommandeController extends Controller
     {
         $this->authorize('view', $commande);
 
-        $commande->load(['client', 'items.produit.imagePrincipale', 'vente']);
+        return view('dashboard.boutique.commandes.show', FragmentCommande::donnees($commande));
+    }
 
-        return view('dashboard.boutique.commandes.show', compact('commande'));
+    /**
+     * Réponse commune aux mutations : fragment de la fiche, ou fragment de la
+     * liste quand l'action vient de la liste (`data-fragment="index"`).
+     */
+    private function repondre(Request $request, Commande $commande, string $message): \Symfony\Component\HttpFoundation\Response
+    {
+        if (! $request->expectsJson()) {
+            return back()->with('success', $message);
+        }
+
+        if ($request->input('fragment') === 'index') {
+            return response()->json(FragmentCommande::chargeIndex($request, $message, [
+                'type' => 'commande',
+                'id' => $commande->id,
+                'etat' => 'modifiee',
+            ]));
+        }
+
+        return response()->json(FragmentCommande::charge($commande->fresh(), $message));
+    }
+
+    /** Refus métier : 422 en JSON (message dans le bandeau), redirection sinon. */
+    private function refuser(Request $request, string $message): \Symfony\Component\HttpFoundation\Response
+    {
+        return $request->expectsJson() ? FragmentCommande::refus($message) : back()->with('error', $message);
     }
 
     /**
@@ -140,7 +110,7 @@ class CommandeController extends Controller
         ];
 
         if (!in_array($nouveauStatut, $transitionsValides[$ancienStatut] ?? [])) {
-            return back()->with('error', 'Cette transition de statut n\'est pas autorisée.');
+            return $this->refuser($request, 'Cette transition de statut n\'est pas autorisée.');
         }
 
         try {
@@ -155,7 +125,7 @@ class CommandeController extends Controller
                 $commande->changerStatut($nouveauStatut);
             }
         } catch (StockInsuffisantException $e) {
-            return back()->with('error', $e->getMessage());
+            return $this->refuser($request, $e->getMessage());
         }
 
         // Envoyer un email au client
@@ -170,18 +140,18 @@ class CommandeController extends Controller
 
         $this->oublierCaches($commande->institut_id);
 
-        return back()->with('success', 'Statut de la commande mis à jour avec succès.');
+        return $this->repondre($request, $commande, 'Statut de la commande mis à jour avec succès.');
     }
 
     /**
      * Marquer une commande comme payée et créer la vente automatiquement
      */
-    public function marquerPayee(Commande $commande)
+    public function marquerPayee(Request $request, Commande $commande)
     {
         $this->authorize('update', $commande);
 
         if (!$commande->peutEtreMarqueePayee()) {
-            return back()->with('error', 'Cette commande ne peut pas être marquée comme payée.');
+            return $this->refuser($request, 'Cette commande ne peut pas être marquée comme payée.');
         }
 
         if (! $commande->stockReserve()) {
@@ -189,7 +159,7 @@ class CommandeController extends Controller
             // disponibilité avant de facturer.
             foreach ($commande->items as $item) {
                 if ($item->produit && $item->produit->stock < $item->quantite) {
-                    return back()->with('error', "Stock insuffisant pour {$item->produit->nom} : la commande ne peut pas être encaissée.");
+                    return $this->refuser($request, "Stock insuffisant pour {$item->produit->nom} : la commande ne peut pas être encaissée.");
                 }
             }
         }
@@ -202,10 +172,10 @@ class CommandeController extends Controller
             // Envoyer l'événement Purchase au Pixel Facebook
             \App\Jobs\SendFacebookPurchaseEvent::dispatch($commande);
 
-            return back()->with('success', 'Commande marquée comme payée et vente créée avec succès.');
+            return $this->repondre($request, $commande, 'Commande marquée comme payée et vente créée avec succès.');
 
         } catch (\Throwable $e) {
-            return back()->with('error', 'Erreur lors de la création de la vente : ' . $e->getMessage());
+            return $this->refuser($request, 'Erreur lors de la création de la vente : ' . $e->getMessage());
         }
     }
 
@@ -222,7 +192,7 @@ class CommandeController extends Controller
 
         $commande->update($data);
 
-        return back()->with('success', 'Notes mises à jour avec succès.');
+        return $this->repondre($request, $commande, 'Notes mises à jour avec succès.');
     }
 
     /**
@@ -233,7 +203,7 @@ class CommandeController extends Controller
         $this->authorize('update', $commande);
 
         if ($commande->statut !== 'nouvelle') {
-            return back()->with('error', 'Seules les commandes en statut "nouvelle" peuvent être modifiées.');
+            return $this->refuser($request, 'Seules les commandes en statut "nouvelle" peuvent être modifiées.');
         }
 
         $data = $request->validate([
@@ -284,8 +254,11 @@ class CommandeController extends Controller
 
             // Vérifier qu'il reste au moins un article
             if ($commande->items()->count() === 0) {
-                DB::rollBack();
-                return back()->withInput()->withErrors(['items' => 'Vous ne pouvez pas retirer tous les articles.']);
+                // ValidationException : 422 avec l'erreur sur le champ `items`
+                // (le catch ci-dessous annule la transaction).
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'items' => 'Vous ne pouvez pas retirer tous les articles.',
+                ]);
             }
 
             $commande->update([
@@ -300,23 +273,26 @@ class CommandeController extends Controller
 
             $this->oublierCaches($commande->institut_id);
 
-            return back()->with('success', 'Commande mise à jour avec succès.');
+            return $this->repondre($request, $commande, 'Commande mise à jour avec succès.');
 
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+            throw $e;
         } catch (\Exception $e) {
             DB::rollBack();
-            return back()->with('error', 'Erreur lors de la mise à jour : ' . $e->getMessage());
+            return $this->refuser($request, 'Erreur lors de la mise à jour : ' . $e->getMessage());
         }
     }
 
     /**
      * Supprimer une commande (uniquement si annulée ou refusée)
      */
-    public function destroy(Commande $commande)
+    public function destroy(Request $request, Commande $commande)
     {
         $this->authorize('delete', $commande);
 
         if (!in_array($commande->statut, ['annulee', 'refusee'])) {
-            return back()->with('error', 'Seules les commandes annulées ou refusées peuvent être supprimées.');
+            return $this->refuser($request, 'Seules les commandes annulées ou refusées peuvent être supprimées.');
         }
 
         $numero = $commande->numero;
@@ -324,6 +300,14 @@ class CommandeController extends Controller
         $commande->delete();
 
         $this->oublierCaches($institutId);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'message' => "Commande {$numero} supprimée avec succès.",
+                'redirect' => route('dashboard.boutique.commandes.index'),
+            ]);
+        }
 
         return redirect()->route('dashboard.boutique.commandes.index')
             ->with('success', "Commande {$numero} supprimée avec succès.");
@@ -374,13 +358,23 @@ class CommandeController extends Controller
         $this->oublierCaches($institutId);
 
         if ($erreurs !== []) {
-            return back()->with('error', $traitees . ' commande(s) traitée(s). '
+            $message = $traitees . ' commande(s) traitée(s). '
                 . \App\Helpers\TexteHelper::pluriel(count($erreurs), 'échec', 'échecs')
-                . ' : ' . implode(' · ', $erreurs));
+                . ' : ' . implode(' · ', $erreurs);
+
+            return $request->expectsJson()
+                ? response()->json(FragmentCommande::chargeIndex($request, $message) + ['ok' => true])
+                : back()->with('error', $message);
         }
 
-        return back()->with('success', $traitees . ' '
-            . \App\Helpers\TexteHelper::pluriel($traitees, 'commande traitée', 'commandes traitées') . '.');
+        $message = $traitees . ' '
+            . \App\Helpers\TexteHelper::pluriel($traitees, 'commande traitée', 'commandes traitées') . '.';
+
+        if ($request->expectsJson()) {
+            return response()->json(FragmentCommande::chargeIndex($request, $message));
+        }
+
+        return back()->with('success', $message);
     }
 
     /** Bon de livraison imprimable. */

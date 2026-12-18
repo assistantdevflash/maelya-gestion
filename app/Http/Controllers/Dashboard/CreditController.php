@@ -8,6 +8,7 @@ use App\Models\Client;
 use App\Models\Credit;
 use App\Models\Echeance;
 use App\Services\CreditService;
+use App\Support\FragmentCredit;
 use App\Models\Institut;
 use App\Models\PaiementCredit;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -127,17 +128,24 @@ class CreditController extends Controller
         $institut = Institut::findOrFail($this->institutId());
         $institut->update([
             'credit_plafond_defaut'  => $data['credit_plafond_defaut'] ?: null,
-            'credit_message_relance' => $data['credit_message_relance'] ?: null,
+            'credit_message_relance' => ($data['credit_message_relance'] ?? null) ?: null,
             'credit_relance_active'  => $request->boolean('credit_relance_active'),
         ]);
+
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => true, 'message' => 'Paramètres du module crédits enregistrés.']);
+        }
 
         return back()->with('success', 'Paramètres du module crédits enregistrés.');
     }
 
     public function show(Credit $credit)
     {
-        $credit->load(['client', 'vente.items', 'echeances', 'paiements.encaisseur']);
-        return view('dashboard.credits.show', compact('credit'));
+        return view('dashboard.credits.show', FragmentCredit::donnees(
+            $credit,
+            session('recu_credit'),
+            session('recu_whatsapp')
+        ));
     }
 
     public function create(Request $request)
@@ -545,7 +553,7 @@ class CreditController extends Controller
             ->with('success', 'Crédit modifié — reste à payer : ' . number_format($reste, 0, ',', ' ') . ' FCFA');
     }
 
-    public function destroy(Credit $credit)
+    public function destroy(Request $request, Credit $credit)
     {
         abort_if($credit->paiements()->where('notes', '!=', 'Apport initial')->count() > 0, 403, 'Impossible de supprimer un crédit ayant déjà reçu des paiements.');
 
@@ -556,6 +564,14 @@ class CreditController extends Controller
             $credit->vente->delete();
             $credit->delete();
         });
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'message' => 'Crédit supprimé.',
+                'redirect' => route('dashboard.credits.index'),
+            ]);
+        }
 
         return redirect()->route('dashboard.credits.index')
             ->with('success', 'Crédit supprimé.');
@@ -624,10 +640,18 @@ class CreditController extends Controller
             $lien = $service->lienWhatsApp($credit);
 
             if (! $lien) {
-                return back()->with('error', "Ce client n'a pas de numéro de téléphone exploitable.");
+                $refus = "Ce client n'a pas de numéro de téléphone exploitable.";
+
+                return $request->expectsJson() ? FragmentCredit::refus($refus) : back()->with('error', $refus);
             }
 
-            return redirect()->away($lien);
+            return $request->expectsJson()
+                ? response()->json(['ok' => true, 'message' => 'Relance WhatsApp enregistrée.', 'redirect' => $lien])
+                : redirect()->away($lien);
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json(FragmentCredit::charge($credit, 'Relance enregistrée.'));
         }
 
         return back()->with('success', 'Relance enregistrée.');
@@ -653,8 +677,14 @@ class CreditController extends Controller
             ! empty($data['date_debut']) ? \Illuminate\Support\Carbon::parse($data['date_debut']) : null
         );
 
-        return back()->with('success', 'Échéancier réaménagé : '
-            . $data['nb_echeances'] . ' échéance(s) ' . $data['frequence'] . '(s).');
+        $message = 'Échéancier réaménagé : '
+            . $data['nb_echeances'] . ' échéance(s) ' . $data['frequence'] . '(s).';
+
+        if ($request->expectsJson()) {
+            return response()->json(FragmentCredit::charge($credit, $message));
+        }
+
+        return back()->with('success', $message);
     }
 
     /**
@@ -673,8 +703,14 @@ class CreditController extends Controller
             \Illuminate\Support\Carbon::parse($data['date_prevue'])
         );
 
-        return back()->with('success', 'Échéance reportée au '
-            . \Illuminate\Support\Carbon::parse($data['date_prevue'])->format('d/m/Y') . '.');
+        $message = 'Échéance reportée au '
+            . \Illuminate\Support\Carbon::parse($data['date_prevue'])->format('d/m/Y') . '.';
+
+        if ($request->expectsJson()) {
+            return response()->json(FragmentCredit::charge($credit, $message));
+        }
+
+        return back()->with('success', $message);
     }
 
     public function payer(Request $request, Credit $credit)
@@ -733,10 +769,19 @@ class CreditController extends Controller
         $service = app(CreditService::class);
         $recu    = $service->recuPaiement($paiement);
         $tel     = $service->numeroWhatsApp($credit->client?->telephone);
+        $lien    = $tel ? 'https://wa.me/' . $tel . '?text=' . rawurlencode($recu) : null;
+
+        $message = 'Paiement de ' . number_format($data['montant'], 0, ',', ' ') . ' FCFA enregistré.';
+
+        if ($request->expectsJson()) {
+            // Le reçu est renvoyé dans la fiche re-rendue (pas de flash : il
+            // s'afficherait au prochain rechargement).
+            return response()->json(FragmentCredit::charge($credit->fresh(), $message, $recu, $lien));
+        }
 
         return back()
-            ->with('success', 'Paiement de ' . number_format($data['montant'], 0, ',', ' ') . ' FCFA enregistré.')
+            ->with('success', $message)
             ->with('recu_credit', $recu)
-            ->with('recu_whatsapp', $tel ? 'https://wa.me/' . $tel . '?text=' . rawurlencode($recu) : null);
+            ->with('recu_whatsapp', $lien);
     }
 }

@@ -158,8 +158,7 @@ class RdvController extends Controller
             abort(403, 'Vous n\'êtes pas autorisé à voir ce rendez-vous.');
         }
 
-        $rdv->loadMissing(['client', 'prestations', 'employe']);
-        return view('dashboard.rdv.show', compact('rdv'));
+        return view('dashboard.rdv.show', FragmentRdv::donneesShow($rdv));
     }
 
     public function edit(RendezVous $rdv)
@@ -386,7 +385,7 @@ class RdvController extends Controller
         if ($rdv->statut === 'annule') {
             $erreur = 'Un rendez-vous annulé ne peut pas être confirmé.';
 
-            if ($this->attendFragment($request)) {
+            if ($request->expectsJson()) {
                 return response()->json(['ok' => false, 'message' => $erreur], 422);
             }
 
@@ -433,13 +432,18 @@ class RdvController extends Controller
     }
 
     /**
-     * Réponse à une action sur un rendez-vous : fragment de la liste (AJAX) ou
-     * redirection + flash (historique, fiche du RDV, sans JavaScript).
+     * Réponse à une action sur un rendez-vous : fragment de la liste
+     * (`?fragment=index`), fragment de la fiche (fiche du RDV en AJAX), ou
+     * redirection + flash (sans JavaScript).
      */
     private function repondre(Request $request, RendezVous $rdv, string $message)
     {
         if ($this->attendFragment($request)) {
             return response()->json(FragmentRdv::charge($request, $message, FragmentRdv::cibleRdv($rdv->id)));
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json(FragmentRdv::chargeShow($rdv->fresh(), $message));
         }
 
         return back()->with('success', $message);

@@ -230,3 +230,105 @@ export function message(conteneur, texte, type = 'success') {
         conteneur._minuteur = setTimeout(fermer, 5000);
     }
 }
+
+/**
+ * Composant Alpine générique d'une page « fragment serveur ».
+ *
+ *   <div x-data="maelyaAjax.page('[data-credits-zone]', '[data-credits-retour]')">
+ *
+ * Il branche, par délégation sur la racine de la page, tous les formulaires
+ * `data-ajax` (y compris ceux des modales), envoie leur `FormData` à leur
+ * `action`, puis :
+ *  - navigue si la réponse porte `redirect` ;
+ *  - referme la modale désignée par `data-fermer="#id"` ;
+ *  - remplace la zone par `html` et met en évidence `cible` ;
+ *  - affiche `message` dans le bandeau (ou l'erreur, sans navigation).
+ *
+ * `options.apres(resultat, composant)` permet une mise à jour complémentaire.
+ */
+export function page(zoneSelector, retourSelector, options = {}) {
+    return {
+        enCours: false,
+        zone: null,
+        retour: null,
+
+        init() {
+            this.zone = this.$el.querySelector(zoneSelector);
+            this.retour = this.$el.querySelector(retourSelector);
+
+            this.$el.addEventListener('submit', (e) => {
+                const form = e.target;
+
+                if (! (form instanceof HTMLFormElement) || ! form.hasAttribute('data-ajax')) return;
+
+                e.preventDefault();
+                this.envoyer(form);
+            });
+        },
+
+        async envoyer(form) {
+            if (this.enCours) return;
+
+            // Actions groupées : rien à envoyer tant qu'aucune ligne n'est cochée.
+            if (form.hasAttribute('data-selection-requise') && ! document.querySelector('[data-selection]:checked')) {
+                return;
+            }
+
+            this.enCours = true;
+
+            const bouton = form.querySelector('button[type="submit"], button:not([type])');
+            if (bouton) bouton.disabled = true;
+
+            let url = form.getAttribute('action');
+
+            // Actions partagées avec une autre page : `?fragment=…` demande le
+            // fragment de cette page-ci au serveur.
+            if (form.dataset.fragment) {
+                const cible = new URL(url, window.location.origin);
+                cible.searchParams.set('fragment', form.dataset.fragment);
+                url = cible.href;
+            }
+
+            const resultat = await window.maelyaAjax.envoyer(url, { body: new FormData(form) });
+
+            if (bouton) bouton.disabled = false;
+            this.enCours = false;
+
+            if (! resultat.ok) {
+                // Une erreur dans une `<dialog>` modale resterait cachée derrière
+                // elle : on la referme pour que le message soit lisible.
+                if (form.closest('dialog')?.open) form.closest('dialog').close();
+                this.message(resultat.message, 'error');
+                return;
+            }
+
+            if (resultat.data.redirect) {
+                window.location.href = resultat.data.redirect;
+                return;
+            }
+
+            if (form.dataset.fermer) {
+                document.querySelector(form.dataset.fermer)?.classList.add('hidden');
+            }
+
+            this.appliquer(resultat);
+
+            if (typeof options.apres === 'function') options.apres(resultat, this);
+        },
+
+        appliquer(resultat) {
+            const data = resultat.data || {};
+
+            if (data.html && this.zone) {
+                this.zone.innerHTML = data.html;
+                window.maelyaAjax.surligner(this.zone, data.cible);
+            }
+
+            if (resultat.message) this.message(resultat.message);
+        },
+
+        message(texte, type = 'success') {
+            window.maelyaAjax.message(this.retour, texte, type);
+        },
+    };
+}

@@ -15,6 +15,7 @@ use App\Models\Produit;
 use App\Models\Vente;
 use App\Services\FactureNumeroService;
 use App\Services\StockService;
+use App\Support\FragmentVente;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -467,42 +468,7 @@ class VenteController extends Controller
 
     public function show(Vente $vente)
     {
-        $vente->load([
-            'items', 'client', 'user', 'codeReduction',
-            'avoirs.codeReduction', 'avoirs.user',
-            'annuleePar',
-            'mouvementsStock.produit',
-            'credit.echeances',
-        ]);
-
-        // Navigation dans l'historique : vente précédente / suivante de
-        // l'établissement. L'identifiant départage deux ventes enregistrées
-        // dans la même seconde.
-        $precedente = Vente::where('institut_id', $vente->institut_id)
-            ->where(function ($q) use ($vente) {
-                $q->where('created_at', '<', $vente->created_at)
-                  ->orWhere(function ($q2) use ($vente) {
-                      $q2->where('created_at', $vente->created_at)
-                         ->where('id', '<', $vente->id);
-                  });
-            })
-            ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->first(['id', 'numero']);
-
-        $suivante = Vente::where('institut_id', $vente->institut_id)
-            ->where(function ($q) use ($vente) {
-                $q->where('created_at', '>', $vente->created_at)
-                  ->orWhere(function ($q2) use ($vente) {
-                      $q2->where('created_at', $vente->created_at)
-                         ->where('id', '>', $vente->id);
-                  });
-            })
-            ->orderBy('created_at')
-            ->orderBy('id')
-            ->first(['id', 'numero']);
-
-        return view('dashboard.caisse.show', compact('vente', 'precedente', 'suivante'));
+        return view('dashboard.caisse.show', FragmentVente::donnees($vente));
     }
 
     /**
@@ -615,7 +581,9 @@ class VenteController extends Controller
         }
 
         if ($vente->statut === 'annulee') {
-            return back()->with('error', 'Cette vente est déjà annulée.');
+            $refus = 'Cette vente est déjà annulée.';
+
+            return $request->expectsJson() ? FragmentVente::refus($refus) : back()->with('error', $refus);
         }
 
         $data = $request->validate([
@@ -655,7 +623,13 @@ class VenteController extends Controller
         // Le ticket en cache d'une vente annulée ne doit plus être réimprimé.
         app(\App\Services\TicketPdfService::class)->oublier($vente);
 
-        return back()->with('success', 'Vente annulée : stock restauré et points reversés.');
+        $message = 'Vente annulée : stock restauré et points reversés.';
+
+        if ($request->expectsJson()) {
+            return response()->json(FragmentVente::charge($vente->fresh(), $message));
+        }
+
+        return back()->with('success', $message);
     }
 
     public function ticketPdf(Vente $vente)
@@ -700,7 +674,7 @@ class VenteController extends Controller
     /**
      * Génère un lien de sondage pour une vente
      */
-    public function genererSondage(Vente $vente)
+    public function genererSondage(Request $request, Vente $vente)
     {
         // Vérifications
         if (Auth::user()->isEmploye() && $vente->user_id !== Auth::id()) {
@@ -708,11 +682,15 @@ class VenteController extends Controller
         }
 
         if ($vente->statut !== 'validee') {
-            return back()->with('error', 'Le sondage ne peut être généré que pour une vente validée.');
+            $refus = 'Le sondage ne peut être généré que pour une vente validée.';
+
+            return $request->expectsJson() ? FragmentVente::refus($refus) : back()->with('error', $refus);
         }
 
         if (!$vente->client) {
-            return back()->with('error', 'Cette vente n\'a pas de client associé.');
+            $refus = 'Cette vente n\'a pas de client associé.';
+
+            return $request->expectsJson() ? FragmentVente::refus($refus) : back()->with('error', $refus);
         }
 
         // Vérifier si un avis existe déjà pour cette vente
@@ -733,13 +711,19 @@ class VenteController extends Controller
             'statut'          => 'en_attente',
         ]);
 
+        $message = 'Lien de sondage généré : envoyez-le par email ou WhatsApp.';
+
+        if ($request->expectsJson()) {
+            return response()->json(FragmentVente::charge($vente->fresh(), $message));
+        }
+
         return back()->with('success', 'Lien de sondage généré avec succès ! Vous pouvez maintenant l\'envoyer par email ou WhatsApp.');
     }
 
     /**
      * Envoie le sondage par email
      */
-    public function envoyerSondageEmail(Vente $vente)
+    public function envoyerSondageEmail(Request $request, Vente $vente)
     {
         // Vérifications
         if (Auth::user()->isEmploye() && $vente->user_id !== Auth::id()) {
@@ -747,11 +731,15 @@ class VenteController extends Controller
         }
 
         if ($vente->statut !== 'validee') {
-            return back()->with('error', 'Le sondage ne peut être envoyé que pour une vente validée.');
+            $refus = 'Le sondage ne peut être envoyé que pour une vente validée.';
+
+            return $request->expectsJson() ? FragmentVente::refus($refus) : back()->with('error', $refus);
         }
 
         if (!$vente->client || !$vente->client->email) {
-            return back()->with('error', 'Le client n\'a pas d\'adresse email.');
+            $refus = 'Le client n\'a pas d\'adresse email.';
+
+            return $request->expectsJson() ? FragmentVente::refus($refus) : back()->with('error', $refus);
         }
 
         // Récupérer ou créer l'avis
@@ -777,11 +765,20 @@ class VenteController extends Controller
         try {
             \Illuminate\Support\Facades\Mail::to($vente->client->email)
                 ->send(new \App\Mail\AvisDemande($avis, null, $vente));
-            
-            return back()->with('success', 'Sondage envoyé par email à ' . $vente->client->email . ' !');
+
+            $message = 'Sondage envoyé par email à ' . $vente->client->email . ' !';
+
+            if ($request->expectsJson()) {
+                return response()->json(FragmentVente::charge($vente->fresh(), $message));
+            }
+
+            return back()->with('success', $message);
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::error('[Sondage Email] ' . $e->getMessage());
-            return back()->with('error', 'Erreur lors de l\'envoi de l\'email : ' . $e->getMessage());
+
+            $refus = 'Erreur lors de l\'envoi de l\'email : ' . $e->getMessage();
+
+            return $request->expectsJson() ? FragmentVente::refus($refus) : back()->with('error', $refus);
         }
     }
 }

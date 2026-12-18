@@ -1,8 +1,12 @@
 <x-dashboard-layout>
     <x-slot name="title">Paramètres crédits</x-slot>
 
-    <div class="space-y-5 max-w-3xl mx-auto">
-        <div class="flex items-center gap-3">
+    <div x-data="maelyaAjax.page('[data-credits-zone]', '[data-credits-retour]')">
+        {{-- Message d'action (succès / erreur) : hors de la zone remplacée --}}
+        <div data-credits-retour class="maelya-retour" role="status" aria-live="polite"><div class="maelya-retour-interieur"></div></div>
+
+        <div data-credits-zone class="space-y-5 max-w-3xl mx-auto">
+            <div class="flex items-center gap-3">
             <a href="{{ route('dashboard.credits.index') }}" class="btn-icon flex-shrink-0" title="Retour">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
@@ -14,7 +18,7 @@
             </div>
         </div>
 
-        <form method="POST" action="{{ route('dashboard.credits.parametres.store') }}" class="card">
+        <form method="POST" action="{{ route('dashboard.credits.parametres.store') }}" data-ajax class="card">
             @csrf
             <div class="card-body space-y-5">
 
@@ -67,5 +71,6 @@
                 </div>
             </div>
         </form>
+        </div>
     </div>
 </x-dashboard-layout>

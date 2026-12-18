@@ -9,6 +9,7 @@ use App\Models\Fournisseur;
 use App\Models\MouvementStock;
 use App\Models\Produit;
 use App\Services\StockService;
+use App\Support\FragmentBonCommande;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -82,16 +83,20 @@ class BonCommandeController extends Controller
 
     public function show(BonCommande $bonsCommande)
     {
-        $bonsCommande->load('fournisseur', 'lignes.produit', 'user');
-        return view('dashboard.bons-commande.show', ['bon' => $bonsCommande]);
+        return view('dashboard.bons-commande.show', FragmentBonCommande::donnees($bonsCommande));
     }
 
     /** Marquer comme envoyé */
-    public function envoyer(BonCommande $bonsCommande)
+    public function envoyer(Request $request, BonCommande $bonsCommande)
     {
         if ($bonsCommande->statut === 'brouillon') {
             $bonsCommande->update(['statut' => 'envoye']);
         }
+
+        if ($request->expectsJson()) {
+            return response()->json(FragmentBonCommande::charge($bonsCommande->fresh(), 'Bon de commande envoyé.'));
+        }
+
         return back()->with('success', 'Bon de commande envoyé.');
     }
 
@@ -132,13 +137,43 @@ class BonCommandeController extends Controller
             $bonsCommande->update(['statut' => $allRecu ? 'recu' : 'recu_partiel']);
         });
 
-        return back()->with('success', 'Réception enregistrée et stock mis à jour.');
+        $message = 'Réception enregistrée et stock mis à jour.';
+
+        if ($request->expectsJson()) {
+            return response()->json(FragmentBonCommande::charge($bonsCommande->fresh(), $message));
+        }
+
+        return back()->with('success', $message);
     }
 
-    public function annuler(BonCommande $bonsCommande)
+    public function annuler(Request $request, BonCommande $bonsCommande)
     {
         $bonsCommande->update(['statut' => 'annule']);
+
+        if ($request->expectsJson()) {
+            return response()->json(FragmentBonCommande::charge($bonsCommande->fresh(), 'Bon de commande annulé.'));
+        }
+
         return back()->with('success', 'Bon de commande annulé.');
+    }
+
+    /** Supprime un bon de commande (et ses lignes). */
+    public function destroy(Request $request, BonCommande $bonsCommande)
+    {
+        DB::transaction(function () use ($bonsCommande) {
+            $bonsCommande->lignes()->delete();
+            $bonsCommande->delete();
+        });
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'message' => 'Bon de commande supprimé.',
+                'redirect' => route('dashboard.bons-commande.index'),
+            ]);
+        }
+
+        return redirect()->route('dashboard.bons-commande.index')->with('success', 'Bon de commande supprimé.');
     }
 
     /** Télécharger le bon de commande en PDF */
@@ -151,10 +186,12 @@ class BonCommandeController extends Controller
     }
 
     /** Envoyer le bon de commande par email au fournisseur */
-    public function envoyerEmail(BonCommande $bonsCommande)
+    public function envoyerEmail(Request $request, BonCommande $bonsCommande)
     {
         if (!$bonsCommande->fournisseur?->email) {
-            return back()->with('error', 'Ce fournisseur n\'a pas d\'adresse email.');
+            $refus = 'Ce fournisseur n\'a pas d\'adresse email.';
+
+            return $request->expectsJson() ? FragmentBonCommande::refus($refus) : back()->with('error', $refus);
         }
 
         $bonsCommande->load('fournisseur', 'lignes.produit', 'user', 'institut');
@@ -174,6 +211,12 @@ class BonCommandeController extends Controller
             $bonsCommande->update(['statut' => 'envoye']);
         }
 
-        return back()->with('success', 'Bon de commande envoyé par email à ' . $bonsCommande->fournisseur->nom . '.');
+        $message = 'Bon de commande envoyé par email à ' . $bonsCommande->fournisseur->nom . '.';
+
+        if ($request->expectsJson()) {
+            return response()->json(FragmentBonCommande::charge($bonsCommande->fresh(), $message));
+        }
+
+        return back()->with('success', $message);
     }
 }

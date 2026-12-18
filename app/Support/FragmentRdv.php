@@ -103,6 +103,28 @@ class FragmentRdv
     }
 
     /**
+     * Fiche d'un rendez-vous (`dashboard.rdv.show`).
+     *
+     * @return array<string, mixed>
+     */
+    public static function donneesShow(RendezVous $rdv): array
+    {
+        $rdv->loadMissing(['client', 'prestations', 'employe']);
+
+        return ['rdv' => $rdv];
+    }
+
+    /** @return array<string, mixed> */
+    public static function chargeShow(RendezVous $rdv, string $message): array
+    {
+        return [
+            'ok' => true,
+            'message' => $message,
+            'html' => view('dashboard.rdv._show', self::donneesShow($rdv))->render(),
+        ];
+    }
+
+    /**
      * @return array{type:string, id:string, etat:string}
      */
     public static function cibleRdv(string $rdvId, string $etat = 'modifiee'): array
