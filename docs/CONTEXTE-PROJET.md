@@ -306,17 +306,28 @@ suppression, approuver / rejeter un avis), **Rendez-vous** (liste + fiche),
 paramètres), **Fiche vente** (annulation, avoir, sondage), **Bons de commande**,
 **Commandes boutique** (liste + fiche), **Fournisseurs**, **Employés**,
 **Avis clients**, **Stock** (entrée / correction), **Dépenses** et **Finances**,
-**Inventaire** (validation) et l'écran **Cuisine** (restaurant), sans
-rechargement.
+**Inventaire** (validation), **Cuisine** et **Salle** (restaurant), **fiche
+commande restaurant**, **Lavage** (file d'attente et fiche passage), **Pressing**
+(retraits du jour et fiche dépôt) et **Sport** (formules et fiche abonnement),
+sans rechargement.
 
 Pour les pages au gabarit simple, préférer le composant générique
 `maelyaAjax.page('[data-xxx-zone]', '[data-xxx-retour]')` (voir plus bas) :
 la vue se résume alors à un bandeau `.maelya-retour`, une zone
 `[data-xxx-zone class="space-y-…"]` qui inclut un partiel `_contenu`, et
-`data-ajax` sur les formulaires. Encore à convertir : codes de réduction,
-fidélité, mes établissements, fiche client, restaurant (commande, salle, menu),
-pressing (dépôt, retraits, tarifs), lavage (file, passage, formules, véhicules,
-abonnements), sport (accueil, cours, formules, abonnement).
+`data-ajax` sur les formulaires.
+
+Encarts partagés : `App\Support\FragmentPage::charge($vue, $donnees, $message, $cible)`
+construit la charge utile générique — les contrôleurs exposent alors une méthode
+statique `donnees()` / `donneesShow()` réutilisée par la page et par le fragment
+(ex. `LavageFileController::donnees()`, `PressingDepotController::donneesShow()`).
+Quand une action est partagée entre une liste et une fiche, la liste envoie
+`data-fragment="…"` (`retraits`, `file`, `finances`…) et le contrôleur choisit la
+vue partielle correspondante.
+
+Encore à convertir : codes de réduction, fidélité, mes établissements, fiche
+client (photos), restaurant (menu), pressing (tarifs), lavage (formules,
+véhicules, abonnements), sport (accueil / pointage, cours).
 
 **Principe** — le serveur reste seul maître du rendu :
 1. un formulaire marqué `data-ajax` est envoyé en `fetch` (`Accept: application/json`,
