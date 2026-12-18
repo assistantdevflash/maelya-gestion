@@ -3,6 +3,7 @@ namespace App\Http\Controllers\Dashboard;
 use App\Http\Controllers\Controller;
 use App\Models\Client;
 use App\Models\Facture;
+use App\Support\FragmentFacture;
 use App\Models\FactureItem;
 use App\Models\FactureRelance;
 use App\Models\Paiement;
@@ -195,10 +196,14 @@ class FactureController extends Controller
     public function ajouterPaiement(Request $request, Facture $facture)
     {
         if ($facture->statut === 'annulee') {
-            return back()->with('error', 'Cette facture est annulée : aucun paiement ne peut y être ajouté.');
+            $refus = 'Cette facture est annulée : aucun paiement ne peut y être ajouté.';
+
+            return $request->expectsJson() ? FragmentFacture::refus($refus) : back()->with('error', $refus);
         }
         if ($facture->resteAPayer <= 0) {
-            return back()->with('error', 'Cette facture est déjà entièrement payée.');
+            $refus = 'Cette facture est déjà entièrement payée.';
+
+            return $request->expectsJson() ? FragmentFacture::refus($refus) : back()->with('error', $refus);
         }
 
         $data = $request->validate([
@@ -243,14 +248,31 @@ class FactureController extends Controller
         // Invalider les caches (dashboard + KPI de la liste)
         $this->oublierCaches($facture->institut_id);
 
+        if ($request->expectsJson()) {
+            return response()->json(FragmentFacture::charge($facture->fresh(), 'Paiement enregistré.'));
+        }
+
         return back()->with('success','Paiement enregistré.');
     }
 
-    public function marquerPayee(Facture $facture) {
-        if ($facture->statut === 'annulee') return back()->with('error','Cette facture est annulée.');
-        if ($facture->estPayee) return back()->with('error','Cette facture est déjà payée.');
+    public function marquerPayee(Request $request, Facture $facture) {
+        if ($facture->statut === 'annulee') {
+            return $request->expectsJson()
+                ? FragmentFacture::refus('Cette facture est annulée.')
+                : back()->with('error','Cette facture est annulée.');
+        }
+        if ($facture->estPayee) {
+            return $request->expectsJson()
+                ? FragmentFacture::refus('Cette facture est déjà payée.')
+                : back()->with('error','Cette facture est déjà payée.');
+        }
         FactureService::marquerPayee($facture);
         $this->oublierCaches($facture->institut_id);
+
+        if ($request->expectsJson()) {
+            return response()->json(FragmentFacture::charge($facture->fresh(), 'Facture marquée payée. Vente créée.'));
+        }
+
         return back()->with('success','Facture marquée payée. Vente créée.');
     }
 
@@ -262,10 +284,12 @@ class FactureController extends Controller
         Cache::forget("dashboard_basic:{$institutId}:" . now()->toDateString());
     }
 
-    public function annuler(Facture $facture)
+    public function annuler(Request $request, Facture $facture)
     {
         if ($facture->statut === 'annulee') {
-            return back()->with('error', 'Cette facture est déjà annulée.');
+            $refus = 'Cette facture est déjà annulée.';
+
+            return $request->expectsJson() ? FragmentFacture::refus($refus) : back()->with('error', $refus);
         }
 
         $montantPaye = $facture->montant_paye;
@@ -334,9 +358,18 @@ class FactureController extends Controller
                   . number_format($montantPaye, 0, ',', ' ') . ' F : les ventes liées ont été retirées du chiffre d\'affaires.'
                 : 'Facture annulée.';
 
+            if ($request->expectsJson()) {
+                return response()->json(FragmentFacture::charge($facture->fresh(), $msg));
+            }
+
             return back()->with('success', $msg);
         } catch (\Exception $e) {
             DB::rollBack();
+
+            if ($request->expectsJson()) {
+                return FragmentFacture::refus('Erreur lors de l\'annulation : ' . $e->getMessage());
+            }
+
             return back()->with('error', 'Erreur lors de l\'annulation : ' . $e->getMessage());
         }
     }
@@ -351,10 +384,14 @@ class FactureController extends Controller
     }
 
     /** Envoyer la facture par email au client */
-    public function envoyerEmail(Facture $facture)
+    public function envoyerEmail(Request $request, Facture $facture)
     {
         $clientEmail = $facture->client_email ?: ($facture->client->email ?? null);
-        if (!$clientEmail) return back()->with('error', 'Aucune adresse email pour ce client.');
+        if (!$clientEmail) {
+            $refus = 'Aucune adresse email pour ce client.';
+
+            return $request->expectsJson() ? FragmentFacture::refus($refus) : back()->with('error', $refus);
+        }
 
         $facture->load('items', 'client', 'institut');
         $institut = $facture->institut;
@@ -366,7 +403,13 @@ class FactureController extends Controller
                     ->attachData($pdf->output(), "facture-{$facture->numero}.pdf", ['mime' => 'application/pdf']);
         });
 
-        return back()->with('success', 'Facture envoyée par email à ' . ($facture->client_nom_complet ?: 'votre client') . '.');
+        $message = 'Facture envoyée par email à ' . ($facture->client_nom_complet ?: 'votre client') . '.';
+
+        if ($request->expectsJson()) {
+            return response()->json(FragmentFacture::charge($facture, $message));
+        }
+
+        return back()->with('success', $message);
     }
 
     /** Duplique une facture : pré-remplit le formulaire de création. */
@@ -441,18 +484,24 @@ class FactureController extends Controller
     }
 
     /** Envoie une relance manuelle au client pour une facture impayée. */
-    public function relancer(Facture $facture)
+    public function relancer(Request $request, Facture $facture)
     {
         if ($facture->estPayee) {
-            return back()->with('error', 'Cette facture est déjà réglée.');
+            $refus = 'Cette facture est déjà réglée.';
+
+            return $request->expectsJson() ? FragmentFacture::refus($refus) : back()->with('error', $refus);
         }
         if ($facture->statut === 'annulee') {
-            return back()->with('error', 'Cette facture est annulée.');
+            $refus = 'Cette facture est annulée.';
+
+            return $request->expectsJson() ? FragmentFacture::refus($refus) : back()->with('error', $refus);
         }
 
         $email = $facture->client_email ?: ($facture->client->email ?? null);
         if (! $email) {
-            return back()->with('error', 'Aucune adresse email pour ce client.');
+            $refus = 'Aucune adresse email pour ce client.';
+
+            return $request->expectsJson() ? FragmentFacture::refus($refus) : back()->with('error', $refus);
         }
 
         $facture->load('items', 'client', 'institut');
@@ -463,6 +512,10 @@ class FactureController extends Controller
             ['facture_id' => $facture->id, 'palier' => 'manuel', 'canal' => 'email'],
             ['institut_id' => $facture->institut_id, 'envoye_le' => now()]
         );
+
+        if ($request->expectsJson()) {
+            return response()->json(FragmentFacture::charge($facture, 'Relance envoyée à ' . $email . '.'));
+        }
 
         return back()->with('success', 'Relance envoyée à ' . $email . '.');
     }
@@ -477,6 +530,10 @@ class FactureController extends Controller
             'pied_page_afficher' => $data['pied_page_afficher'] ?? true,
             'pied_page_texte'    => $data['pied_page_texte'] ?? null,
         ]);
+        if ($request->expectsJson()) {
+            return response()->json(FragmentFacture::charge($facture, 'Pied de page mis à jour.'));
+        }
+
         return back()->with('success', 'Pied de page mis à jour.');
     }
 }

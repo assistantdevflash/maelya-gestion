@@ -300,8 +300,11 @@ public static function genererNumero(string $institutId): string
 ### 2 bis. Formulaires AJAX — motif « fragment serveur »
 Modules équipés : **Prestations** (création / édition / bascule / suppression de
 prestations et de catégories), **Clients** (création / édition / archivage /
-suppression, approuver / rejeter un avis) et **Rendez-vous** (confirmer /
-terminer / annuler depuis la liste), sans rechargement.
+suppression, approuver / rejeter un avis), **Rendez-vous** (confirmer /
+terminer / annuler depuis la liste), **Produits** (modale produit, actions
+groupées, suppression, catégories) et **Devis & Factures** (fiches devis et
+facture : statut, email, transformation, suppression, paiement, relance, pied
+de page, annulation), sans rechargement.
 
 **Principe** — le serveur reste seul maître du rendu :
 1. un formulaire marqué `data-ajax` est envoyé en `fetch` (`Accept: application/json`,
@@ -322,10 +325,24 @@ JavaScript (les contrôleurs gardent la redirection + flash si la requête n'est
 pas JSON : toutes les actions se replient sur le comportement historique).
 
 **Points d'attention :**
-- `app/Support/FragmentPrestations.php`, `FragmentClients.php` et
-  `FragmentRdv.php` portent les données de la page (`donnees()`) et la charge
-  utile (`charge()`) — la vue et le fragment partagent exactement les mêmes
-  variables ;
+- `app/Support/FragmentPrestations.php`, `FragmentClients.php`,
+  `FragmentRdv.php`, `FragmentProduits.php`, `FragmentDevis.php` et
+  `FragmentFacture.php` portent les données de la page (`donnees()`) et la
+  charge utile (`charge()`) — la vue et le fragment partagent exactement les
+  mêmes variables ;
+- **Produits** : la modale « Catégories » et le sélecteur de catégorie de la
+  modale produit vivent **hors** de la zone → la charge utile renvoie en plus
+  `html_categories` (liste de la modale) et `categories` (`[{id, nom}]`, pour
+  reconstruire les `<option>` de la modale via un événement
+  `produits-categories`) ; `ids` resynchronise la sélection des actions
+  groupées (une ligne supprimée ne reste pas cochée) ;
+- **Devis & Factures** : la zone remplacée est la fiche entière (badge de
+  statut, boutons de décision, totaux, paiements, modales) car accepter un
+  devis ou encaisser un paiement change tout l'écran ; les modales qui portent
+  des montants (paiement, annulation, « marquer payée ») sont **dans** le
+  fragment pour rester à jour (le `max` du champ montant suit le reste à
+  payer) ; les actions qui changent de page (`devis.transformer`,
+  `devis.destroy`) répondent `{ ok, message, redirect }` et le JS navigue ;
 - un formulaire `data-ajax` peut porter `data-fragment="…"` : les actions
   partagées entre une liste et une autre page ne renvoient le fragment que dans
   ce cas — `?fragment=clients` pour `avis.approuver` / `avis.rejeter` (page
@@ -355,7 +372,17 @@ pas JSON : toutes les actions se replient sur le comportement historique).
 - la modale de confirmation globale (`layouts/dashboard.blade.php`,
   `proceed()`) utilise `form.requestSubmit()` : `form.submit()` ne déclenche
   pas l'événement `submit`, les formulaires `data-ajax` n'auraient pas été
-  interceptés. Elle se ferme aussi immédiatement (aucune navigation) ;
+  interceptés. Elle se ferme aussi immédiatement (aucune navigation) ; le
+  composant `x-modal-confirm` accepte `ajax="true"` (ajoute `data-ajax` et
+  `data-fermer="#<id>"` sur son formulaire) pour les fiches Devis & Factures ;
+- `data-fermer="#modal-paiement"` sur un formulaire : la modale visée est
+  refermée après un succès (`#modal-paiement` est masquée par `hidden`, pas
+  par Alpine) ;
+- **piège DOM** : un champ `name="action"` masque `form.action` (le formulaire
+  des actions groupées Produits en a un) → lire `form.getAttribute('action')` ;
+- le déclencheur AJAX de la modale produit est le bouton « Ajouter un produit »
+  du catalogue vide (`$dispatch('open-produit')`) ; le bouton « Nouveau
+  produit » de l'en-tête reste un lien vers la page de création ;
 - le message d'action (`[data-prestations-retour]`, `aria-live`) est **hors**
   de la zone remplacée ; le composant Alpine `prestationsPage` est enregistré
   dans `@push('scripts')` (avant `alpine-app.js`, comme le module restaurant) ;

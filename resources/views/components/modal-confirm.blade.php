@@ -20,7 +20,7 @@
                 Annuler
             </button>
             @if(isset($action))
-            <form method="POST" action="{{ $action }}">
+            <form method="POST" action="{{ $action }}"@if($ajax ?? false) data-ajax data-fermer="#{{ $id }}" @endif>
                 @csrf
                 @if(($method ?? 'POST') !== 'POST') @method($method) @endif
                 <button class="w-full py-3.5 text-sm font-semibold {{ ($danger ?? false) ? 'text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20' : 'text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/20' }} transition">

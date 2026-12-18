@@ -3,6 +3,7 @@ namespace App\Http\Controllers\Dashboard;
 use App\Http\Controllers\Controller;
 use App\Models\Client;
 use App\Models\Devis;
+use App\Support\FragmentDevis;
 use App\Models\DevisItem;
 use App\Services\DevisService;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -203,7 +204,9 @@ class DevisController extends Controller
         ]);
 
         if ($devis->facture_id) {
-            return back()->with('error', 'Ce devis a déjà été transformé en facture.');
+            $refus = 'Ce devis a déjà été transformé en facture.';
+
+            return $request->expectsJson() ? FragmentDevis::refus($refus) : back()->with('error', $refus);
         }
 
         $devis->update([
@@ -213,16 +216,26 @@ class DevisController extends Controller
 
         $this->oublierStats($devis->institut_id);
 
-        return back()->with('success', $data['statut'] === 'accepte'
+        $message = $data['statut'] === 'accepte'
             ? 'Devis marqué comme accepté.'
-            : 'Devis marqué comme refusé.');
+            : 'Devis marqué comme refusé.';
+
+        if ($request->expectsJson()) {
+            return response()->json(FragmentDevis::charge($devis, $message));
+        }
+
+        return back()->with('success', $message);
     }
 
-    public function destroy(Devis $devis) {
+    public function destroy(Request $request, Devis $devis) {
         $institutId = $devis->institut_id;
         $devis->items()->delete();
         $devis->delete();
         $this->oublierStats($institutId);
+
+        if ($request->expectsJson()) {
+            return FragmentDevis::redirection('Devis supprimé.', route('dashboard.devis.index'));
+        }
 
         return redirect()->route('dashboard.devis.index')->with('success','Devis supprimé.');
     }
@@ -236,13 +249,23 @@ class DevisController extends Controller
         return back()->with('success','Devis marqué comme envoyé.');
     }
 
-    public function transformerEnFacture(Devis $devis) {
-        if ($devis->facture_id) return back()->with('error','Ce devis a déjà été transformé.');
+    public function transformerEnFacture(Request $request, Devis $devis) {
+        if ($devis->facture_id) {
+            $refus = 'Ce devis a déjà été transformé.';
+
+            return $request->expectsJson() ? FragmentDevis::refus($refus) : back()->with('error', $refus);
+        }
         $facture = DevisService::transformerEnFacture($devis);
         $this->oublierStats($devis->institut_id);
         Cache::forget("facture_stats:{$devis->institut_id}");
 
-        return redirect()->route('dashboard.factures.show', ['facture' => $facture->id])->with('success','Facture créée à partir du devis.');
+        $url = route('dashboard.factures.show', ['facture' => $facture->id]);
+
+        if ($request->expectsJson()) {
+            return FragmentDevis::redirection('Facture créée à partir du devis.', $url);
+        }
+
+        return redirect()->to($url)->with('success','Facture créée à partir du devis.');
     }
 
     public function pdf(Request $request, Devis $devis) {
@@ -313,10 +336,14 @@ class DevisController extends Controller
     }
 
     /** Envoyer le devis par email au client */
-    public function envoyerEmail(Devis $devis)
+    public function envoyerEmail(Request $request, Devis $devis)
     {
         $clientEmail = $devis->client_email ?: ($devis->client->email ?? null);
-        if (!$clientEmail) return back()->with('error', 'Aucune adresse email pour ce client.');
+        if (!$clientEmail) {
+            $refus = 'Aucune adresse email pour ce client.';
+
+            return $request->expectsJson() ? FragmentDevis::refus($refus) : back()->with('error', $refus);
+        }
 
         $devis->load('items', 'client', 'institut');
         $institut = $devis->institut;
@@ -332,6 +359,12 @@ class DevisController extends Controller
             $devis->update(['statut' => 'envoye', 'token' => \Illuminate\Support\Str::random(32)]);
         }
 
-        return back()->with('success', 'Devis envoyé par email à ' . ($devis->client_nom_complet ?: 'votre client') . '.');
+        $message = 'Devis envoyé par email à ' . ($devis->client_nom_complet ?: 'votre client') . '.';
+
+        if ($request->expectsJson()) {
+            return response()->json(FragmentDevis::charge($devis, $message));
+        }
+
+        return back()->with('success', $message);
     }
 }
