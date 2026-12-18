@@ -358,7 +358,8 @@ class PrestationsAjaxTest extends TestCase
 
         $reponse = $this->get(route('dashboard.prestations.index'))->assertOk();
 
-        $reponse->assertSee('data-prestations-zone', false);
+        // La zone porte l'espacement des sections (sinon tout s'affiche collé).
+        $reponse->assertSee('data-prestations-zone class="space-y-5"', false);
         $reponse->assertSee('data-prestations-retour', false);
         $reponse->assertSee('x-data="prestationsPage"', false);
         $reponse->assertSee('data-ajax', false);

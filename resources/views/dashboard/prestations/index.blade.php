@@ -3,12 +3,12 @@
          @open-prestation.window="ouvrirCreation()"
          @open-prestation-with-cat.window="ouvrirCreationDansCategorie($event.detail.categorieId)"
          @edit-prestation.window="ouvrirEdition($event.detail)">
-        <div class="space-y-5">
-            {{-- Message d'action (succès / erreur) : reste hors de la zone, sinon il disparaîtrait au re-rendu --}}
-            <div data-prestations-retour class="hidden" role="status" aria-live="polite"></div>
-            <div data-prestations-zone>
-                @include('dashboard.prestations._contenu')
-            </div>
+        {{-- Message d'action (succès / erreur) : reste hors de la zone, sinon il disparaîtrait au re-rendu --}}
+        <div data-prestations-retour class="hidden mb-4" role="status" aria-live="polite"></div>
+        {{-- La zone porte elle-même l'espacement des sections : ses enfants sont
+             remplacés en bloc à chaque mutation. --}}
+        <div data-prestations-zone class="space-y-5">
+            @include('dashboard.prestations._contenu')
         </div>
 
         {{-- Modal Prestation (création / édition) --}}
