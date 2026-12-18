@@ -46,8 +46,6 @@
             </div>
         </div>
 
-        @if(session('success'))<div class="alert-success">{{ session('success') }}</div>@endif
-
         <div class="card p-3 sm:p-5 overflow-hidden">
             <div class="overflow-x-auto -webkit-overflow-scrolling:touch">
             <table class="w-full text-sm min-w-[600px]">

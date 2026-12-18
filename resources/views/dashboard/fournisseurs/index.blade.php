@@ -10,8 +10,6 @@
             <button @click="showForm = true; editing = null" class="btn-primary self-start sm:self-auto">+ Nouveau fournisseur</button>
         </div>
 
-        @if(session('success'))<div class="alert-success">{{ session('success') }}</div>@endif
-
         <div class="card overflow-hidden">
             <div class="overflow-x-auto -webkit-overflow-scrolling:touch">
             <table class="w-full text-sm min-w-[550px]">

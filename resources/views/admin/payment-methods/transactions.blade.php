@@ -14,10 +14,6 @@
         </a>
     </div>
 
-    @if(session('success'))
-    <div class="alert-success">{{ session('success') }}</div>
-    @endif
-
     {{-- Filtres --}}
     <div class="card p-4">
         <form method="GET" class="flex flex-wrap gap-3 items-end">

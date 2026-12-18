@@ -23,10 +23,6 @@
         </a>
     </div>
 
-    @if(session('success'))
-        <div class="alert-success">{{ session('success') }}</div>
-    @endif
-
     {{-- Ces types alimentent aussi le site public : autant le dire ici. --}}
     <div class="flex items-start gap-3 rounded-xl border border-primary-100 bg-primary-50/60 dark:border-slate-700 dark:bg-slate-800/60 px-4 py-3">
         <svg class="w-5 h-5 text-primary-500 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

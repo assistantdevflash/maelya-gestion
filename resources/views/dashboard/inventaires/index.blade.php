@@ -10,9 +10,6 @@
             <a href="{{ route('dashboard.inventaires.create') }}" class="btn-primary self-start sm:self-auto">+ Nouvel inventaire</a>
         </div>
 
-        @if(session('success'))<div class="alert-success">{{ session('success') }}</div>@endif
-        @if(session('error'))<div class="alert-error">{{ session('error') }}</div>@endif
-
         <div class="card overflow-hidden">
             <div class="overflow-x-auto -webkit-overflow-scrolling:touch">
             <table class="w-full text-sm min-w-[450px]">

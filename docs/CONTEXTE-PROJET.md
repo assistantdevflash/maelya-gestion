@@ -476,6 +476,15 @@ joue `public/sounds/nouvelle-commande.wav` et interroge toutes les 15 s
 `dashboard.boutique.commandes.count-nouvelles` en secours (sans permission
 push). Détails : `docs/module-boutique-en-ligne.md` §9.4.
 
+### 6 bis. Messages flash : une seule fois, par le layout
+Les messages `session('success')`, `session('error')` et `session('warning')` sont
+rendus **par le layout** (`layouts/dashboard.blade.php`, `layouts/admin.blade.php`,
+`layouts/commercial.blade.php`) : une page ne doit **pas** les réafficher dans son
+propre gabarit, sinon le message apparaît deux fois (ex. « Échéance reportée
+au … » en haut de la fiche crédit). Les vues `boutique/` (leur layout n'affiche
+rien) et `auth/login` gardent leur bandeau local. Verrouillé par
+`tests/Feature/Dashboard/FlashUniqueTest.php`.
+
 ### 7. Blade vs Alpine.js
 **Règle :** Pré-calculer les données complexes dans `@php` avant de passer à Alpine.
 

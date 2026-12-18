@@ -13,8 +13,6 @@
             <a href="{{ route('dashboard.stock.index') }}" class="btn-outline self-start">← Retour au stock</a>
         </div>
 
-        @if(session('error'))<div class="alert-error">{{ session('error') }}</div>@endif
-
         @if($produits->isEmpty())
         <div class="card p-12 text-center">
             <div class="w-16 h-16 rounded-2xl bg-emerald-50 dark:bg-emerald-900/20 flex items-center justify-center mx-auto mb-4">

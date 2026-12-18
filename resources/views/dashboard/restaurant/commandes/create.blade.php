@@ -22,10 +22,6 @@
             </div>
         @endif
 
-        @if(session('error'))
-            <div class="alert-error">{{ session('error') }}</div>
-        @endif
-
         {{-- `submit` intercepté : une touche Entrée dans un champ passe aussi par
              la vérification, sinon elle contournerait le contrôle de la table. --}}
         <form method="POST" action="{{ route('dashboard.restaurant.commandes.store') }}"

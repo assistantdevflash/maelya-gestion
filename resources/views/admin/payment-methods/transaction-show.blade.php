@@ -12,14 +12,6 @@
         </div>
     </div>
 
-    @if(session('success'))
-    <div class="alert-success">{{ session('success') }}</div>
-    @endif
-
-    @if(session('error'))
-    <div class="alert-error">{{ session('error') }}</div>
-    @endif
-
     <div class="grid lg:grid-cols-3 gap-6">
 
         {{-- Détails transaction --}}

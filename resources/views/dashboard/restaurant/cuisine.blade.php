@@ -18,10 +18,6 @@
             </div>
         </div>
 
-        @if(session('error'))
-            <div class="alert-error">{{ session('error') }}</div>
-        @endif
-
         @forelse($lignes as $commandeId => $lignesCommande)
             @php($commande = $lignesCommande->first()?->commande)
             @if($commande)

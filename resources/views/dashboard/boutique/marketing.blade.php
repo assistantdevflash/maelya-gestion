@@ -5,15 +5,6 @@
         <p class="text-gray-500 dark:text-slate-400 mt-2">Configurez vos pixels publicitaires pour suivre les performances de votre boutique</p>
     </div>
 
-    @if(session('success'))
-    <div class="bg-emerald-50 dark:bg-emerald-950/40 border-2 border-emerald-200 dark:border-emerald-800/40 rounded-2xl p-5 flex items-start gap-4">
-        <div class="w-10 h-10 bg-emerald-500 dark:bg-emerald-600 rounded-xl flex items-center justify-center text-white flex-shrink-0">
-            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-        </div>
-        <p class="text-emerald-800 dark:text-emerald-200 font-medium pt-1.5">{{ session('success') }}</p>
-    </div>
-    @endif
-
     {{-- Stats rapides --}}
     @if($institut->facebook_pixel_id)
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">

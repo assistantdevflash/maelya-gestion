@@ -15,13 +15,6 @@
             </a>
         </div>
 
-        @if(session('success'))
-            <div class="alert-success">{{ session('success') }}</div>
-        @endif
-        @if(session('error'))
-            <div class="alert-danger">{{ session('error') }}</div>
-        @endif
-
         {{-- Bonus parrainage filleul --}}
         @if(Auth::user()->parraine_par && Auth::user()->parrainageRecu && Auth::user()->parrainageRecu->statut === 'en_attente')
         <div class="card p-4 bg-purple-50 border-purple-200 flex items-start gap-3">

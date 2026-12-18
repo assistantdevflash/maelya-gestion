@@ -14,9 +14,6 @@
             <a href="{{ route('dashboard.inventaires.index') }}" class="btn-outline text-xs self-start sm:self-auto">← Retour</a>
         </div>
 
-        @if(session('success'))<div class="alert-success">{{ session('success') }}</div>@endif
-        @if(session('error'))<div class="alert-error">{{ session('error') }}</div>@endif
-
         {{-- Le stock a bougé depuis le comptage : valider écraserait les
              mouvements intervenus entre-temps (ventes, réceptions). --}}
         @if(isset($lignesModifiees) && $lignesModifiees->isNotEmpty())

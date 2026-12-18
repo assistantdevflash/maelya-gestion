@@ -9,10 +9,6 @@
         <p class="page-subtitle">Paramètres généraux et intégration de paiement.</p>
     </div>
 
-    @if(session('success'))
-        <div class="rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 text-sm">✓ {{ session('success') }}</div>
-    @endif
-
     <form action="{{ route('admin.config.update') }}" method="POST" class="space-y-6">
         @csrf @method('PUT')
 

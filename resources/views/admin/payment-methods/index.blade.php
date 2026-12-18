@@ -14,10 +14,6 @@
         </a>
     </div>
 
-    @if(session('success'))
-    <div class="alert-success">{{ session('success') }}</div>
-    @endif
-
     {{-- Statistiques --}}
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div class="card p-4 text-center">

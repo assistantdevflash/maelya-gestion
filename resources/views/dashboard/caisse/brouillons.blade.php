@@ -39,12 +39,6 @@
             </a>
         </div>
 
-        @if(session('success'))
-            <div class="bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 rounded-xl px-4 py-3 text-sm font-medium">
-                {{ session('success') }}
-            </div>
-        @endif
-
         @if($brouillons->isEmpty())
             <div class="card p-12 text-center">
                 <svg class="w-12 h-12 mx-auto text-gray-300 dark:text-slate-600 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14-4H5m14 8H5m14 4H5"/></svg>

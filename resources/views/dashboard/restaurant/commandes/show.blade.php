@@ -206,15 +206,12 @@
                             </p>
                         </div>
 
-                        @if($errors->any() || session('error'))
+                        @if($errors->any())
                             <div class="alert-error">
                                 <ul class="list-disc list-inside text-sm space-y-1">
                                     @foreach($errors->all() as $error)
                                         <li>{{ $error }}</li>
                                     @endforeach
-                                    @if(session('error'))
-                                        <li>{{ session('error') }}</li>
-                                    @endif
                                 </ul>
                             </div>
                         @endif

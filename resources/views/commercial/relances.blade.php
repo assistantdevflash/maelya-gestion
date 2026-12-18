@@ -29,15 +29,6 @@
     </p>
 </div>
 
-@if(session('success'))
-<div class="mb-4 flex items-start gap-2.5 px-4 py-3 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 text-sm text-emerald-700 dark:text-emerald-300">
-    <svg class="w-4 h-4 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
-    </svg>
-    {{ session('success') }}
-</div>
-@endif
-
 {{-- ═══════════════ Bandeau de synthèse ═══════════════ --}}
 <div class="rounded-2xl p-5 mb-5 border border-purple-200 dark:border-purple-800"
      style="background: linear-gradient(135deg, rgba(147,51,234,0.06), rgba(236,72,153,0.04));">

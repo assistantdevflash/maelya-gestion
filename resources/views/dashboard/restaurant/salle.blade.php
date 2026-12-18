@@ -24,10 +24,6 @@
             </div>
         </div>
 
-        @if(session('error'))
-            <div class="alert-error">{{ session('error') }}</div>
-        @endif
-
         @forelse($zones as $bloc)
             <div class="space-y-3">
                 <h2 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">{{ $bloc['zone'] }}</h2>

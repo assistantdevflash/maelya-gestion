@@ -21,13 +21,6 @@
             </button>
         </div>
 
-        @if(session('success'))
-        <div class="alert-success">{{ session('success') }}</div>
-        @endif
-        @if(session('error'))
-        <div class="alert-danger">{{ session('error') }}</div>
-        @endif
-
         {{-- Total --}}
         <div class="card p-4 flex items-center justify-between">
             <span class="text-sm text-gray-500">Total des depenses</span>

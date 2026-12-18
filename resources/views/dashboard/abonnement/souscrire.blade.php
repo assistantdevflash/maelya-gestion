@@ -18,13 +18,6 @@
         </p>
     </div>
 
-    @if(session('success'))
-        <div class="alert-success">{{ session('success') }}</div>
-    @endif
-    @if(session('error'))
-        <div class="alert-danger">{{ session('error') }}</div>
-    @endif
-
     @if($demandeEnAttente)
         <div class="card p-5 bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800">
             <div class="flex items-center gap-3">

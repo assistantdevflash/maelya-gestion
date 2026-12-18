@@ -10,8 +10,6 @@
             <a href="{{ route('dashboard.bons-commande.create') }}" class="btn-primary self-start sm:self-auto">+ Nouveau bon</a>
         </div>
 
-        @if(session('success'))<div class="alert-success">{{ session('success') }}</div>@endif
-
         <div class="card overflow-hidden">
             <div class="overflow-x-auto -webkit-overflow-scrolling:touch">
             <table class="w-full text-sm min-w-[550px]">
