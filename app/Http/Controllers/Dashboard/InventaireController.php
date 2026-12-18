@@ -7,6 +7,7 @@ use App\Models\Inventaire;
 use App\Models\InventaireLigne;
 use App\Models\Produit;
 use App\Services\StockService;
+use App\Support\FragmentInventaire;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -64,24 +65,7 @@ class InventaireController extends Controller
 
     public function show(Inventaire $inventaire)
     {
-        $inventaire->load('lignes.produit', 'user');
-
-        // Stock réel actuel : permet d'avertir si le stock a bougé depuis le
-        // comptage, avant d'écraser quoi que ce soit.
-        $stocksActuels = Produit::withoutGlobalScopes()
-            ->whereIn('id', $inventaire->lignes->pluck('produit_id'))
-            ->pluck('stock', 'id');
-
-        $lignesModifiees = $inventaire->lignes->filter(
-            fn ($l) => $inventaire->statut === 'en_cours'
-                && (int) ($stocksActuels[$l->produit_id] ?? $l->stock_theorique) !== (int) $l->stock_theorique
-        );
-
-        return view('dashboard.inventaires.show', [
-            'inventaire'      => $inventaire,
-            'stocksActuels'   => $stocksActuels,
-            'lignesModifiees' => $lignesModifiees,
-        ]);
+        return view('dashboard.inventaires.show', FragmentInventaire::donnees($inventaire));
     }
 
     /** Un brouillon doit pouvoir être corrigé sans être supprimé. */
@@ -130,7 +114,9 @@ class InventaireController extends Controller
     public function valider(Request $request, Inventaire $inventaire)
     {
         if ($inventaire->statut !== 'en_cours') {
-            return back()->with('error', 'Cet inventaire est déjà validé ou annulé.');
+            $refus = 'Cet inventaire est déjà validé ou annulé.';
+
+            return $request->expectsJson() ? FragmentInventaire::refus($refus) : back()->with('error', $refus);
         }
 
         $inventaire->load('lignes');
@@ -144,10 +130,12 @@ class InventaireController extends Controller
         );
 
         if ($modifiees->isNotEmpty() && ! $request->boolean('confirmer_mouvements')) {
-            return redirect()
-                ->route('dashboard.inventaires.show', $inventaire)
-                ->with('error', \App\Helpers\TexteHelper::pluriel($modifiees->count(), 'produit a', 'produits ont')
-                    . ' bougé depuis le comptage. Relisez les écarts ou confirmez la validation.');
+            $refus = \App\Helpers\TexteHelper::pluriel($modifiees->count(), 'produit a', 'produits ont')
+                . ' bougé depuis le comptage. Relisez les écarts ou confirmez la validation.';
+
+            return $request->expectsJson()
+                ? FragmentInventaire::refus($refus)
+                : redirect()->route('dashboard.inventaires.show', $inventaire)->with('error', $refus);
         }
 
         DB::transaction(function () use ($inventaire) {
@@ -185,8 +173,13 @@ class InventaireController extends Controller
             ]);
         });
 
-        return redirect()->route('dashboard.inventaires.show', $inventaire)
-            ->with('success', 'Inventaire validé : le stock a été aligné sur les quantités comptées.');
+        $message = 'Inventaire validé : le stock a été aligné sur les quantités comptées.';
+
+        if ($request->expectsJson()) {
+            return response()->json(FragmentInventaire::charge($inventaire->fresh(), $message));
+        }
+
+        return redirect()->route('dashboard.inventaires.show', $inventaire)->with('success', $message);
     }
 
     /**
@@ -223,12 +216,24 @@ class InventaireController extends Controller
         $inventaire->update(['total_ecart_valeur' => $totalEcart]);
     }
 
-    public function destroy(Inventaire $inventaire)
+    public function destroy(Request $request, Inventaire $inventaire)
     {
         if ($inventaire->statut === 'valide') {
-            return back()->with('error', 'Impossible de supprimer un inventaire validé.');
+            $refus = 'Impossible de supprimer un inventaire validé.';
+
+            return $request->expectsJson() ? FragmentInventaire::refus($refus) : back()->with('error', $refus);
         }
+
         $inventaire->delete();
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'message' => 'Inventaire supprimé.',
+                'redirect' => route('dashboard.inventaires.index'),
+            ]);
+        }
+
         return redirect()->route('dashboard.inventaires.index')->with('success', 'Inventaire supprimé.');
     }
 }

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\MouvementStock;
 use App\Models\Produit;
 use App\Services\StockService;
+use App\Support\FragmentStock;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -22,69 +23,7 @@ class StockController extends Controller
 
     public function index(Request $request)
     {
-        $search = $request->input('q');
-        $alerte = $request->boolean('alerte');
-
-        $produits = Produit::with('categorie')
-            ->when($search, fn($q) => $q->where('nom', 'like', "%{$search}%"))
-            ->when($alerte, fn($q) => $q->whereColumn('stock', '<=', 'seuil_alerte'))
-            ->where('actif', true)
-            ->orderBy('nom')
-            ->paginate(30)
-            ->withQueryString();
-
-        $nbAlertes = $alerte ? $produits->total() : Produit::where('actif', true)->whereColumn('stock', '<=', 'seuil_alerte')->count();
-
-        $tousLesProduits = Produit::where('actif', true)->orderBy('nom')->limit(500)->get(['id', 'nom']);
-
-        // ── Indicateurs de pilotage ────────────────────────────────────────
-        //
-        // Un produit sans CMP ni prix d'achat est valorisé 0. Additionner sans
-        // le dire donne un total qui ne représente pas le stock réel : sur un
-        // catalogue où 5 produits sur 7 n'ont pas de coût, « Valeur du stock »
-        // n'était que la valeur de l'huile de ricin. On expose donc les deux
-        // populations au lieu de masquer le trou.
-        $agregat = Produit::where('actif', true)
-            ->selectRaw("
-                COALESCE(SUM(stock * COALESCE(NULLIF(cout_moyen_pondere, 0), prix_achat, 0)), 0) as valeur,
-                SUM(CASE WHEN COALESCE(NULLIF(cout_moyen_pondere, 0), prix_achat, 0) > 0 THEN 1 ELSE 0 END) as valorises,
-                SUM(CASE WHEN COALESCE(NULLIF(cout_moyen_pondere, 0), prix_achat, 0) <= 0 THEN 1 ELSE 0 END) as sans_cout
-            ")
-            ->first();
-
-        $valeurStock = (int) ($agregat->valeur ?? 0);
-        $nbValorises = (int) ($agregat->valorises ?? 0);
-        $nbSansCout  = (int) ($agregat->sans_cout ?? 0);
-
-        $produitsSansCout = $nbSansCout > 0
-            ? Produit::where('actif', true)
-                ->whereRaw('COALESCE(NULLIF(cout_moyen_pondere, 0), prix_achat, 0) <= 0')
-                ->orderBy('nom')
-                ->limit(6)
-                ->get(['id', 'nom'])
-            : collect();
-
-        $enRupture = Produit::where('actif', true)->where('stock', '<=', 0)->count();
-
-        // Produits immobilisés : du stock, mais aucune sortie depuis 60 jours
-        $dormants = Produit::where('actif', true)
-            ->where('stock', '>', 0)
-            ->whereDoesntHave('mouvements', function ($q) {
-                $q->whereIn('type', ['sortie_vente'])
-                  ->where('created_at', '>=', now()->subDays(60));
-            })
-            ->orderByDesc('stock')
-            ->limit(5)
-            ->get(['id', 'nom', 'stock', 'unite', 'cout_moyen_pondere', 'prix_achat']);
-
-        // Seuls les produits dont le coût est connu sont valorisables.
-        $valeurDormante = (int) $dormants->sum(fn ($p) => (int) $p->stock * $p->cout_unitaire);
-
-        return view('dashboard.stock.index', compact(
-            'produits', 'nbAlertes', 'search', 'alerte', 'tousLesProduits',
-            'valeurStock', 'nbValorises', 'nbSansCout', 'produitsSansCout',
-            'enRupture', 'dormants', 'valeurDormante'
-        ));
+        return view('dashboard.stock.index', FragmentStock::donnees($request));
     }
 
     public function entree(Request $request, Produit $produit, StockService $stock)
@@ -103,15 +42,20 @@ class StockController extends Controller
         ]);
 
         if (! $mouvement) {
-            return back()->with('error', 'Aucune quantité à ajouter.');
+            $refus = 'Aucune quantité à ajouter.';
+
+            return $request->expectsJson() ? FragmentStock::refus($refus) : back()->with('error', $refus);
         }
 
         DashboardController::purgerCache();
 
-        return back()->with(
-            'success',
-            "Stock mis à jour : +{$data['quantite']} {$produit->unite} (nouveau stock : {$mouvement->stock_apres})."
-        );
+        $message = "Stock mis à jour : +{$data['quantite']} {$produit->unite} (nouveau stock : {$mouvement->stock_apres}).";
+
+        if ($request->expectsJson()) {
+            return response()->json(FragmentStock::charge($request, $message, $produit->id));
+        }
+
+        return back()->with('success', $message);
     }
 
     public function correction(Request $request, Produit $produit, StockService $stock)
@@ -126,12 +70,20 @@ class StockController extends Controller
         ]);
 
         if (! $mouvement) {
-            return back()->with('info', 'Le stock était déjà à cette valeur.');
+            $refus = 'Le stock était déjà à cette valeur.';
+
+            return $request->expectsJson() ? FragmentStock::refus($refus) : back()->with('info', $refus);
         }
 
         DashboardController::purgerCache();
 
-        return back()->with('success', 'Stock corrigé : ' . $mouvement->stock_apres . ' ' . $produit->unite . '.');
+        $message = 'Stock corrigé : ' . $mouvement->stock_apres . ' ' . $produit->unite . '.';
+
+        if ($request->expectsJson()) {
+            return response()->json(FragmentStock::charge($request, $message, $produit->id));
+        }
+
+        return back()->with('success', $message);
     }
 
     /**

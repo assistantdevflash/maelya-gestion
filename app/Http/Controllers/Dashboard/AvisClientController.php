@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Dashboard;
 
 use App\Http\Controllers\Controller;
 use App\Models\AvisClient;
+use App\Support\FragmentAvis;
 use App\Support\FragmentClients;
 use Illuminate\Http\Request;
 
@@ -11,15 +12,7 @@ class AvisClientController extends Controller
 {
     public function index(Request $request)
     {
-        $statut = $request->input('statut');
-        $avis = AvisClient::query()
-            ->whereNotNull('repondu_le')
-            ->when($statut, fn ($q) => $q->where('statut', $statut))
-            ->orderByDesc('repondu_le')
-            ->paginate(25)
-            ->withQueryString();
-
-        return view('dashboard.avis.index', compact('avis', 'statut'));
+        return view('dashboard.avis.index', FragmentAvis::donnees($request));
     }
 
     public function approuver(Request $request, AvisClient $avis)
@@ -49,6 +42,10 @@ class AvisClientController extends Controller
                 'id' => $avis->id,
                 'etat' => 'modifiee',
             ]));
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json(FragmentAvis::charge($request, $message, $avis->id));
         }
 
         return back()->with('success', $message);

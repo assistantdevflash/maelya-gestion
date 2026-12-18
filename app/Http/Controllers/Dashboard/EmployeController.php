@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Dashboard;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\FragmentEmployes;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -13,21 +14,7 @@ class EmployeController extends Controller
 {
     public function index()
     {
-        $user      = Auth::user();
-        $institutId = $user->currentInstitutId();
-
-        $employes = User::where('institut_id', $institutId)
-            ->whereIn('role', ['employe', 'gerant', 'admin'])
-            ->where('id', '!=', $user->id) // ne pas lister le propriétaire lui-même
-            ->orderBy('prenom')
-            ->paginate(20);
-
-        $abonnement  = $user->abonnementActif;
-        $maxEmployes = $abonnement?->plan?->max_employes; // null = illimité
-        $nbEmployes  = $employes->total();
-        $limitAtteinte = $maxEmployes !== null && $nbEmployes >= $maxEmployes;
-
-        return view('dashboard.employes.index', compact('employes', 'maxEmployes', 'nbEmployes', 'limitAtteinte'));
+        return view('dashboard.employes.index', FragmentEmployes::donnees());
     }
 
     public function create()
@@ -53,11 +40,13 @@ class EmployeController extends Controller
         if ($abonnement && $abonnement->plan && $abonnement->plan->max_employes !== null) {
             $nbEmployes = User::where('institut_id', $institutId)->whereIn('role', ['employe', 'gerant', 'admin'])->where('id', '!=', $user->id)->count();
             if ($nbEmployes >= $abonnement->plan->max_employes) {
-                return back()->with('error', 'Limite atteinte : votre plan autorise ' . \App\Helpers\TexteHelper::pluriel($abonnement->plan->max_employes, 'employé', 'employés') . '. Passez au plan supérieur.');
+                $refus = 'Limite atteinte : votre plan autorise ' . \App\Helpers\TexteHelper::pluriel($abonnement->plan->max_employes, 'employé', 'employés') . '. Passez au plan supérieur.';
+
+                return $request->expectsJson() ? FragmentEmployes::refus($refus) : back()->with('error', $refus);
             }
         }
 
-        User::create([
+        $employe = User::create([
             'institut_id' => $institutId,
             'prenom' => $request->prenom,
             'nom_famille' => $request->nom_famille,
@@ -68,6 +57,10 @@ class EmployeController extends Controller
             'role' => $request->role ?: 'employe',
             'actif' => true,
         ]);
+
+        if ($request->expectsJson()) {
+            return response()->json(FragmentEmployes::charge('Compte employé créé.', $employe->id, 'nouvelle'));
+        }
 
         return redirect()->route('dashboard.employes.index')
             ->with('success', 'Compte employé créé.');
@@ -97,21 +90,36 @@ class EmployeController extends Controller
             'role' => $request->role ?: $employe->role,
         ]);
 
+        if ($request->expectsJson()) {
+            return response()->json(FragmentEmployes::charge('Employé mis à jour.', $employe->id));
+        }
+
         return redirect()->route('dashboard.employes.index')
             ->with('success', 'Employé mis à jour.');
     }
 
-    public function destroy(User $employe)
+    public function destroy(Request $request, User $employe)
     {
         $employe->delete();
+
+        if ($request->expectsJson()) {
+            return response()->json(FragmentEmployes::charge('Compte employé supprimé.'));
+        }
+
         return redirect()->route('dashboard.employes.index')
             ->with('success', 'Compte employé supprimé.');
     }
 
-    public function toggle(User $employe)
+    public function toggle(Request $request, User $employe)
     {
         $employe->update(['actif' => !$employe->actif]);
-        return back()->with('success', $employe->actif ? 'Compte activé.' : 'Compte désactivé.');
+        $message = $employe->actif ? 'Compte activé.' : 'Compte désactivé.';
+
+        if ($request->expectsJson()) {
+            return response()->json(FragmentEmployes::charge($message, $employe->id));
+        }
+
+        return back()->with('success', $message);
     }
 
     /**

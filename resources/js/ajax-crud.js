@@ -313,6 +313,9 @@ export function page(zoneSelector, retourSelector, options = {}) {
 
             this.appliquer(resultat);
 
+            // Les modales de la page (x-show) peuvent se refermer sur ce signal.
+            this.$el.dispatchEvent(new CustomEvent('maelya-ajax-succes', { detail: resultat, bubbles: true }));
+
             if (typeof options.apres === 'function') options.apres(resultat, this);
         },
 

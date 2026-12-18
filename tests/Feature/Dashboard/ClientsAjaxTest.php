@@ -315,15 +315,26 @@ class ClientsAjaxTest extends TestCase
         $this->assertSame('rejete', $avis->fresh()->statut);
     }
 
-    public function test_avis_en_json_sans_fragment_clients_ne_renvoie_pas_de_fragment(): void
+    public function test_avis_en_json_sans_fragment_clients_renvoie_le_fragment_avis(): void
     {
         $user = $this->creerAdmin();
         $this->actingAs($user);
         $client = $this->creerClient();
         $avis = $this->creerAvis($client);
 
-        // La page « Avis clients » autonome reste une redirection classique.
-        $this->post(route('dashboard.avis.approuver', $avis), [], self::JSON)
+        // Page « Avis clients » autonome : elle a son propre fragment.
+        $reponse = $this->post(route('dashboard.avis.approuver', $avis), [], self::JSON);
+
+        $reponse->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('message', 'Avis approuvé et publié sur la vitrine.');
+
+        $this->assertStringContainsString('data-avis="'.$avis->id.'"', $reponse->json('html'));
+        $this->assertStringContainsString('Avis clients', $reponse->json('html'));
+
+        // Sans JavaScript, la redirection + flash restent en place.
+        $avis->update(['statut' => 'en_attente']);
+        $this->post(route('dashboard.avis.rejeter', $avis))
             ->assertRedirect()
             ->assertSessionHas('success');
     }
