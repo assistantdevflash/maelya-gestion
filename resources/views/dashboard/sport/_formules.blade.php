@@ -1,3 +1,10 @@
+@php
+    // `?type=` (bouton « Nouvelle formule » d'un type) : le partiel est rendu
+    // seul après une action, la variable ne vient donc pas de la vue parente.
+    $typeDemande = request('type');
+    // Une seule « Séance à l'unité » : on ne la propose plus à la création.
+    $typeDemande = $typeDemande === 'seance' && $seanceExistante ? null : $typeDemande;
+@endphp
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
             <h1 class="text-2xl font-display font-bold text-gray-900 dark:text-white tracking-tight">Formules</h1>
