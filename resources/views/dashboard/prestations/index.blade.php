@@ -3,9 +3,6 @@
          @open-prestation.window="ouvrirCreation()"
          @open-prestation-with-cat.window="ouvrirCreationDansCategorie($event.detail.categorieId)"
          @edit-prestation.window="ouvrirEdition($event.detail)">
-        {{-- Message d'action (succès / erreur) : reste hors de la zone, sinon il disparaîtrait au re-rendu.
-             Replié à 0 (`maelya-retour`), il pousse la page en douceur quand il s'affiche. --}}
-        <div data-prestations-retour class="maelya-retour" role="status" aria-live="polite"><div class="maelya-retour-interieur"></div></div>
         {{-- La zone porte elle-même l'espacement des sections : ses enfants sont
              remplacés en bloc à chaque mutation. --}}
         <div data-prestations-zone class="space-y-5">
@@ -192,11 +189,9 @@
                 // Actions unitaires de la liste (basculer, supprimer, catégories)
                 actionEnCours: false,
                 zone: null,
-                retour: null,
 
                 init() {
                     this.zone = this.$el.querySelector('[data-prestations-zone]');
-                    this.retour = this.$el.querySelector('[data-prestations-retour]');
 
                     // Formulaires de la liste marqués `data-ajax` (basculer,
                     // supprimer, renommer / créer une catégorie) : même route,
@@ -266,7 +261,7 @@
                     if (resultat.ok) {
                         this.appliquer(resultat);
                         this.show = false;
-                        window.maelyaAjax.message(this.retour, resultat.message);
+                        window.maelyaAjax.toast(resultat.message);
                     } else if (resultat.status === 422) {
                         // Messages de lang/fr/validation.php, champ par champ.
                         this.erreurs = resultat.data.errors || {};
@@ -290,10 +285,10 @@
 
                     if (resultat.ok) {
                         this.appliquer(resultat);
-                        window.maelyaAjax.message(this.retour, resultat.message);
+                        window.maelyaAjax.toast(resultat.message);
                     } else {
                         if (bouton) bouton.disabled = false;
-                        window.maelyaAjax.message(this.retour, resultat.message, 'error');
+                        window.maelyaAjax.toast(resultat.message, 'error');
                     }
 
                     this.actionEnCours = false;

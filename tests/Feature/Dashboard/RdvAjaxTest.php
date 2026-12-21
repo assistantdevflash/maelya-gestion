@@ -249,8 +249,9 @@ class RdvAjaxTest extends TestCase
 
         // La zone porte l'espacement des sections (sinon tout s'affiche collé).
         $reponse->assertSee('data-rdv-zone class="space-y-5"', false);
-        // Bandeau de message replié à 0 tant qu'il est vide.
-        $reponse->assertSee('data-rdv-retour class="maelya-retour"', false);
+        // Les retours d'action passent par le toast global (pas de bandeau en tête de page).
+        $reponse->assertDontSee('maelya-retour', false);
+        $reponse->assertSee('maelyaAjax.toast(', false);
         $reponse->assertSee('x-data="rdvPage"', false);
         $reponse->assertSee('data-ajax data-fragment="index"', false);
         $reponse->assertSee('data-rdv="'.$rdv->id.'"', false);

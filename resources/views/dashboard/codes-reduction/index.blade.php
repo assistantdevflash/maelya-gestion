@@ -19,7 +19,6 @@
              if ($event.detail.data.clients) clientsListe = $event.detail.data.clients;
              fermerModal();
          ">
-        <div data-remises-retour class="maelya-retour mb-3" role="status" aria-live="polite"><div class="maelya-retour-interieur"></div></div>
 
         <div data-remises-zone class="space-y-5">
             @include('dashboard.codes-reduction._index')
@@ -29,7 +28,7 @@
     @push('scripts')
     <script>
         function remisesAvoirs() {
-            const page = maelyaAjax.page('[data-remises-zone]', '[data-remises-retour]');
+            const page = maelyaAjax.page('[data-remises-zone]');
 
             return {
                 ...page,
@@ -41,7 +40,6 @@
                 modal: null,
                 panier: 10000,
                 donnees: {},
-                toast: { visible: false, message: '' },
                 historique: { ouvert: false, chargement: false, code: '', lignes: [] },
                 form: {},
 
@@ -170,7 +168,7 @@
                 },
 
                 copier(code) {
-                    const confirmer = () => this.afficherToast(code + ' copié');
+                    const confirmer = () => window.maelyaAjax.toast(code + ' copié');
 
                     if (navigator.clipboard && window.isSecureContext) {
                         navigator.clipboard.writeText(code).then(confirmer).catch(confirmer);
@@ -183,12 +181,6 @@
                         document.body.removeChild(champ);
                         confirmer();
                     }
-                },
-
-                afficherToast(message) {
-                    this.toast = { visible: true, message: message };
-                    clearTimeout(this._toast);
-                    this._toast = setTimeout(() => { this.toast.visible = false; }, 2000);
                 },
 
                 ouvrirHistorique(code, url) {

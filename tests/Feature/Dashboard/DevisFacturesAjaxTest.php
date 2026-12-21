@@ -375,7 +375,8 @@ class DevisFacturesAjaxTest extends TestCase
         $reponse = $this->actingAs($this->admin)->get(route('dashboard.devis.show', $devis))->assertOk();
 
         $reponse->assertSee('data-devis-zone class="space-y-6"', false);
-        $reponse->assertSee('data-devis-retour class="maelya-retour"', false);
+        $reponse->assertDontSee('maelya-retour', false);
+        $reponse->assertSee('maelyaAjax.toast(', false);
         $reponse->assertSee('x-data="devisPage"', false);
         $reponse->assertSee('data-ajax', false);
         // Les actions qui changent de page partent par la même modale.
@@ -391,7 +392,8 @@ class DevisFacturesAjaxTest extends TestCase
         $reponse = $this->actingAs($this->admin)->get(route('dashboard.factures.show', $facture))->assertOk();
 
         $reponse->assertSee('data-facture-zone class="space-y-6"', false);
-        $reponse->assertSee('data-facture-retour class="maelya-retour"', false);
+        $reponse->assertDontSee('maelya-retour', false);
+        $reponse->assertSee('maelyaAjax.toast(', false);
         $reponse->assertSee('x-data="facturePage"', false);
         $reponse->assertSee('data-ajax', false);
         // La modale de paiement se referme d'elle-même une fois le paiement pris.

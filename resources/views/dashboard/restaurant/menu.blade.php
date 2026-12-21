@@ -9,9 +9,8 @@
          le serveur, sans rechargement. Les bascules « menu du jour » et
          « activer / désactiver » gardent leur appel JSON local (platLigneMenu). --}}
     <div class="max-w-5xl mx-auto"
-         x-data="{ ...maelyaAjax.page('[data-menu-zone]', '[data-menu-retour]'), modale: @js($modaleInitiale), onglet: @js($ongletInitial) }"
+         x-data="{ ...maelyaAjax.page('[data-menu-zone]'), modale: @js($modaleInitiale), onglet: @js($ongletInitial) }"
          @maelya-ajax-succes="modale = null">
-        <div data-menu-retour class="maelya-retour mb-3" role="status" aria-live="polite"><div class="maelya-retour-interieur"></div></div>
 
         <div data-menu-zone class="space-y-5">
             @include('dashboard.restaurant._menu')

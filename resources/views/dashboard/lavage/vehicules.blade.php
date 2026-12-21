@@ -2,9 +2,8 @@
     {{-- Véhicules : création, correction, archivage et suppression renvoient la
          liste re-rendue par le serveur (fragment `_vehicules`), sans rechargement. --}}
     <div
-         x-data="{ ...maelyaAjax.page('[data-vehicules-zone]', '[data-vehicules-retour]'), ...vehiculesPage(@js(url('dashboard/lavage/vehicules')), @js($categories->map(fn ($c) => ['id' => $c->id, 'nom' => $c->nom, 'actif' => (bool) $c->actif])->values())) }"
+         x-data="{ ...maelyaAjax.page('[data-vehicules-zone]'), ...vehiculesPage(@js(url('dashboard/lavage/vehicules')), @js($categories->map(fn ($c) => ['id' => $c->id, 'nom' => $c->nom, 'actif' => (bool) $c->actif])->values())) }"
          @maelya-ajax-succes="fermerCreation(); edition = null">
-        <div data-vehicules-retour class="maelya-retour mb-3" role="status" aria-live="polite"><div class="maelya-retour-interieur"></div></div>
 
         <div data-vehicules-zone class="space-y-5">
             @include('dashboard.lavage._vehicules')

@@ -2,8 +2,7 @@
     {{-- Accueil / pointage : pointage d'une entrée, encaissement d'une séance,
          annulation et inscription aux cours du jour renvoient le comptoir
          re-rendu par le serveur, sans rechargement de la page. --}}
-    <div x-data="maelyaAjax.page('[data-accueil-zone]', '[data-accueil-retour]')">
-        <div data-accueil-retour class="maelya-retour mb-3" role="status" aria-live="polite"><div class="maelya-retour-interieur"></div></div>
+    <div x-data="maelyaAjax.page('[data-accueil-zone]')">
 
         <div data-accueil-zone class="space-y-5">
             @include('dashboard.sport._accueil')

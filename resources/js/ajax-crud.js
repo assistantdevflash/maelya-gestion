@@ -148,87 +148,116 @@ export function surligner(zone, cible) {
     }
 }
 
-/** Durée de l'animation de dépliage/repliage (accord avec `.maelya-retour`). */
-const DUREE_RETOUR = 260;
-
 /**
- * Prépare le conteneur animé et renvoie son contenu interne.
+ * Toasts — messages de retour flottants (succès / erreur).
  *
- * Le conteneur (`class="maelya-retour"`) est un `grid` dont la ligne passe de
- * `0fr` à `1fr` : replié il ne prend aucune place, déployé il pousse la suite
- * de la page. Un conteneur qui ne porte pas encore la classe est converti à la
- * volée pour que l'appel reste unique.
+ * Un message affiché en haut de page passe inaperçu quand l'action se fait en
+ * bas d'une longue liste ou dans une modale : le retour de l'action s'affiche
+ * donc dans un empilement fixe, toujours visible, en bas à droite de l'écran.
  */
-function conteneurRetour(conteneur) {
-    conteneur.classList.add('maelya-retour');
-    conteneur.classList.remove('hidden');
+const DUREE_TOAST = 5000;
+const DUREE_TOAST_ERREUR = 8000;
+const TOASTS_MAX = 4;
 
-    let interieur = conteneur.querySelector(':scope > .maelya-retour-interieur');
+const ICONE_SUCCES = '<svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M5 13l4 4L19 7"/></svg>';
+const ICONE_ERREUR = '<svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>';
+const ICONE_FERMER = '<svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M6 18L18 6M6 6l12 12"/></svg>';
 
-    if (! interieur) {
-        interieur = document.createElement('div');
-        interieur.className = 'maelya-retour-interieur';
-        conteneur.appendChild(interieur);
-    }
+let conteneurToasts = null;
 
-    return interieur;
+/** Conteneur unique des toasts, créé à la demande et rattaché au <body>. */
+function conteneurToast() {
+    if (conteneurToasts && conteneurToasts.isConnected) return conteneurToasts;
+
+    conteneurToasts = document.createElement('div');
+    conteneurToasts.className = 'maelya-toasts';
+    conteneurToasts.setAttribute('aria-live', 'polite');
+    conteneurToasts.setAttribute('aria-atomic', 'false');
+    document.body.appendChild(conteneurToasts);
+
+    return conteneurToasts;
 }
 
 /**
- * Affiche un message d'action au-dessus de la zone (succès ou erreur).
+ * Affiche un toast de retour d'action, où que l'action ait été déclenchée.
  *
- * L'apparition et la disparition animent la hauteur : les éléments en dessous
- * remontent et redescendent au lieu de sauter.
+ * - succès : disparaît après 5 s ; erreur : reste 8 s (et se ferme au clic) ;
+ * - le minuteur est suspendu tant que le pointeur ou le focus est sur le toast,
+ *   pour laisser le temps de lire ;
+ * - un même message déjà affiché est remplacé au lieu d'être empilé.
  *
- * @param {HTMLElement|null} conteneur
  * @param {string} texte
  * @param {'success'|'error'} type
  */
-export function message(conteneur, texte, type = 'success') {
-    if (! conteneur || ! texte) return;
+export function toast(texte, type = 'success') {
+    if (! texte || typeof texte !== 'string') return;
 
-    clearTimeout(conteneur._minuteur);
-    clearTimeout(conteneur._nettoyage);
+    const erreur = type === 'error';
+    const conteneur = conteneurToast();
 
-    const interieur = conteneurRetour(conteneur);
-    interieur.innerHTML = '';
+    // Double envoi (double clic, deux étapes rapprochées) : on remplace le
+    // toast identique au lieu d'en empiler un second.
+    Array.from(conteneur.children)
+        .filter((t) => t.dataset.type === type && t.dataset.message === texte)
+        .forEach((t) => t.remove());
 
-    const alerte = document.createElement('div');
-    alerte.className = (type === 'error' ? 'alert-error' : 'alert-success') + ' animate-slide-down';
-    alerte.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    while (conteneur.children.length >= TOASTS_MAX) {
+        conteneur.firstElementChild.remove();
+    }
+
+    const element = document.createElement('div');
+    element.className = `maelya-toast ${erreur ? 'maelya-toast-erreur' : 'maelya-toast-succes'}`;
+    element.dataset.type = type;
+    element.dataset.message = texte;
+    element.setAttribute('role', erreur ? 'alert' : 'status');
+
+    const icone = document.createElement('span');
+    icone.className = 'maelya-toast-icone';
+    icone.setAttribute('aria-hidden', 'true');
+    icone.innerHTML = erreur ? ICONE_ERREUR : ICONE_SUCCES;
 
     const texteElement = document.createElement('span');
-    texteElement.className = 'flex-1';
+    texteElement.className = 'maelya-toast-texte';
     texteElement.textContent = texte;
 
-    const boutonFermer = document.createElement('button');
-    boutonFermer.type = 'button';
-    boutonFermer.className = 'flex-shrink-0 opacity-70 transition-opacity hover:opacity-100';
-    boutonFermer.setAttribute('aria-label', 'Fermer le message');
-    boutonFermer.textContent = '✕';
+    const fermer = document.createElement('button');
+    fermer.type = 'button';
+    fermer.className = 'maelya-toast-fermer';
+    fermer.setAttribute('aria-label', 'Fermer le message');
+    fermer.innerHTML = ICONE_FERMER;
 
-    alerte.append(texteElement, boutonFermer);
-    interieur.appendChild(alerte);
+    element.append(icone, texteElement, fermer);
+    conteneur.appendChild(element);
 
-    const fermer = () => {
-        conteneur.classList.remove('ouverte');
-        // Le contenu n'est vidé qu'une fois replié (sinon le message
-        // disparaîtrait d'un coup au lieu de laisser remonter la page).
-        conteneur._nettoyage = setTimeout(() => {
-            interieur.innerHTML = '';
-        }, DUREE_RETOUR + 40);
+    let restant = erreur ? DUREE_TOAST_ERREUR : DUREE_TOAST;
+    let depart = Date.now();
+    let minuteur = null;
+
+    const retirer = () => {
+        if (element.dataset.sortie) return;
+        element.dataset.sortie = '1';
+        clearTimeout(minuteur);
+        element.classList.add('maelya-toast-sortie');
+        setTimeout(() => element.remove(), 220);
     };
 
-    boutonFermer.addEventListener('click', fermer);
+    const reprendre = () => {
+        depart = Date.now();
+        minuteur = setTimeout(retirer, restant);
+    };
 
-    // Reflow : sans lui, un conteneur tout juste replié passerait directement à
-    // sa hauteur finale et la transition ne serait pas jouée.
-    void conteneur.offsetHeight;
-    conteneur.classList.add('ouverte');
+    const suspendre = () => {
+        clearTimeout(minuteur);
+        restant = Math.max(0, restant - (Date.now() - depart));
+    };
 
-    if (type !== 'error') {
-        conteneur._minuteur = setTimeout(fermer, 5000);
-    }
+    fermer.addEventListener('click', retirer);
+    element.addEventListener('mouseenter', suspendre);
+    element.addEventListener('mouseleave', reprendre);
+    element.addEventListener('focusin', suspendre);
+    element.addEventListener('focusout', reprendre);
+
+    reprendre();
 }
 
 /**
@@ -254,7 +283,7 @@ function donneesFormulaire(form, submitter) {
 /**
  * Composant Alpine générique d'une page « fragment serveur ».
  *
- *   <div x-data="maelyaAjax.page('[data-credits-zone]', '[data-credits-retour]')">
+ *   <div x-data="maelyaAjax.page('[data-credits-zone]')">
  *
  * Il branche, par délégation sur la racine de la page, tous les formulaires
  * `data-ajax` (y compris ceux des modales), envoie leur `FormData` à leur
@@ -262,19 +291,17 @@ function donneesFormulaire(form, submitter) {
  *  - navigue si la réponse porte `redirect` ;
  *  - referme la modale désignée par `data-fermer="#id"` ;
  *  - remplace la zone par `html` et met en évidence `cible` ;
- *  - affiche `message` dans le bandeau (ou l'erreur, sans navigation).
+ *  - affiche `message` en toast (ou l'erreur, sans navigation).
  *
  * `options.apres(resultat, composant)` permet une mise à jour complémentaire.
  */
-export function page(zoneSelector, retourSelector, options = {}) {
+export function page(zoneSelector, options = {}) {
     return {
         enCours: false,
         zone: null,
-        retour: null,
 
         init() {
             this.zone = this.$el.querySelector(zoneSelector);
-            this.retour = this.$el.querySelector(retourSelector);
 
             this.$el.addEventListener('submit', (e) => {
                 const form = e.target;
@@ -358,7 +385,7 @@ export function page(zoneSelector, retourSelector, options = {}) {
         },
 
         message(texte, type = 'success') {
-            window.maelyaAjax.message(this.retour, texte, type);
+            window.maelyaAjax.toast(texte, type);
         },
     };
 }

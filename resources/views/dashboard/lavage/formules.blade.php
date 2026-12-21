@@ -6,9 +6,8 @@
     {{-- Formules de lavage : création, modification, activation, suppression et
          catégories de véhicule renvoient le fragment re-rendu, sans rechargement. --}}
     <div class="max-w-5xl mx-auto"
-         x-data="{ ...maelyaAjax.page('[data-formules-zone]', '[data-formules-retour]'), ...formulesPage(@js(url('dashboard/lavage/formules')), @js(url('dashboard/lavage/categories-vehicules')), @js($categoriesActives->map(fn ($c) => ['id' => $c->id, 'nom' => $c->nom])->values())) }"
+         x-data="{ ...maelyaAjax.page('[data-formules-zone]'), ...formulesPage(@js(url('dashboard/lavage/formules')), @js(url('dashboard/lavage/categories-vehicules')), @js($categoriesActives->map(fn ($c) => ['id' => $c->id, 'nom' => $c->nom])->values())) }"
          @maelya-ajax-succes="fermerCreation(); edition = null; renommage = null">
-        <div data-formules-retour class="maelya-retour mb-3" role="status" aria-live="polite"><div class="maelya-retour-interieur"></div></div>
 
         <div data-formules-zone class="space-y-5">
             @include('dashboard.lavage._formules')

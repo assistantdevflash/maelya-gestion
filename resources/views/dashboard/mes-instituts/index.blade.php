@@ -2,14 +2,12 @@
     {{-- Mes établissements : vitrine, réservation, logo et réactivation renvoient
          la liste re-rendue par le serveur, sans rechargement. Le changement
          d'établissement (switch) recharge la page : tout l'espace de travail change. --}}
-    <div x-data="maelyaAjax.page('[data-instituts-zone]', '[data-instituts-retour]')">
-        <div data-instituts-retour class="maelya-retour mb-3" role="status" aria-live="polite"><div class="maelya-retour-interieur"></div></div>
+    <div x-data="maelyaAjax.page('[data-instituts-zone]')">
 
         <div data-instituts-zone class="space-y-5">
             @include('dashboard.mes-instituts._index')
         </div>
     </div>
-
 
     {{-- ═══ Modal création ═══ --}}
     @if($peutCreer)

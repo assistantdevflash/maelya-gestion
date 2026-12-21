@@ -29,9 +29,6 @@
 @endphp
 
 <div x-data="clientsPage">
-    {{-- Message d'action (succès / erreur) : hors de la zone remplacée --}}
-    <div data-clients-retour class="maelya-retour" role="status" aria-live="polite"><div class="maelya-retour-interieur"></div></div>
-
     {{-- Zone remplacée par le fragment serveur après chaque mutation --}}
     <div data-clients-zone class="space-y-5">
         @include('dashboard.clients._contenu')
@@ -446,11 +443,9 @@
                 // ── Actions unitaires de la liste (archiver, supprimer, avis)
                 actionEnCours: false,
                 zone: null,
-                retour: null,
 
                 init() {
                     this.zone = this.$el.querySelector('[data-clients-zone]');
-                    this.retour = this.$el.querySelector('[data-clients-retour]');
 
                     this.$el.addEventListener('submit', (e) => {
                         const form = e.target;
@@ -494,7 +489,7 @@
                     if (resultat.ok) {
                         this.appliquer(resultat);
                         this.createOpen = false;
-                        window.maelyaAjax.message(this.retour, resultat.message);
+                        window.maelyaAjax.toast(resultat.message);
                     } else if (resultat.status === 422 && resultat.data.errors) {
                         this.creationErreurs = resultat.data.errors;
                         this.creationErreurGlobale = Object.values(resultat.data.errors).flat().join(' ');
@@ -532,7 +527,7 @@
                     if (resultat.ok) {
                         this.appliquer(resultat);
                         this.editOpen = false;
-                        window.maelyaAjax.message(this.retour, resultat.message);
+                        window.maelyaAjax.toast(resultat.message);
                     } else if (resultat.status === 422 && resultat.data.errors) {
                         this.editionErreurs = resultat.data.errors;
                         this.editionErreurGlobale = Object.values(resultat.data.errors).flat().join(' ');
@@ -564,10 +559,10 @@
 
                     if (resultat.ok) {
                         this.appliquer(resultat);
-                        window.maelyaAjax.message(this.retour, resultat.message);
+                        window.maelyaAjax.toast(resultat.message);
                     } else {
                         if (bouton) bouton.disabled = false;
-                        window.maelyaAjax.message(this.retour, resultat.message, 'error');
+                        window.maelyaAjax.toast(resultat.message, 'error');
                     }
 
                     this.actionEnCours = false;

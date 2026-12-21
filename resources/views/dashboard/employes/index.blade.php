@@ -1,10 +1,7 @@
 <x-dashboard-layout>
     {{-- Liste des employés : création, modification, activation et suppression
          renvoient la liste re-rendue, remplacée sans rechargement. --}}
-    <div x-data="maelyaAjax.page('[data-employes-zone]', '[data-employes-retour]')">
-        {{-- Message d'action (succès / erreur) : hors de la zone remplacée --}}
-        <div data-employes-retour class="maelya-retour" role="status" aria-live="polite"><div class="maelya-retour-interieur"></div></div>
-
+    <div x-data="maelyaAjax.page('[data-employes-zone]')">
         {{-- Zone remplacée par le fragment serveur après chaque mutation --}}
         <div data-employes-zone class="space-y-5">
             @include('dashboard.employes._contenu')

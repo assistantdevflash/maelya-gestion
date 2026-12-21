@@ -1,8 +1,5 @@
 <x-dashboard-layout>
 <div x-data="rdvPage">
-    {{-- Message d'action (succès / erreur) : hors de la zone remplacée --}}
-    <div data-rdv-retour class="maelya-retour" role="status" aria-live="polite"><div class="maelya-retour-interieur"></div></div>
-
     {{-- Zone remplacée par le fragment serveur après chaque action --}}
     <div data-rdv-zone class="space-y-5">
         @include('dashboard.rdv._contenu')
@@ -14,11 +11,9 @@
             Alpine.data('rdvPage', () => ({
                 actionEnCours: false,
                 zone: null,
-                retour: null,
 
                 init() {
                     this.zone = this.$el.querySelector('[data-rdv-zone]');
-                    this.retour = this.$el.querySelector('[data-rdv-retour]');
 
                     // Actions rapides de la liste (confirmer / terminer / annuler) :
                     // le serveur renvoie le fragment re-rendu + le message.
@@ -53,10 +48,10 @@
 
                     if (resultat.ok) {
                         this.appliquer(resultat);
-                        window.maelyaAjax.message(this.retour, resultat.message);
+                        window.maelyaAjax.toast(resultat.message);
                     } else {
                         if (bouton) bouton.disabled = false;
-                        window.maelyaAjax.message(this.retour, resultat.message, 'error');
+                        window.maelyaAjax.toast(resultat.message, 'error');
                     }
 
                     this.actionEnCours = false;

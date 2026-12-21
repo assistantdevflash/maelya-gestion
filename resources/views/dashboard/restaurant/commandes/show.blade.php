@@ -2,8 +2,7 @@
     {{-- Fiche commande restaurant : envoyer en cuisine, servir, encaisser,
          ajouter / retirer un plat, commande en ligne — chaque action renvoie
          la fiche re-rendue, sans rechargement. --}}
-    <div x-data="maelyaAjax.page('[data-commande-zone]', '[data-commande-retour]')">
-        <div data-commande-retour class="maelya-retour mb-3" role="status" aria-live="polite"><div class="maelya-retour-interieur"></div></div>
+    <div x-data="maelyaAjax.page('[data-commande-zone]')">
 
         <div data-commande-zone class="max-w-5xl mx-auto space-y-5">
             @include('dashboard.restaurant.commandes._show')

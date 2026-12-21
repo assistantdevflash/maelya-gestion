@@ -4,11 +4,8 @@
     {{-- Liste fournisseurs : création, modification et suppression renvoient
          la liste re-rendue ; la modale se referme sur `maelya-ajax-succes`. --}}
     <div class="space-y-4"
-         x-data="{ ...maelyaAjax.page('[data-fournisseurs-zone]', '[data-fournisseurs-retour]'), showForm: false, editing: null }"
+         x-data="{ ...maelyaAjax.page('[data-fournisseurs-zone]'), showForm: false, editing: null }"
          @maelya-ajax-succes="showForm = false">
-        {{-- Message d'action (succès / erreur) : hors de la zone remplacée --}}
-        <div data-fournisseurs-retour class="maelya-retour" role="status" aria-live="polite"><div class="maelya-retour-interieur"></div></div>
-
         {{-- Zone remplacée par le fragment serveur après chaque mutation --}}
         <div data-fournisseurs-zone class="space-y-4">
             @include('dashboard.fournisseurs._contenu')

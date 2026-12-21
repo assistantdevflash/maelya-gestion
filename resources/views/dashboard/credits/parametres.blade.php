@@ -1,10 +1,7 @@
 <x-dashboard-layout>
     <x-slot name="title">Paramètres crédits</x-slot>
 
-    <div x-data="maelyaAjax.page('[data-credits-zone]', '[data-credits-retour]')">
-        {{-- Message d'action (succès / erreur) : hors de la zone remplacée --}}
-        <div data-credits-retour class="maelya-retour" role="status" aria-live="polite"><div class="maelya-retour-interieur"></div></div>
-
+    <div x-data="maelyaAjax.page('[data-credits-zone]')">
         <div data-credits-zone class="space-y-5 max-w-3xl mx-auto">
             <div class="flex items-center gap-3">
             <a href="{{ route('dashboard.credits.index') }}" class="btn-icon flex-shrink-0" title="Retour">

@@ -268,7 +268,8 @@ class OptimisationAjaxLot1Test extends TestCase
         $reponse = $this->actingAs($this->admin)->get(route('dashboard.credits.show', $credit))->assertOk();
 
         $reponse->assertSee('data-credits-zone class="space-y-5"', false);
-        $reponse->assertSee('data-credits-retour class="maelya-retour"', false);
+        $reponse->assertSee("maelyaAjax.page('[data-credits-zone]')", false);
+        $reponse->assertDontSee('maelya-retour', false);
         $reponse->assertSee('data-ajax', false);
     }
 
@@ -355,7 +356,8 @@ class OptimisationAjaxLot1Test extends TestCase
         $reponse = $this->actingAs($this->admin)->get(route('dashboard.ventes.show', $vente))->assertOk();
 
         $reponse->assertSee('data-vente-zone class="max-w-5xl mx-auto space-y-6 px-3 sm:px-4"', false);
-        $reponse->assertSee('data-vente-retour class="maelya-retour"', false);
+        $reponse->assertSee("maelyaAjax.page('[data-vente-zone]')", false);
+        $reponse->assertDontSee('maelya-retour', false);
         $reponse->assertSee('data-ajax', false);
     }
 
@@ -410,7 +412,8 @@ class OptimisationAjaxLot1Test extends TestCase
         $reponse = $this->actingAs($this->admin)->get(route('dashboard.bons-commande.show', $bon))->assertOk();
 
         $reponse->assertSee('data-bon-zone class="space-y-4"', false);
-        $reponse->assertSee('data-bon-retour class="maelya-retour"', false);
+        $reponse->assertSee("maelyaAjax.page('[data-bon-zone]')", false);
+        $reponse->assertDontSee('maelya-retour', false);
         $reponse->assertSee('data-ajax', false);
     }
 
@@ -531,13 +534,15 @@ class OptimisationAjaxLot1Test extends TestCase
 
         $liste = $this->actingAs($this->admin)->get(route('dashboard.boutique.commandes.index'))->assertOk();
         $liste->assertSee('data-commandes-zone class="space-y-8"', false);
-        $liste->assertSee('data-commandes-retour class="maelya-retour"', false);
+        $liste->assertSee("maelyaAjax.page('[data-commandes-zone]', { apres:", false);
+        $liste->assertDontSee('maelya-retour', false);
         $liste->assertSee('data-ajax', false);
         $liste->assertSee('data-fragment="index"', false);
 
         $fiche = $this->actingAs($this->admin)->get(route('dashboard.boutique.commandes.show', $commande))->assertOk();
         $fiche->assertSee('data-commande-zone class="space-y-8"', false);
-        $fiche->assertSee('data-commande-retour class="maelya-retour"', false);
+        $fiche->assertSee("maelyaAjax.page('[data-commande-zone]')", false);
+        $fiche->assertDontSee('maelya-retour', false);
         $fiche->assertSee('data-ajax', false);
     }
 
@@ -556,7 +561,8 @@ class OptimisationAjaxLot1Test extends TestCase
         $reponse = $this->actingAs($this->admin)->get(route('dashboard.rdv.show', $rdv))->assertOk();
 
         $reponse->assertSee('data-rdv-zone class="max-w-2xl mx-auto space-y-5"', false);
-        $reponse->assertSee('data-rdv-retour class="maelya-retour"', false);
+        $reponse->assertSee("maelyaAjax.page('[data-rdv-zone]')", false);
+        $reponse->assertDontSee('maelya-retour', false);
         $reponse->assertSee('data-ajax', false);
     }
 }

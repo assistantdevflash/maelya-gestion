@@ -2,7 +2,7 @@
     {{-- Page « Produits » : les mutations (formulaire produit, actions groupées,
          suppression, catégories) renvoient un fragment serveur remplacé ici,
          sans rechargement. --}}
-    <div x-data="produitsPage" @toast.window="afficherToast($event)" @produits-maj="appliquer($event.detail)">
+    <div x-data="produitsPage" @produits-maj="appliquer($event.detail)">
         @if(session('import_erreurs') && count(session('import_erreurs')))
         <div class="alert-error">
             <p class="font-semibold mb-1">Lignes ignorées :</p>
@@ -13,9 +13,6 @@
             </ul>
         </div>
         @endif
-
-        {{-- Message d'action (succès / erreur) : hors de la zone remplacée --}}
-        <div data-produits-retour class="maelya-retour" role="status" aria-live="polite"><div class="maelya-retour-interieur"></div></div>
 
         {{-- Zone remplacée par le fragment serveur après chaque mutation --}}
         <div data-produits-zone class="space-y-5">
@@ -378,23 +375,6 @@
             </div>
         </div>
 
-    {{-- Notification flottante : les bascules ne rechargent plus la page --}}
-    <div x-show="toast.show" x-cloak x-transition
-         class="fixed bottom-6 right-6 z-[80] max-w-sm">
-        <div class="flex items-start gap-3 px-4 py-3 rounded-xl shadow-lg text-sm font-medium"
-             :class="toast.type === 'error'
-                ? 'bg-rose-600 text-white'
-                : 'bg-emerald-600 text-white'">
-            <svg class="w-4 h-4 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path x-show="toast.type !== 'error'" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
-                <path x-show="toast.type === 'error'" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
-            </svg>
-            <span class="flex-1" x-text="toast.message"></span>
-            <button type="button" @click="toast.show = false" class="opacity-70 hover:opacity-100" aria-label="Fermer">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-            </button>
-        </div>
-    </div>
     </div>
 
     @if(request('action') === 'categories')
@@ -465,24 +445,14 @@ document.addEventListener('alpine:init', () => {
         selection: [],
         actionGroupee: '',
         ids: @js($produits->pluck('id')->values()),
-        toast: { show: false, type: 'success', message: '' },
-        _toastTimer: null,
         zone: null,
-        retour: null,
         categories: null,
         enCours: false,
 
         get tous() { return this.ids.length > 0 && this.selection.length === this.ids.length; },
 
-        afficherToast(e) {
-            this.toast = { show: true, type: e.detail.type || 'success', message: e.detail.message };
-            clearTimeout(this._toastTimer);
-            this._toastTimer = setTimeout(() => this.toast.show = false, 3500);
-        },
-
         init() {
             this.zone = this.$el.querySelector('[data-produits-zone]');
-            this.retour = this.$el.querySelector('[data-produits-retour]');
             this.categories = this.$el.querySelector('[data-produits-categories]');
 
             // Les formulaires `data-ajax` de la page : liste, actions groupées,
@@ -514,7 +484,7 @@ document.addEventListener('alpine:init', () => {
             if (resultat.ok) {
                 this.appliquer(resultat);
             } else {
-                window.maelyaAjax.message(this.retour, resultat.message, 'error');
+                window.maelyaAjax.toast(resultat.message, 'error');
             }
         },
 
@@ -538,7 +508,7 @@ document.addEventListener('alpine:init', () => {
                 window.dispatchEvent(new CustomEvent('produits-categories', { detail: data.categories }));
             }
 
-            window.maelyaAjax.message(this.retour, resultat.message);
+            window.maelyaAjax.toast(resultat.message);
         },
     }));
 });
@@ -597,22 +567,16 @@ function ligneProduit(urlBoutique, urlVedette, urlBar, visible, vedette, auBar) 
                 if (! reponse.ok || data.ok === false) {
                     this.signaler(data.message || 'Action impossible.', true);
 
-                    window.dispatchEvent(new CustomEvent('toast', {
-                        detail: { type: 'error', message: data.message || 'Action impossible.' },
-                    }));
+                    window.maelyaAjax.toast(data.message || 'Action impossible.', 'error');
 
                     return null;
                 }
 
-                window.dispatchEvent(new CustomEvent('toast', {
-                    detail: { type: 'success', message: data.message },
-                }));
+                window.maelyaAjax.toast(data.message);
 
                 return data;
             } catch (e) {
-                window.dispatchEvent(new CustomEvent('toast', {
-                    detail: { type: 'error', message: 'Connexion perdue, réessayez.' },
-                }));
+                window.maelyaAjax.toast('Connexion perdue, réessayez.', 'error');
                 return null;
             } finally {
                 this.enCours = false;

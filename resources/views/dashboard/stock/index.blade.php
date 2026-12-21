@@ -1,10 +1,7 @@
 <x-dashboard-layout>
     {{-- Gestion du stock : entrée et correction renvoient la liste re-rendue,
          remplacée sans rechargement ; les modales se referment sur succès. --}}
-    <div x-data="maelyaAjax.page('[data-stock-zone]', '[data-stock-retour]')">
-        {{-- Message d'action (succès / erreur) : hors de la zone remplacée --}}
-        <div data-stock-retour class="maelya-retour" role="status" aria-live="polite"><div class="maelya-retour-interieur"></div></div>
-
+    <div x-data="maelyaAjax.page('[data-stock-zone]')">
         {{-- Zone remplacée par le fragment serveur après chaque mutation --}}
         <div data-stock-zone class="space-y-5">
             @include('dashboard.stock._contenu')

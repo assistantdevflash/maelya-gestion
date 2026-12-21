@@ -1,10 +1,7 @@
 <x-dashboard-layout>
     {{-- Page finances : ajouter / modifier / supprimer une dépense renvoie la
          page re-rendue (totaux, résultat, liste), sans rechargement. --}}
-    <div x-data="{ ...maelyaAjax.page('[data-finances-zone]', '[data-finances-retour]'), onglet: new URLSearchParams(window.location.search).get('onglet') || 'depenses' }">
-        {{-- Message d'action (succès / erreur) : hors de la zone remplacée --}}
-        <div data-finances-retour class="maelya-retour" role="status" aria-live="polite"><div class="maelya-retour-interieur"></div></div>
-
+    <div x-data="{ ...maelyaAjax.page('[data-finances-zone]'), onglet: new URLSearchParams(window.location.search).get('onglet') || 'depenses' }">
         {{-- Zone remplacée par le fragment serveur après chaque mutation --}}
         <div data-finances-zone class="space-y-5">
             @include('dashboard.finances._contenu')

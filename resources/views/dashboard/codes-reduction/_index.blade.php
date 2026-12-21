@@ -779,9 +779,3 @@
                 </div>
             </aside>
         </div>
-
-        {{-- ═══ Toast ═══ --}}
-        <div x-show="toast.visible" x-cloak x-transition
-             class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-xl bg-gray-900 text-white text-sm font-medium shadow-2xl">
-            <span x-text="toast.message"></span>
-        </div>

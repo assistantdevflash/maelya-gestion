@@ -1057,33 +1057,108 @@ form.is-submitting button.btn-submit {
 .contenu-riche a { @apply underline break-words; }
 .contenu-riche strong { @apply font-semibold; }
 
-/* ─── Bandeau de message d'une action AJAX ──────────────────────────────────
-   Le conteneur est toujours dans le flux : replié à 0 (grid 0fr + contenu
-   masqué) il ne prend aucune place, déployé il pousse la suite de la page.
-   `grid-template-rows` s'anime de 0fr à 1fr : pas de hauteur à mesurer en JS,
-   et les éléments en dessous remontent/redescendent en douceur. */
-.maelya-retour {
-    display: grid;
-    grid-template-rows: 0fr;
-    margin-bottom: 0;
-    transition:
-        grid-template-rows 260ms cubic-bezier(0.4, 0, 0.2, 1),
-        margin-bottom 260ms cubic-bezier(0.4, 0, 0.2, 1);
+/* ─── Toasts de retour d'une action AJAX ────────────────────────────────────
+   Message flottant (en bas à droite) : toujours visible, même quand l'action
+   se fait en bas d'une longue liste ou dans une modale. L'empilement, le
+   minuteur et la pause au survol sont gérés par `maelyaAjax.toast()`
+   (resources/js/ajax-crud.js). */
+.maelya-toasts {
+    position: fixed;
+    left: 0;
+    right: 0;
+    /* Centré en bas de l'écran : ni la bannière d'installation PWA (en bas à
+       droite) ni le widget calculatrice de la caisse ne le recouvrent. */
+    bottom: 1.5rem;
+    z-index: 120;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0 1rem;
+    /* Le conteneur ne doit pas bloquer les clics : seuls les toasts les captent. */
+    pointer-events: none;
 }
 
-.maelya-retour.ouverte {
-    grid-template-rows: 1fr;
-    margin-bottom: 1.25rem;
+.maelya-toast {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.625rem;
+    max-width: min(26rem, 100%);
+    padding: 0.75rem 0.875rem;
+    border-radius: 0.875rem;
+    color: #fff;
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.35;
+    box-shadow: 0 12px 32px -8px rgba(15, 23, 42, 0.45);
+    pointer-events: auto;
+    animation: maelya-toast-entree 260ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.maelya-retour > .maelya-retour-interieur {
-    overflow: hidden;
-    min-height: 0;
+.maelya-toast-succes { background-color: #059669; }
+.maelya-toast-erreur { background-color: #e11d48; }
+
+.maelya-toast-sortie {
+    animation: maelya-toast-sortie 200ms ease-in forwards;
+}
+
+.maelya-toast-icone {
+    flex-shrink: 0;
+    display: inline-flex;
+    margin-top: 0.125rem;
+}
+
+.maelya-toast-icone svg { width: 1rem; height: 1rem; }
+
+.maelya-toast-texte {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.maelya-toast-fermer {
+    flex-shrink: 0;
+    display: inline-flex;
+    padding: 0.125rem;
+    border: 0;
+    background: none;
+    color: inherit;
+    opacity: 0.75;
+    cursor: pointer;
+    transition: opacity 0.15s;
+}
+
+.maelya-toast-fermer:hover { opacity: 1; }
+
+.maelya-toast-fermer svg { width: 0.875rem; height: 0.875rem; }
+
+@keyframes maelya-toast-entree {
+    from { opacity: 0; transform: translateY(12px) scale(0.98); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes maelya-toast-sortie {
+    to { opacity: 0; transform: translateY(8px) scale(0.98); }
+}
+
+/* Sous `lg`, la navigation mobile occupe le bas de l'écran (fixed bottom-0) :
+   les toasts se placent juste au-dessus. */
+@media (max-width: 1023px) {
+    .maelya-toasts {
+        bottom: calc(4.25rem + env(safe-area-inset-bottom, 0px));
+    }
+}
+
+@media (max-width: 640px) {
+    .maelya-toast {
+        width: 100%;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .maelya-retour {
-        transition: none;
+    .maelya-toast,
+    .maelya-toast-sortie {
+        animation: none;
     }
 }
 

@@ -1,8 +1,7 @@
 <x-dashboard-layout>
     {{-- Fiche dépôt pressing : retrait, paiement, statut et annulation
          renvoient la fiche re-rendue, sans rechargement. --}}
-    <div x-data="maelyaAjax.page('[data-pressing-zone]', '[data-pressing-retour]')">
-        <div data-pressing-retour class="maelya-retour mb-3" role="status" aria-live="polite"><div class="maelya-retour-interieur"></div></div>
+    <div x-data="maelyaAjax.page('[data-pressing-zone]')">
 
         <div data-pressing-zone class="max-w-5xl mx-auto space-y-5">
             @include('dashboard.pressing.depots._show')

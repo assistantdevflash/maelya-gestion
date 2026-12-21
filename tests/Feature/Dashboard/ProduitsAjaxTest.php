@@ -409,8 +409,9 @@ class ProduitsAjaxTest extends TestCase
 
         // La zone porte l'espacement des sections (sinon tout s'affiche collé).
         $reponse->assertSee('data-produits-zone class="space-y-5"', false);
-        // Bandeau de message replié à 0 tant qu'il est vide.
-        $reponse->assertSee('data-produits-retour class="maelya-retour"', false);
+        // Les retours d'action passent par le toast global (pas de bandeau en tête de page).
+        $reponse->assertDontSee('maelya-retour', false);
+        $reponse->assertSee('maelyaAjax.toast(', false);
         $reponse->assertSee('x-data="produitsPage"', false);
         $reponse->assertSee('data-produits-categories', false);
         $reponse->assertSee('data-ajax', false);

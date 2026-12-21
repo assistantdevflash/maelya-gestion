@@ -1,10 +1,7 @@
 <x-dashboard-layout>
 {{-- Liste des commandes boutique : accepter une commande ou les actions
      groupées renvoient la liste re-rendue, remplacée sans rechargement. --}}
-<div x-data="maelyaAjax.page('[data-commandes-zone]', '[data-commandes-retour]', { apres: () => window.rafraichirSelectionCommandes && window.rafraichirSelectionCommandes() })">
-    {{-- Message d'action (succès / erreur) : hors de la zone remplacée --}}
-    <div data-commandes-retour class="maelya-retour" role="status" aria-live="polite"><div class="maelya-retour-interieur"></div></div>
-
+<div x-data="maelyaAjax.page('[data-commandes-zone]', { apres: () => window.rafraichirSelectionCommandes && window.rafraichirSelectionCommandes() })">
     {{-- Zone remplacée par le fragment serveur après chaque mutation --}}
     <div data-commandes-zone class="space-y-8">
         @include('dashboard.boutique.commandes._contenu')

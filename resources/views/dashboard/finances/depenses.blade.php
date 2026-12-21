@@ -3,10 +3,7 @@
 
     {{-- Page dépenses : ajout, modification et suppression renvoient la liste
          re-rendue ; les modales se referment sur `maelya-ajax-succes`. --}}
-    <div x-data="maelyaAjax.page('[data-depenses-zone]', '[data-depenses-retour]')">
-        {{-- Message d'action (succès / erreur) : hors de la zone remplacée --}}
-        <div data-depenses-retour class="maelya-retour" role="status" aria-live="polite"><div class="maelya-retour-interieur"></div></div>
-
+    <div x-data="maelyaAjax.page('[data-depenses-zone]')">
         {{-- Zone remplacée par le fragment serveur après chaque mutation --}}
         <div data-depenses-zone class="space-y-5">
             @include('dashboard.finances._depenses')

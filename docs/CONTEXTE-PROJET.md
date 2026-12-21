@@ -317,10 +317,10 @@ génération en lot, avoirs), **Fidélité** (programme, récompense, ajustement
 client** (photos, régénération de la carte de fidélité), sans rechargement.
 
 Pour les pages au gabarit simple, préférer le composant générique
-`maelyaAjax.page('[data-xxx-zone]', '[data-xxx-retour]')` (voir plus bas) :
-la vue se résume alors à un bandeau `.maelya-retour`, une zone
-`[data-xxx-zone class="space-y-…"]` qui inclut un partiel `_contenu`, et
-`data-ajax` sur les formulaires.
+`maelyaAjax.page('[data-xxx-zone]')` (voir plus bas) : la vue se résume alors à
+une zone `[data-xxx-zone class="space-y-…"]` qui inclut un partiel `_contenu`,
+et `data-ajax` sur les formulaires. Les retours d'action s'affichent en toast
+global (plus de bandeau en tête de page).
 
 Encarts partagés : `App\Support\FragmentPage::charge($vue, $donnees, $message, $cible)`
 construit la charge utile générique — les contrôleurs exposent alors une méthode
@@ -344,14 +344,13 @@ contexte).
    validation, mêmes messages `lang/fr/validation.php` — mais en JSON :
    `{ ok, message, html, … }` où `html` est le fragment Blade re-rendu ;
 3. en cas de succès, la page remplace la zone (`[data-prestations-zone]`) par
-   `html` et affiche `message` (`window.maelyaAjax.message(...)`) ;
+   `html` et affiche `message` en toast (`window.maelyaAjax.toast(...)`) ;
 4. en 422 (modale), `errors` est affiché champ par champ dans la modale ;
    en 403 / 419 / 500 / réseau, `message` est affiché tel quel.
 
 **Composant générique** (`resources/js/ajax-crud.js`) :
 ```blade
-<div x-data="maelyaAjax.page('[data-xxx-zone]', '[data-xxx-retour]')">
-    <div data-xxx-retour class="maelya-retour" role="status" aria-live="polite"><div class="maelya-retour-interieur"></div></div>
+<div x-data="maelyaAjax.page('[data-xxx-zone]')">
     <div data-xxx-zone class="space-y-5">@include('dashboard.xxx._contenu')</div>
 </div>
 ```
@@ -360,7 +359,7 @@ Il branche par délégation tous les `form[data-ajax]` de la page, lit
 ajoute `?fragment=…` si le formulaire porte `data-fragment`, navigue si la
 réponse porte `redirect`, referme la modale désignée par `data-fermer="#id"`,
 remplace la zone par `html` (et met en évidence `cible`), affiche `message`
-dans le bandeau et émet `maelya-ajax-succes` (bubbles) — les modales `x-show`
+en toast et émet `maelya-ajax-succes` (bubbles) — les modales `x-show`
 s'y abonnent (`@maelya-ajax-succes="show = false"` ou
 `window.addEventListener('maelya-ajax-succes', …)`) pour se refermer.
 `data-selection-requise` empêche l'envoi d'une action groupée sans case cochée.
@@ -436,10 +435,14 @@ pas JSON : toutes les actions se replient sur le comportement historique).
   `maelyaAjax.surligner(zone, cible)` ajoute `maelya-ligne-nouvelle` (fondu +
   glissement + surlignage) ou `maelya-ligne-modifiee` (surlignage seul), puis
   la retire à la fin de l'animation. La ligne hors écran est ramenée au centre ;
-- **bandeau de message** : conteneur `.maelya-retour` (grid `0fr → 1fr`,
-  animé 260 ms) — il pousse la page en douceur au lieu de la faire sauter ;
-  `maelyaAjax.message()` le déplie, le replie après 5 s (succès) ou au clic sur
-  ✕, sans vider le contenu avant la fin du repli ;
+- **toast de message** : `maelyaAjax.toast(texte, type)` crée (à la demande)
+  un conteneur fixe `.maelya-toasts` (bas à droite, `z-index: 120`) et y empile
+  des `.maelya-toast-succes` / `.maelya-toast-erreur` — le message reste
+  visible même quand l'action se fait en bas d'une longue liste ou dans une
+  modale. Succès : disparaît après 5 s ; erreur : 8 s. Le minuteur est suspendu
+  au survol / focus, la fermeture est manuelle (✕), et un même message déjà
+  affiché est remplacé au lieu d'être empilé (4 toasts maximum). Les toasts
+  Produits et le « code copié » de Remises & Avoirs passent par lui aussi ;
 - la modale de confirmation globale (`layouts/dashboard.blade.php`,
   `proceed()`) utilise `form.requestSubmit()` : `form.submit()` ne déclenche
   pas l'événement `submit`, les formulaires `data-ajax` n'auraient pas été
@@ -454,11 +457,10 @@ pas JSON : toutes les actions se replient sur le comportement historique).
 - le déclencheur AJAX de la modale produit est le bouton « Ajouter un produit »
   du catalogue vide (`$dispatch('open-produit')`) ; le bouton « Nouveau
   produit » de l'en-tête reste un lien vers la page de création ;
-- le message d'action (`[data-prestations-retour]`, `aria-live`) est **hors**
-  de la zone remplacée ; le composant Alpine `prestationsPage` est enregistré
+- le composant Alpine `prestationsPage` est enregistré
   dans `@push('scripts')` (avant `alpine-app.js`, comme le module restaurant) ;
 - `AbonnementActif` renvoie déjà un 403 JSON aux requêtes JSON (mode lecture
-  seule) : le message s'affiche dans le bandeau d'erreur, sans rechargement.
+  seule) : le message s'affiche en toast d'erreur, sans rechargement.
 
 **Ne pas généraliser sans le prévoir :** téléchargements (PDF/CSV) et
 impressions restent en `GET` classique ; un `fetch` qui suit une redirection
