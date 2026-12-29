@@ -12,6 +12,7 @@ use App\Models\Produit;
 use App\Models\User;
 use App\Services\CommandeService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\URL;
 use Tests\TestCase;
 
@@ -249,6 +250,31 @@ class BoutiquePilotageTest extends TestCase
 
         $this->assertSame(0.0, (float) $commande->frais_livraison);
         $this->assertSame(5000.0, (float) $commande->total);
+    }
+
+    public function test_le_seuil_offre_la_livraison_meme_avec_une_zone_choisie(): void
+    {
+        // Zone à 2 000 F : le panier (5 000 F) atteint le seuil de 5 000 F,
+        // les frais passent donc à 0 malgré la zone choisie.
+        $this->institut->update([
+            'boutique_seuil_livraison_gratuite' => 5000,
+            'boutique_zones_livraison' => [['nom' => 'Cocody', 'frais' => 2000, 'delai' => '24h']],
+        ]);
+
+        $commande = $this->commande(['zone_index' => 0]);
+
+        $this->assertSame(0.0, (float) $commande->frais_livraison);
+        $this->assertSame(5000.0, (float) $commande->total);
+    }
+
+    public function test_le_seuil_est_annonce_sur_la_boutique(): void
+    {
+        $this->institut->update(['boutique_seuil_livraison_gratuite' => 25000]);
+        Cache::flush();
+
+        $this->get(route('shop.index', $this->institut->slug))
+            ->assertOk()
+            ->assertSee("Offerte dès 25 000 F d'achat", false);
     }
 
     // ── Tournée ────────────────────────────────────────────────────────

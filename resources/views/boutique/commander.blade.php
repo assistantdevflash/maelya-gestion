@@ -79,8 +79,13 @@
                         <template x-if="estRetrait">
                             <span class="text-emerald-600 dark:text-emerald-400 font-medium">Retrait en boutique : gratuit</span>
                         </template>
-                        <template x-if="! estRetrait">
-                            <span x-text="fraisLivraison > 0 ? window.formatFcfa(fraisLivraison) + ' F' : 'Gratuite'"></span>
+                        <template x-if="! estRetrait && livraisonOfferte">
+                            <span class="text-emerald-600 dark:text-emerald-400 font-medium">
+                                Offerte 🎉<span class="block text-[11px] text-gray-400" x-text="'panier ≥ ' + window.formatFcfa(seuilOffert) + ' F'"></span>
+                            </span>
+                        </template>
+                        <template x-if="! estRetrait && ! livraisonOfferte">
+                            <span x-text="fraisAppliques > 0 ? window.formatFcfa(fraisAppliques) + ' F' : 'Gratuite'"></span>
                         </template>
                     </div>
                     <div class="flex justify-between font-bold pt-2 border-t border-gray-200 dark:border-slate-700">
@@ -400,9 +405,23 @@ function checkout(zonesData, fraisDefaut) {
 
         get estRetrait() { return this.modeReception === 'retrait'; },
         get sousTotal() { return Alpine.store('panier').sousTotal; },
+
+        /** Seuil de livraison offerte configuré par l'établissement (0 = aucun). */
+        get seuilOffert() { return Alpine.store('panier').seuilLivraisonGratuite || 0; },
+
+        /** Le panier atteint-il le seuil de livraison offerte ? */
+        get livraisonOfferte() {
+            return ! this.estRetrait && this.seuilOffert > 0 && this.sousTotal >= this.seuilOffert;
+        },
+
+        /** Frais réellement facturés : 0 en retrait ou au-delà du seuil. */
+        get fraisAppliques() {
+            return this.livraisonOfferte ? 0 : this.fraisLivraison;
+        },
+
         get total() {
             return Math.max(0, this.sousTotal - Alpine.store('panier').remiseAppliquee)
-                + (this.estRetrait ? 0 : this.fraisLivraison);
+                + (this.estRetrait ? 0 : this.fraisAppliques);
         },
 
         updateFrais() {

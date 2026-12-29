@@ -7,6 +7,11 @@
             <div>
                 <p class="font-semibold text-gray-900 dark:text-white text-sm">Livraison à domicile</p>
                 <p class="text-xs text-gray-500 dark:text-slate-400">{{ $institut->boutique_delai_livraison ?: '2-5 jours ouvrables' }}</p>
+                @if(($seuilLivraisonGratuite ?? 0) > 0)
+                <p class="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                    Offerte dès {{ number_format((float) $seuilLivraisonGratuite, 0, ',', ' ') }} F d'achat
+                </p>
+                @endif
             </div>
         </div>
         <div class="flex items-center gap-3 p-4 bg-white dark:bg-slate-800 rounded-xl border border-gray-100 dark:border-slate-700">
