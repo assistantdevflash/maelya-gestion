@@ -225,13 +225,27 @@ class BoutiqueController extends Controller
         };
 
         // Cache court : la version change dès qu'un produit est modifié
-        $version = (clone $base)->max('produits.updated_at');
+        $version = max(
+            (string) (clone $base)->max('produits.updated_at'),
+            (string) \App\Models\AvisProduit::withoutGlobalScope(InstitutScope::class)
+                ->where('institut_id', $institut->id)->max('updated_at')
+        );
         $cle = 'boutique:' . md5(implode('|', [
             $institut->id, $version, $recherche, (string) $categorie, $tri, (string) $request->input('page', 1),
             (string) $prixMin, (string) $prixMax, $enStock ? '1' : '0', $enPromo ? '1' : '0',
         ]));
 
         $produits = Cache::remember($cle, now()->addSeconds(60), fn () => $query->paginate(24)->withQueryString());
+
+        // Notes clients (avis publiés) de la page, en une seule requête.
+        $notesParProduit = \App\Models\AvisProduit::withoutGlobalScope(InstitutScope::class)
+            ->where('institut_id', $institut->id)
+            ->whereIn('produit_id', $produits->getCollection()->pluck('id'))
+            ->publies()
+            ->selectRaw('produit_id, COUNT(*) as nb, AVG(note) as moyenne')
+            ->groupBy('produit_id')
+            ->get()
+            ->keyBy('produit_id');
 
         // Données du panier : uniquement la page affichée
         $produitsJson = $produits->getCollection()->map(fn ($p) => [
@@ -280,6 +294,7 @@ class BoutiqueController extends Controller
         return view('boutique.index', [
             'institut'      => $institut,
             'produits'      => $produits,
+            'notesParProduit' => $notesParProduit,
             'produitsJson'  => $produitsJson,
             'platsParSection' => $platsParSection,
             'platsJson'     => $platsJson,
@@ -322,7 +337,7 @@ class BoutiqueController extends Controller
     /**
      * Détails d'un produit
      */
-    public function produit(string $slug, string $id)
+    public function produit(Request $request, string $slug, string $id)
     {
         $institut = Institut::where('slug', $slug)->firstOrFail();
 
@@ -354,10 +369,37 @@ class BoutiqueController extends Controller
             ? $institut->boutique_zones_livraison
             : [];
 
+        // Avis publiés uniquement (modération a priori) : liste courte + agrégat.
+        $avis = \App\Models\AvisProduit::withoutGlobalScope(InstitutScope::class)
+            ->where('institut_id', $institut->id)
+            ->where('produit_id', $produit->id)
+            ->publies()
+            ->orderByDesc('created_at')
+            ->limit(10)
+            ->get();
+
+        $nbAvis = \App\Models\AvisProduit::withoutGlobalScope(InstitutScope::class)
+            ->where('institut_id', $institut->id)
+            ->where('produit_id', $produit->id)
+            ->publies()
+            ->count();
+
+        $noteMoyenne = $nbAvis > 0
+            ? round((float) \App\Models\AvisProduit::withoutGlobalScope(InstitutScope::class)
+                ->where('institut_id', $institut->id)
+                ->where('produit_id', $produit->id)
+                ->publies()
+                ->avg('note'), 1)
+            : null;
+
         return view('boutique.produit', [
             'institut' => $institut,
             'produit' => $produit,
             'produitsSimilaires' => $produitsSimilaires,
+            'avis' => $avis,
+            'nbAvis' => $nbAvis,
+            'noteMoyenne' => $noteMoyenne,
+            'formulaireAvis' => $request->boolean('avis'),
             'paiementEnLigne' => $this->moyenPaiementEnLigne() !== null,
             'aZonesLivraison' => $zonesLivraison !== [],
             'ogTitle' => $produit->nom . ' - ' . $institut->nom,
@@ -395,6 +437,389 @@ class BoutiqueController extends Controller
             'canonical' => route('shop.conditions', $institut->slug),
             'robots' => 'noindex, follow',
         ]);
+    }
+
+    /**
+     * Inscription à l'alerte de retour en stock (e-mail uniquement : c'est le
+     * canal qui permet de prévenir utilement).
+     */
+    public function alerteStock(Request $request, string $slug, string $id)
+    {
+        $institut = Institut::where('slug', $slug)->firstOrFail();
+
+        if (! $this->boutiqueAccessible($institut)) {
+            return back()->with('error', 'Cette boutique n\'est pas disponible.');
+        }
+
+        $produit = $this->produitsBoutique($institut, false)->where('produits.id', $id)->first();
+
+        if (! $produit) {
+            return back()->with('error', 'Produit introuvable.');
+        }
+
+        $data = $request->validate([
+            'email'    => 'required|email|max:255',
+            'site_web' => 'nullable|string|max:0',
+        ]);
+
+        $contact = \App\Models\AlerteStock::normaliserContact($data['email'], null);
+
+        \App\Models\AlerteStock::withoutGlobalScopes()->firstOrCreate(
+            ['produit_id' => $produit->id, 'contact' => $contact],
+            [
+                'institut_id' => $institut->id,
+                'email' => mb_strtolower(trim($data['email'])),
+            ]
+        );
+
+        // Message identique que l'inscription existe déjà : on ne divulgue pas
+        // quels e-mails sont déjà enregistrés.
+        return redirect()
+            ->to(route('shop.produit', ['slug' => $institut->slug, 'id' => $produit->id]) . '#alerte-stock')
+            ->with('success', 'C\'est noté ! Vous recevrez un e-mail dès que ce produit sera de retour.');
+    }
+
+    /**
+     * Fiche produit JSON pour la page des favoris (max 50 identifiants).
+     */
+    public function produitsJson(Request $request, string $slug)
+    {
+        $institut = Institut::where('slug', $slug)->firstOrFail();
+
+        if (! $this->boutiqueAccessible($institut)) {
+            return response()->json(['produits' => []]);
+        }
+
+        $ids = collect($request->input('ids', []))
+            ->filter(fn ($id) => is_string($id) || is_numeric($id))
+            ->take(50)
+            ->values();
+
+        if ($ids->isEmpty()) {
+            return response()->json(['produits' => []]);
+        }
+
+        $produits = $this->produitsBoutique($institut, false)
+            ->whereIn('produits.id', $ids)
+            ->with('imagePrincipale')
+            ->get()
+            ->map(fn ($p) => [
+                'id'     => $p->id,
+                'nom'    => $p->nom,
+                'prix'   => (int) ($p->prix_promo ?: $p->prix_vente),
+                'prix_vente' => (int) $p->prix_vente,
+                'prix_promo' => $p->prix_promo ? (int) $p->prix_promo : null,
+                'stock'  => $p->stock === null ? null : (int) $p->stock,
+                'photo'  => $p->photo_url,
+                'url'    => route('shop.produit', ['slug' => $institut->slug, 'id' => $p->id]),
+            ])
+            ->values();
+
+        return response()->json(['produits' => $produits]);
+    }
+
+    /** Page « Mes favoris » (liste conservée dans le navigateur du client). */
+    public function favoris(string $slug)
+    {
+        $institut = Institut::where('slug', $slug)->firstOrFail();
+
+        $this->verifierAcces($institut);
+
+        return view('boutique.favoris', [
+            'institut' => $institut,
+            'ogTitle' => 'Mes favoris - ' . $institut->nom,
+            'ogDescription' => 'Vos produits favoris chez ' . $institut->nom,
+            'canonical' => route('shop.favoris', $institut->slug),
+            'robots' => 'noindex, follow',
+        ]);
+    }
+
+    /**
+     * « Commander à nouveau » : renvoie le panier d'une ancienne commande avec
+     * les prix et disponibilités du jour. Aucune écriture.
+     */
+    public function recommander(Request $request, string $slug, string $numero)
+    {
+        $institut = Institut::where('slug', $slug)->firstOrFail();
+
+        if (! $this->boutiqueAccessible($institut)) {
+            return response()->json(['items' => [], 'indisponibles' => []], 404);
+        }
+
+        $commande = Commande::withoutGlobalScope(InstitutScope::class)
+            ->where('institut_id', $institut->id)
+            ->where('numero', $numero)
+            ->with('items')
+            ->firstOrFail();
+
+        $produitIds = $commande->items->pluck('produit_id')->filter()->unique();
+        $prestationIds = $commande->items->pluck('prestation_id')->filter()->unique();
+
+        $produits = $this->produitsBoutique($institut, false)
+            ->whereIn('produits.id', $produitIds)
+            ->with('imagePrincipale')
+            ->get()
+            ->keyBy('id');
+
+        $plats = $prestationIds->isNotEmpty() && $institut->aModule('restaurant')
+            ? $this->platsBoutique($institut)->whereIn('prestations.id', $prestationIds)->get()->keyBy('id')
+            : collect();
+
+        $items = [];
+        $indisponibles = [];
+
+        foreach ($commande->items as $ligne) {
+            if ($ligne->prestation_id) {
+                $plat = $plats->get($ligne->prestation_id);
+
+                if (! $plat) {
+                    $indisponibles[] = $ligne->nom_snapshot;
+                    continue;
+                }
+
+                $items[] = [
+                    'type' => 'plat',
+                    'id' => $plat->id,
+                    'nom' => $plat->nom,
+                    'prix' => (int) $plat->prixBoutique(),
+                    'stock' => null,
+                    'photo' => \App\Models\Prestation::urlImage($plat->photo),
+                    'quantite' => (int) $ligne->quantite,
+                ];
+
+                continue;
+            }
+
+            $produit = $produits->get($ligne->produit_id);
+
+            if (! $produit || ($produit->stock !== null && $produit->stock <= 0)) {
+                $indisponibles[] = $ligne->nom_snapshot;
+                continue;
+            }
+
+            $items[] = [
+                'type' => 'produit',
+                'id' => $produit->id,
+                'nom' => $produit->nom,
+                'prix' => (int) ($produit->prix_promo ?: $produit->prix_vente),
+                'stock' => $produit->stock === null ? null : (int) $produit->stock,
+                'photo' => $produit->photo_url,
+                'quantite' => (int) $ligne->quantite,
+            ];
+        }
+
+        return response()->json(['items' => $items, 'indisponibles' => $indisponibles]);
+    }
+
+    /**
+     * Dépôt d'un avis produit (modération a priori).
+     *
+     * Seuls les clients ayant une commande **livrée** contenant ce produit
+     * peuvent laisser un avis : le contact (e-mail ou téléphone) est comparé
+     * aux coordonnées de la commande.
+     */
+    public function storeAvis(Request $request, string $slug, string $id)
+    {
+        $institut = Institut::where('slug', $slug)->firstOrFail();
+
+        if (! $this->boutiqueAccessible($institut)) {
+            return back()->with('error', 'Cette boutique n\'est pas disponible.');
+        }
+
+        $produit = $this->produitsBoutique($institut, false)->where('produits.id', $id)->first();
+
+        if (! $produit) {
+            return back()->with('error', 'Produit introuvable.');
+        }
+
+        $data = $request->validate([
+            'auteur_nom'  => 'required|string|max:100',
+            'contact'     => 'required|string|max:255',
+            'note'        => 'required|integer|min:1|max:5',
+            'commentaire' => 'nullable|string|max:1000',
+            'commande_id' => 'nullable|uuid',
+            // Honeypot : un humain laisse ce champ vide.
+            'site_web'    => 'nullable|string|max:0',
+        ]);
+
+        $contact = trim((string) $data['contact']);
+        $chiffres = preg_replace('/\D+/', '', $contact);
+        $finTelephone = strlen($chiffres) >= 8 ? substr($chiffres, -8) : null;
+
+        $commande = Commande::withoutGlobalScope(InstitutScope::class)
+            ->where('institut_id', $institut->id)
+            ->where('statut', 'livree')
+            ->when($data['commande_id'] ?? null, fn ($q, $id) => $q->where('id', $id))
+            ->whereHas('items', fn ($q) => $q->where('produit_id', $produit->id))
+            ->where(function ($q) use ($contact, $finTelephone) {
+                $q->whereRaw('LOWER(client_email) = ?', [mb_strtolower($contact)]);
+
+                if ($finTelephone) {
+                    $q->orWhere('client_telephone', 'like', '%' . $finTelephone);
+                }
+            })
+            ->orderByDesc('created_at')
+            ->first();
+
+        if (! $commande) {
+            return back()
+                ->withInput()
+                ->with('error', 'Seuls les clients ayant acheté ce produit peuvent laisser un avis.');
+        }
+
+        // Un seul avis par commande et par produit.
+        $dejaVu = \App\Models\AvisProduit::withoutGlobalScope(InstitutScope::class)
+            ->where('commande_id', $commande->id)
+            ->where('produit_id', $produit->id)
+            ->exists();
+
+        if ($dejaVu) {
+            return back()->with('error', 'Vous avez déjà laissé un avis sur ce produit.');
+        }
+
+        \App\Models\AvisProduit::create([
+            'institut_id' => $institut->id,
+            'produit_id'  => $produit->id,
+            'commande_id' => $commande->id,
+            'client_id'   => $commande->client_id,
+            'auteur_nom'  => $data['auteur_nom'],
+            'note'        => $data['note'],
+            'commentaire' => $data['commentaire'] ?? null,
+            'statut'      => \App\Models\AvisProduit::STATUT_EN_ATTENTE,
+            'ip_hash'     => hash('sha256', $request->ip() . '|' . $produit->id),
+        ]);
+
+        return redirect()
+            ->to(route('shop.produit', ['slug' => $institut->slug, 'id' => $produit->id]) . '#avis')
+            ->with('success', 'Merci ! Votre avis sera publié après validation par l\'établissement.');
+    }
+
+    /**
+     * Applique un code promo au panier (AJAX).
+     *
+     * Le sous-total est toujours recalculé à partir des prix en base : un
+     * montant envoyé par le navigateur n'est jamais cru. La commande revalide
+     * et consomme le code de son côté.
+     */
+    public function codePromo(Request $request, string $slug)
+    {
+        $institut = Institut::where('slug', $slug)->firstOrFail();
+
+        if (! $this->boutiqueAccessible($institut)) {
+            return response()->json(['ok' => false, 'message' => 'Cette boutique n\'est pas disponible.'], 422);
+        }
+
+        $data = $request->validate([
+            'code' => 'required|string|max:50',
+            'panier' => 'required|array|min:1',
+            'panier.*.type' => 'nullable|in:produit,plat',
+            'panier.*.produit_id' => 'nullable|uuid',
+            'panier.*.prestation_id' => 'nullable|uuid',
+            'panier.*.quantite' => 'required|integer|min:1|max:999',
+            'telephone' => 'nullable|string|max:20',
+            'email' => 'nullable|email|max:255',
+        ]);
+
+        try {
+            $sousTotal = $this->sousTotalPanier($institut, $data['panier']);
+        } catch (\Throwable $e) {
+            return response()->json(['ok' => false, 'message' => $e->getMessage()], 422);
+        }
+
+        // Client identifié (facultatif) : un code réservé à un client n'est
+        // accepté que pour ce client.
+        $clientId = null;
+        if (! empty($data['telephone']) || ! empty($data['email'])) {
+            $clientId = Client::withoutGlobalScope(InstitutScope::class)
+                ->where('clients.institut_id', $institut->id)
+                ->where(function ($q) use ($data) {
+                    if (! empty($data['telephone'])) {
+                        $q->where('telephone', $data['telephone']);
+                    }
+                    if (! empty($data['email'])) {
+                        $q->orWhere('email', $data['email']);
+                    }
+                })
+                ->value('id');
+        }
+
+        try {
+            $code = app(\App\Services\BoutiquePromoService::class)
+                ->resoudre($data['code'], $sousTotal, $clientId, $institut->id);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['ok' => false, 'message' => $e->getMessage()], 422);
+        }
+
+        $remise = $code->calculerRemise($sousTotal);
+
+        return response()->json([
+            'ok' => true,
+            'code' => $code->code,
+            'libelle' => $code->libelleRemise(),
+            'remise' => $remise,
+            'sous_total' => $sousTotal,
+            'total' => max(0, $sousTotal - $remise),
+        ]);
+    }
+
+    /**
+     * Sous-total d'un panier, relu en base (prix et disponibilités actuels).
+     *
+     * @param  array<int, array<string, mixed>>  $panier
+     *
+     * @throws \Exception article introuvable ou en rupture
+     */
+    private function sousTotalPanier(Institut $institut, array $panier): int
+    {
+        $lignes = collect($panier)->map(function (array $item) {
+            $item['type'] = $item['type'] ?? (! empty($item['prestation_id']) ? 'plat' : 'produit');
+
+            return $item;
+        });
+
+        $produitIds = $lignes->where('type', 'produit')->pluck('produit_id')->filter()->unique();
+        $prestationIds = $lignes->where('type', 'plat')->pluck('prestation_id')->filter()->unique();
+
+        $produits = $this->produitsBoutique($institut, false)
+            ->whereIn('produits.id', $produitIds)
+            ->get()
+            ->keyBy('id');
+
+        $plats = $prestationIds->isNotEmpty() && $institut->aModule('restaurant')
+            ? $this->platsBoutique($institut)->whereIn('prestations.id', $prestationIds)->get()->keyBy('id')
+            : collect();
+
+        $sousTotal = 0;
+
+        foreach ($lignes as $item) {
+            $quantite = (int) $item['quantite'];
+
+            if ($item['type'] === 'plat') {
+                $plat = $plats->get($item['prestation_id'] ?? null);
+
+                if (! $plat) {
+                    throw new \Exception('Plat non trouvé ou indisponible.');
+                }
+
+                $sousTotal += $plat->prixBoutique() * $quantite;
+
+                continue;
+            }
+
+            $produit = $produits->get($item['produit_id'] ?? null);
+
+            if (! $produit) {
+                throw new \Exception('Produit non trouvé ou indisponible.');
+            }
+
+            if ($produit->stock !== null && $produit->stock < $quantite) {
+                throw new \Exception("Stock insuffisant pour {$produit->nom}. Disponible : {$produit->stock}");
+            }
+
+            $sousTotal += ($produit->prix_promo ?: $produit->prix_vente) * $quantite;
+        }
+
+        return (int) $sousTotal;
     }
 
     /**
@@ -572,6 +997,7 @@ class BoutiqueController extends Controller
             'date_livraison_prevue' => 'nullable|date|after_or_equal:today',
             'creneau_livraison' => ['nullable', 'string', \Illuminate\Validation\Rule::in(Commande::CRENEAUX_LIVRAISON)],
             'paiement_en_ligne' => 'nullable|boolean',
+            'code_promo' => 'nullable|string|max:50',
         ]);
 
         // Mode de réception : livraison à domicile par défaut (les anciens
@@ -693,7 +1119,25 @@ class BoutiqueController extends Controller
                 $fraisLivraison = 0;
             }
 
-            $total = $sousTotal + $fraisLivraison;
+            // Code promo : revalidé sur le sous-total recalculé en base (jamais
+            // sur un montant posté par le navigateur).
+            $codeReduction = null;
+            $remise = 0;
+
+            if (! empty($data['code_promo'])) {
+                try {
+                    $codeReduction = app(\App\Services\BoutiquePromoService::class)
+                        ->resoudre($data['code_promo'], (int) $sousTotal, $client->id, $institut->id);
+
+                    $remise = $codeReduction->calculerRemise((int) $sousTotal);
+                } catch (\InvalidArgumentException $e) {
+                    DB::rollBack();
+
+                    return back()->withInput()->with('error', $e->getMessage());
+                }
+            }
+
+            $total = max(0, $sousTotal - $remise + $fraisLivraison);
 
             // Créer la commande
             $commande = Commande::create([
@@ -705,6 +1149,9 @@ class BoutiqueController extends Controller
                 'client_email' => $data['email'] ?? null,
                 'client_adresse' => $adresseClient,
                 'mode_reception' => $modeReception,
+                'code_reduction_id' => $codeReduction?->id,
+                'code_promo' => $codeReduction?->code,
+                'remise' => $remise,
                 'sous_total' => $sousTotal,
                 'frais_livraison' => $fraisLivraison,
                 'total' => $total,
@@ -724,6 +1171,13 @@ class BoutiqueController extends Controller
                     'commande_id' => $commande->id,
                     ...$itemData,
                 ]);
+            }
+
+            // Le code est consommé dans la même transaction que la commande :
+            // si une étape échoue, il reste disponible.
+            if ($codeReduction) {
+                app(\App\Services\BoutiquePromoService::class)
+                    ->enregistrer($codeReduction, $commande, (int) $remise);
             }
 
             DB::commit();

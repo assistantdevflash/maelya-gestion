@@ -22,6 +22,12 @@
                        class="px-3 py-2 rounded-lg text-sm font-medium text-gray-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors">Boutique</a>
                     <a href="{{ route('shop.commandes.form', $institut->slug) }}"
                        class="px-3 py-2 rounded-lg text-sm font-medium text-gray-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors">Mes commandes</a>
+                    <a href="{{ route('shop.favoris', $institut->slug) }}"
+                       class="relative px-3 py-2 rounded-lg text-sm font-medium text-gray-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors">
+                        Favoris
+                        <span x-show="$store.favoris.total > 0" x-cloak x-text="$store.favoris.total"
+                              class="ml-1 inline-flex items-center justify-center min-w-[1.15rem] h-[1.15rem] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold align-middle"></span>
+                    </a>
                 </nav>
 
                 {{-- Partage WhatsApp — icône seule sur mobile, le libellé

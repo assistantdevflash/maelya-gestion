@@ -30,15 +30,72 @@ export function enregistrerBoutique(config = {}) {
 
     window.formatFcfa = formaterMontant;
 
+    // Favoris : liste d'identifiants conservée dans le navigateur (aucun compte
+    // requis). À la connexion d'un compte client (lot 4), la liste est fusionnée.
+    const cleFavoris = 'favoris_' + cfg.institutId;
+
+    Alpine.store('favoris', {
+        ids: [],
+
+        charger() {
+            try {
+                const brut = JSON.parse(localStorage.getItem(cleFavoris) || '[]');
+                this.ids = Array.isArray(brut) ? brut.map(String) : [];
+            } catch (e) {
+                this.ids = [];
+            }
+        },
+
+        sauvegarder() {
+            try {
+                localStorage.setItem(cleFavoris, JSON.stringify(this.ids));
+            } catch (e) { /* stockage indisponible */ }
+        },
+
+        a(id) {
+            return this.ids.includes(String(id));
+        },
+
+        basculer(id) {
+            const cle = String(id);
+
+            if (this.ids.includes(cle)) {
+                this.ids = this.ids.filter((x) => x !== cle);
+            } else {
+                this.ids = [...this.ids, cle];
+            }
+
+            this.sauvegarder();
+        },
+
+        retirer(id) {
+            this.ids = this.ids.filter((x) => x !== String(id));
+            this.sauvegarder();
+        },
+
+        vider() {
+            this.ids = [];
+            this.sauvegarder();
+        },
+
+        get total() {
+            return this.ids.length;
+        },
+    });
+
     // Hors boutique (pages d'authentification, vitrine…), public.js est aussi
     // chargé : sans identifiant d'établissement, pas de store panier.
     if (! cfg.institutId) return null;
 
     const cle = 'panier_' + cfg.institutId;
+    const cleCode = 'panier_code_' + cfg.institutId;
 
     Alpine.store('panier', {
         articles: [],
         panierOuvert: false,
+        codePromo: '',
+        remise: 0,
+        libelleRemise: '',
         fraisLivraison: cfg.fraisLivraison,
         aZonesLivraison: cfg.aZonesLivraison,
         seuilLivraisonGratuite: cfg.seuilLivraisonGratuite,
@@ -53,6 +110,12 @@ export function enregistrerBoutique(config = {}) {
                     : [];
             } catch (e) {
                 this.articles = [];
+            }
+
+            try {
+                this.codePromo = localStorage.getItem(cleCode) || '';
+            } catch (e) {
+                this.codePromo = '';
             }
 
             // Retour d'une fiche produit avec `?panier=1` : on ouvre le panier
@@ -72,11 +135,32 @@ export function enregistrerBoutique(config = {}) {
         },
 
         sauvegarder() {
+            // Une remise est calculée sur un sous-total précis : elle doit être
+            // revalidée dès que le panier bouge.
+            this.remise = 0;
+            this.libelleRemise = '';
+
             try {
                 localStorage.setItem(cle, JSON.stringify(this.articles));
             } catch (e) {
                 // Stockage plein ou refusé : le panier reste utilisable le temps de la visite.
             }
+        },
+
+        /** Mémorise le code promo appliqué (le montant de remise est revalidé par le serveur). */
+        appliquerCode(code, remise = 0, libelle = '') {
+            this.codePromo = code || '';
+            this.remise = Number(remise) || 0;
+            this.libelleRemise = libelle || '';
+
+            try {
+                if (this.codePromo) localStorage.setItem(cleCode, this.codePromo);
+                else localStorage.removeItem(cleCode);
+            } catch (e) { /* stockage indisponible */ }
+        },
+
+        retirerCode() {
+            this.appliquerCode('', 0, '');
         },
 
         /** Quantité maximale commandable (stock nul = illimité). */
@@ -145,6 +229,7 @@ export function enregistrerBoutique(config = {}) {
         vider() {
             this.articles = [];
             this.sauvegarder();
+            this.retirerCode();
         },
 
         /**
@@ -222,6 +307,11 @@ export function enregistrerBoutique(config = {}) {
             return this.articles.reduce((sum, item) => sum + (item.prix * item.quantite), 0);
         },
 
+        /** Remise réellement applicable (jamais plus que le sous-total). */
+        get remiseAppliquee() {
+            return Math.min(this.remise, this.sousTotal);
+        },
+
         /** Frais de livraison effectifs (seuil de livraison offerte appliqué). */
         get fraisEffectif() {
             if (this.seuilLivraisonGratuite > 0 && this.sousTotal >= this.seuilLivraisonGratuite) {
@@ -236,7 +326,8 @@ export function enregistrerBoutique(config = {}) {
          * dépend de la zone (le montant sera connu au checkout).
          */
         get total() {
-            return this.sousTotal + (this.aZonesLivraison ? 0 : this.fraisEffectif);
+            return Math.max(0, this.sousTotal - this.remiseAppliquee)
+                + (this.aZonesLivraison ? 0 : this.fraisEffectif);
         },
 
         /** Montant restant pour atteindre la livraison offerte (0 = atteinte ou inactive). */
@@ -250,6 +341,7 @@ export function enregistrerBoutique(config = {}) {
 
     const store = Alpine.store('panier');
     store.charger();
+    Alpine.store('favoris').charger();
 
     return store;
 }

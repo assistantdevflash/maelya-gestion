@@ -87,6 +87,12 @@
                     <span>Sous-total</span>
                     <span x-text="window.formatFcfa($store.panier.sousTotal) + ' F'"></span>
                 </div>
+                <template x-if="$store.panier.remiseAppliquee > 0">
+                    <div class="flex justify-between text-sm text-emerald-600 dark:text-emerald-400">
+                        <span>Remise <span x-text="$store.panier.codePromo"></span></span>
+                        <span x-text="'-' + window.formatFcfa($store.panier.remiseAppliquee) + ' F'"></span>
+                    </div>
+                </template>
                 <div class="flex justify-between text-sm text-gray-600 dark:text-slate-400">
                     <span>
                         Livraison

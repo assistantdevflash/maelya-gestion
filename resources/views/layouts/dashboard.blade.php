@@ -540,6 +540,15 @@
                             ->where('statut', 'nouvelle')
                             ->count()
                     );
+                    // Avis en attente de modération (badge du menu).
+                    $avisEnAttente = \Illuminate\Support\Facades\Cache::remember(
+                        'sidebar_avis_attente_' . $__iidCmd,
+                        now()->addMinute(),
+                        fn () => \App\Models\AvisProduit::withoutGlobalScopes()
+                            ->where('institut_id', $__iidCmd)
+                            ->where('statut', 'en_attente')
+                            ->count()
+                    );
                 @endphp
                 <div x-data="{ open: {{ $boutiqueOpen ? 'true' : 'false' }} }">
                     <button @click="open = !open"
@@ -579,6 +588,16 @@
                             <span class="flex-1">Commandes</span>
                             @if($nouvellesCommandes > 0)
                             <span class="inline-flex items-center justify-center w-4 h-4 text-[9px] font-bold text-white bg-pink-500 rounded-full">{{ $nouvellesCommandes }}</span>
+                            @endif
+                        </a>
+                        <a href="{{ route('dashboard.boutique.avis.index') }}"
+                           class="sidebar-link text-sm {{ request()->routeIs('dashboard.boutique.avis.*') ? 'active' : '' }}">
+                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                <path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/>
+                            </svg>
+                            <span class="flex-1">Avis produits</span>
+                            @if(($avisEnAttente ?? 0) > 0)
+                            <span class="inline-flex items-center justify-center w-4 h-4 text-[9px] font-bold text-white bg-amber-500 rounded-full">{{ $avisEnAttente }}</span>
                             @endif
                         </a>
                     </div>

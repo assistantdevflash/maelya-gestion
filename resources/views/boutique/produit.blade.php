@@ -165,11 +165,23 @@
                     @endif
                 </div>
 
-                <div>
-                    <h1 class="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white leading-tight">{{ $produit->nom }}</h1>
-                    @if($produit->reference)
-                    <p class="text-sm text-gray-400 mt-1">Réf : {{ $produit->reference }}</p>
-                    @endif
+                <div class="flex items-start justify-between gap-3">
+                    <div class="min-w-0">
+                        <h1 class="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white leading-tight">{{ $produit->nom }}</h1>
+                        @if($produit->reference)
+                        <p class="text-sm text-gray-400 mt-1">Réf : {{ $produit->reference }}</p>
+                        @endif
+                    </div>
+                    <button type="button" @click="$store.favoris.basculer('{{ $produit->id }}')"
+                            :aria-pressed="$store.favoris.a('{{ $produit->id }}') ? 'true' : 'false'"
+                            :aria-label="$store.favoris.a('{{ $produit->id }}') ? 'Retirer des favoris' : 'Ajouter aux favoris'"
+                            class="flex-shrink-0 w-10 h-10 rounded-full border border-gray-200 dark:border-slate-600 flex items-center justify-center transition-colors hover:bg-gray-50">
+                        <svg class="w-5 h-5" :class="$store.favoris.a('{{ $produit->id }}') ? 'text-red-500' : 'text-gray-400'"
+                             :fill="$store.favoris.a('{{ $produit->id }}') ? 'currentColor' : 'none'"
+                             stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/>
+                        </svg>
+                    </button>
                 </div>
 
                 <div class="flex items-baseline gap-3">
@@ -279,9 +291,28 @@
                     </a>
                 </div>
                 @else
-                <button disabled class="w-full py-4 bg-gray-200 text-gray-500 rounded-xl font-bold text-lg cursor-not-allowed">
-                    Rupture de stock
-                </button>
+                <div id="alerte-stock" class="space-y-3">
+                    <button disabled class="w-full py-4 bg-gray-200 text-gray-500 rounded-xl font-bold text-lg cursor-not-allowed">
+                        Rupture de stock
+                    </button>
+
+                    {{-- Alerte : un seul e-mail, envoyé au retour en stock. --}}
+                    <form method="POST" action="{{ route('shop.alerte-stock', ['slug' => $institut->slug, 'id' => $produit->id]) }}"
+                          class="bg-white dark:bg-slate-800 rounded-2xl border border-gray-200 dark:border-slate-700 p-4 space-y-3">
+                        @csrf
+                        <p class="text-sm font-semibold text-gray-900 dark:text-white">Ce produit vous intéresse ?</p>
+                        <p class="text-xs text-gray-500 dark:text-slate-400">Laissez votre e-mail : vous serez prévenu dès son retour en stock.</p>
+                        <div class="flex flex-col sm:flex-row gap-2">
+                            <input type="email" name="email" required placeholder="vous@exemple.com"
+                                   class="form-input flex-1" aria-label="Votre e-mail">
+                            <button type="submit" class="boutique-btn px-4 py-2 rounded-xl font-semibold text-sm shadow-sm whitespace-nowrap">
+                                Me prévenir
+                            </button>
+                        </div>
+                        {{-- Honeypot anti-spam --}}
+                        <input type="text" name="site_web" tabindex="-1" autocomplete="off" class="hidden" aria-hidden="true">
+                    </form>
+                </div>
                 @endif
 
                 {{-- Partage --}}
@@ -303,6 +334,113 @@
                 </div>
             </div>
         </div>
+
+        {{-- Avis clients (modération a priori) --}}
+        <section id="avis" class="mt-16">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <h2 class="text-xl font-bold text-gray-900 dark:text-white">Avis clients</h2>
+                @if(($nbAvis ?? 0) > 0)
+                <p class="text-sm text-gray-600 dark:text-slate-300">
+                    <span class="text-amber-500 font-bold">★ {{ number_format((float) $noteMoyenne, 1, ',', ' ') }}/5</span>
+                    <span class="text-gray-500">· {{ \App\Helpers\TexteHelper::pluriel($nbAvis, 'avis', 'avis') }}</span>
+                </p>
+                @endif
+            </div>
+
+            @if(session('success'))
+            <p class="mb-4 text-sm font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-xl px-4 py-3">
+                {{ session('success') }}
+            </p>
+            @endif
+            @if(session('error'))
+            <p class="mb-4 text-sm font-medium text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 rounded-xl px-4 py-3">
+                {{ session('error') }}
+            </p>
+            @endif
+
+            @if(($avis ?? collect())->isEmpty())
+            <p class="text-sm text-gray-500 dark:text-slate-400">
+                Aucun avis publié pour ce produit pour le moment.
+            </p>
+            @else
+            <ul class="space-y-4">
+                @foreach($avis as $unAvis)
+                <li class="bg-white dark:bg-slate-800 rounded-2xl border border-gray-200 dark:border-slate-700 p-4">
+                    <div class="flex items-center justify-between gap-3">
+                        <p class="font-semibold text-gray-900 dark:text-white text-sm">{{ $unAvis->auteur_affiche }}</p>
+                        <p class="text-xs text-gray-400">{{ $unAvis->created_at->format('d/m/Y') }}</p>
+                    </div>
+                    <p class="text-amber-500 text-sm mt-1" aria-label="Note : {{ $unAvis->note }} sur 5">
+                        {{ str_repeat('★', (int) $unAvis->note) }}{{ str_repeat('☆', 5 - (int) $unAvis->note) }}
+                    </p>
+                    @if($unAvis->commentaire)
+                    <p class="text-sm text-gray-600 dark:text-slate-300 mt-2">{{ $unAvis->commentaire }}</p>
+                    @endif
+                    @if($unAvis->reponse_proprietaire)
+                    <div class="mt-3 pl-3 border-l-2 boutique-border">
+                        <p class="text-xs font-semibold text-gray-700 dark:text-slate-200">Réponse de {{ $institut->nom }}</p>
+                        <p class="text-sm text-gray-600 dark:text-slate-300">{{ $unAvis->reponse_proprietaire }}</p>
+                    </div>
+                    @endif
+                </li>
+                @endforeach
+            </ul>
+            @endif
+
+            {{-- Formulaire : accessible depuis le lien « Donner mon avis » du suivi
+                 de commande (`?avis=1`). La commande livrée est vérifiée côté serveur. --}}
+            @if($formulaireAvis ?? false)
+            <form method="POST" action="{{ route('shop.avis.store', ['slug' => $institut->slug, 'id' => $produit->id]) }}"
+                  class="mt-6 bg-white dark:bg-slate-800 rounded-2xl border border-gray-200 dark:border-slate-700 p-5 space-y-4">
+                @csrf
+                <h3 class="font-semibold text-gray-900 dark:text-white">Laisser un avis</h3>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label for="avis-nom" class="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">Votre nom *</label>
+                        <input id="avis-nom" type="text" name="auteur_nom" value="{{ old('auteur_nom') }}" required
+                               class="form-input w-full">
+                    </div>
+                    <div>
+                        <label for="avis-contact" class="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">E-mail ou téléphone de la commande *</label>
+                        <input id="avis-contact" type="text" name="contact" value="{{ old('contact') }}" required
+                               class="form-input w-full">
+                    </div>
+                </div>
+
+                <div>
+                    <label for="avis-note" class="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">Votre note *</label>
+                    <select id="avis-note" name="note" required class="form-input w-full sm:w-40">
+                        @for($n = 5; $n >= 1; $n--)
+                        <option value="{{ $n }}" {{ (int) old('note', 5) === $n ? 'selected' : '' }}>{{ $n }} / 5</option>
+                        @endfor
+                    </select>
+                </div>
+
+                <div>
+                    <label for="avis-commentaire" class="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">Votre commentaire</label>
+                    <textarea id="avis-commentaire" name="commentaire" rows="3" maxlength="1000"
+                              class="form-textarea w-full">{{ old('commentaire') }}</textarea>
+                </div>
+
+                {{-- Honeypot : un humain laisse ce champ vide. --}}
+                <input type="text" name="site_web" tabindex="-1" autocomplete="off" class="hidden" aria-hidden="true">
+
+                <button type="submit" class="boutique-btn px-5 py-3 rounded-xl font-semibold shadow-sm">
+                    Envoyer mon avis
+                </button>
+                <p class="text-xs text-gray-500 dark:text-slate-400">
+                    Votre avis est publié après validation par l'établissement.
+                </p>
+            </form>
+            @else
+            <p class="mt-4 text-sm text-gray-500 dark:text-slate-400">
+                Vous avez commandé ce produit ?
+                <a href="{{ route('shop.commandes.form', $institut->slug) }}" class="underline boutique-accent">Retrouvez votre commande</a>
+                pour laisser un avis.
+            </p>
+            @endif
+        </section>
 
         {{-- Produits similaires --}}
         @if($produitsSimilaires->isNotEmpty())
@@ -355,6 +493,19 @@
             'url'         => $ogUrl,
             'image'       => $photoSchema ? [\App\Services\ImageVariants::url($photoSchema, 'medium')] : null,
             'brand'       => ['@type' => 'Brand', 'name' => $institut->nom],
+            // Note agrégée : uniquement les avis publiés (modération a priori).
+            'aggregateRating' => ($nbAvis ?? 0) > 0 ? [
+                '@type'       => 'AggregateRating',
+                'ratingValue' => (float) $noteMoyenne,
+                'reviewCount' => (int) $nbAvis,
+            ] : null,
+            'review'      => ($avis ?? collect())->take(5)->map(fn ($a) => [
+                '@type'         => 'Review',
+                'author'        => ['@type' => 'Person', 'name' => $a->auteur_affiche],
+                'datePublished' => $a->created_at->toDateString(),
+                'reviewBody'    => (string) $a->commentaire,
+                'reviewRating'  => ['@type' => 'Rating', 'ratingValue' => (int) $a->note, 'bestRating' => 5],
+            ])->values()->all() ?: null,
             'offers'      => [
                 '@type'         => 'Offer',
                 'url'           => $ogUrl,

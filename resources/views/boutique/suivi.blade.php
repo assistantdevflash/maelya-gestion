@@ -120,6 +120,10 @@
                             <div>
                                 <p class="font-medium">{{ $item->nom_snapshot }}</p>
                                 <p class="text-sm text-gray-500">Quantité : {{ $item->quantite }}</p>
+                                @if($commande->statut === 'livree' && $item->produit_id)
+                                <a href="{{ route('shop.produit', ['slug' => $institut->slug, 'id' => $item->produit_id]) }}?avis=1#avis"
+                                   class="text-xs font-semibold boutique-accent underline">Donner mon avis</a>
+                                @endif
                             </div>
                             <p class="font-semibold">{{ number_format($item->sous_total, 0, ',', ' ') }} FCFA</p>
                         </div>
@@ -133,6 +137,12 @@
                     <span>Sous-total</span>
                     <span>{{ number_format($commande->sous_total, 0, ',', ' ') }} FCFA</span>
                 </div>
+                @if($commande->remise > 0)
+                <div class="flex justify-between text-emerald-600">
+                    <span>Remise {{ $commande->code_promo ? '(' . $commande->code_promo . ')' : '' }}</span>
+                    <span>-{{ number_format($commande->remise, 0, ',', ' ') }} FCFA</span>
+                </div>
+                @endif
                 <div class="flex justify-between">
                     <span>{{ $commande->estRetrait() ? 'Retrait en boutique' : 'Frais de livraison' }}</span>
                     <span>{{ $commande->estRetrait() ? 'Gratuit' : number_format($commande->frais_livraison, 0, ',', ' ') . ' FCFA' }}</span>
@@ -172,6 +182,35 @@
                 </p>
                 @endif
             </div>
+
+            {{-- Commander à nouveau : mêmes articles, prix et stocks du jour --}}
+            @if(in_array($commande->statut, ['livree', 'annulee'], true))
+            <div class="border-t dark:border-gray-700 pt-6 mt-6">
+                <div x-data="{ envoi: false }">
+                    <button type="button" :disabled="envoi"
+                            @click="envoi = true; fetch('{{ \Illuminate\Support\Facades\URL::signedRoute('shop.recommander', ['slug' => $institut->slug, 'numero' => $commande->numero]) }}', { headers: { 'Accept': 'application/json' } })
+                                .then((r) => r.json())
+                                .then((data) => {
+                                    const panier = Alpine.store('panier');
+                                    panier.vider();
+                                    let ajoutes = 0;
+                                    (data.items || []).forEach((item) => {
+                                        if (panier.ajouter({ type: item.type, id: item.id, nom: item.nom, prix: item.prix, stock: item.stock, photo: item.photo }, item.quantite)) ajoutes++;
+                                    });
+                                    const manquants = (data.indisponibles || []).length;
+                                    window.boutiqueToast(ajoutes + ' article(s) ajouté(s) au panier' + (manquants ? ' — ' + manquants + ' indisponible(s)' : ''));
+                                    window.location.href = '{{ route('shop.index', $institut->slug) }}?panier=1';
+                                })
+                                .catch(() => { envoi = false; window.boutiqueToast('Impossible de reprendre cette commande.', 'error'); })"
+                            class="boutique-btn inline-flex items-center gap-2 px-5 py-3 rounded-xl font-semibold shadow-sm disabled:opacity-60">
+                        Commander à nouveau
+                    </button>
+                    <p class="text-xs text-gray-400 mt-2">
+                        Les articles disponibles sont ajoutés à votre panier avec leurs prix actuels.
+                    </p>
+                </div>
+            </div>
+            @endif
 
             {{-- Annulation par le client --}}
             @if($commande->peutEtreAnnuleeParClient())

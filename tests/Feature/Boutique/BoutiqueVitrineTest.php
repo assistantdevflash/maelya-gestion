@@ -240,7 +240,9 @@ class BoutiqueVitrineTest extends TestCase
             $grande,
             "Le nombre de requêtes dépend du nombre de produits : {$petite} puis {$grande}."
         );
-        $this->assertLessThanOrEqual(14, $petite, "{$petite} requêtes pour la vitrine.");
+        // 15 = 14 historiques + l'agrégat des notes clients (une seule requête
+        // GROUP BY pour toute la page, pas une par produit).
+        $this->assertLessThanOrEqual(15, $petite, "{$petite} requêtes pour la vitrine.");
     }
 
     // ── Audit de la vitrine : état des filtres, informations client ─────────

@@ -55,6 +55,12 @@
                     <td colspan="3" style="font-size:13px;color:#6b21a8;padding:14px 16px;font-weight:600;text-align:right;">Sous-total produits</td>
                     <td style="font-size:14px;color:#6b21a8;padding:14px 16px;text-align:right;font-weight:700;">{{ number_format($commande->sous_total, 0, ',', ' ') }} FCFA</td>
                 </tr>
+                @if($commande->remise > 0)
+                <tr>
+                    <td colspan="3" style="font-size:13px;color:#047857;padding:10px 16px;text-align:right;">Remise {{ $commande->code_promo ? '(' . $commande->code_promo . ')' : '' }}</td>
+                    <td style="font-size:14px;color:#047857;padding:10px 16px;text-align:right;">-{{ number_format($commande->remise, 0, ',', ' ') }} FCFA</td>
+                </tr>
+                @endif
                 <tr>
                     <td colspan="3" style="font-size:13px;color:#6b7280;padding:10px 16px;text-align:right;">{{ $commande->estRetrait() ? 'Retrait en boutique' : 'Frais de livraison' }}</td>
                     <td style="font-size:14px;color:#6b7280;padding:10px 16px;text-align:right;">{{ $commande->estRetrait() ? 'Gratuit' : number_format($commande->frais_livraison, 0, ',', ' ') . ' FCFA' }}</td>

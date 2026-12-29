@@ -19,7 +19,7 @@ class CodeReductionUtilisation extends Model
     protected $table = 'code_reduction_utilisations';
 
     protected $fillable = [
-        'code_reduction_id', 'institut_id', 'vente_id', 'pressing_depot_id',
+        'code_reduction_id', 'institut_id', 'vente_id', 'commande_id', 'pressing_depot_id',
         'restaurant_commande_id', 'client_id', 'code', 'montant_remise',
     ];
 
@@ -40,6 +40,12 @@ class CodeReductionUtilisation extends Model
     public function client()
     {
         return $this->belongsTo(Client::class);
+    }
+
+    /** Commande boutique sur laquelle le code a servi (avant encaissement). */
+    public function commande()
+    {
+        return $this->belongsTo(Commande::class, 'commande_id');
     }
 
     /** Commande de restaurant sur laquelle le code a servi (avant encaissement). */

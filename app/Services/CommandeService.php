@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\Vente;
 use App\Models\VenteItem;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -114,9 +115,15 @@ class CommandeService
                 'montant_cash' => $modeVente === 'mobile_money' ? 0 : $commande->total,
                 'montant_mobile' => $modeVente === 'mobile_money' ? $commande->total : 0,
                 'statut' => 'validee',
-                'remise' => 0,
+                // Remise du code promo de la boutique : la vente reflète ce que
+                // le client a réellement payé.
+                'remise' => (int) ($commande->remise ?? 0),
                 'pourboire' => 0,
             ]);
+
+            if ($commande->code_promo) {
+                app(BoutiquePromoService::class)->rattacherVente($commande, $vente->id);
+            }
 
             $stockDejaSorti = $commande->stockReserve();
 
@@ -156,6 +163,14 @@ class CommandeService
                 app(RestaurantEnLigneService::class)->solderEnLigne($commande, $vente);
             }
 
+            // Fidélité : les points sont crédités au client de la commande, sur
+            // le montant réellement payé (net de remise).
+            try {
+                app(FideliteService::class)->attribuerPointsPourVente($vente, $vente->user_id);
+            } catch (\Throwable $e) {
+                Log::warning('[Boutique] points de fidélité non attribués : ' . $e->getMessage());
+            }
+
             return $vente;
         });
     }
@@ -171,6 +186,11 @@ class CommandeService
             ]);
 
             $this->libererStock($commande);
+
+            // Le code promo redevient utilisable et son compteur redescend.
+            if ($commande->code_promo) {
+                app(BoutiquePromoService::class)->liberer($commande);
+            }
 
             // Le miroir restaurant suit l'annulation (sans second mouvement
             // de stock : il est géré par la boutique).

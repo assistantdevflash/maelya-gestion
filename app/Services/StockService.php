@@ -60,7 +60,9 @@ class StockService
             return null;
         }
 
-        return DB::transaction(function () use ($produit, $quantite, $options) {
+        $stockAvant = 0;
+
+        $mouvement = DB::transaction(function () use ($produit, $quantite, $options, &$stockAvant) {
             $verrouille = $this->verrouiller($produit);
 
             $stockAvant = (int) $verrouille->stock;
@@ -85,6 +87,19 @@ class StockService
                 'note'         => $options['note'] ?? null,
             ]);
         });
+
+        // Retour en stock : les clients inscrits à l'alerte sont prévenus
+        // (après la transaction, pour ne pas annuler une entrée valide si le
+        // serveur d'e-mail échoue).
+        if ($mouvement && $stockAvant <= 0) {
+            try {
+                app(\App\Services\AlerteStockService::class)->notifierRetour($produit->fresh());
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('[Stock] alertes non envoyées : ' . $e->getMessage());
+            }
+        }
+
+        return $mouvement;
     }
 
     /**

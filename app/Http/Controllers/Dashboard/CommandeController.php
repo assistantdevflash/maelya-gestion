@@ -434,7 +434,7 @@ class CommandeController extends Controller
         $callback = function () use ($commandes) {
             $file = fopen('php://output', 'w');
             fprintf($file, chr(0xEF) . chr(0xBB) . chr(0xBF)); // BOM UTF-8
-            fputcsv($file, ['N\u00b0 Commande', 'Date', 'Client', 'Téléphone', 'Email', 'Mode de réception', 'Adresse', 'Date livraison', 'Créneau', 'Produits', 'Sous-total', 'Livraison', 'Total', 'Statut', 'Payée', 'Mode paiement', 'Notes client'], ';');
+            fputcsv($file, ['N\u00b0 Commande', 'Date', 'Client', 'Téléphone', 'Email', 'Mode de réception', 'Adresse', 'Date livraison', 'Créneau', 'Produits', 'Sous-total', 'Code promo', 'Remise', 'Livraison', 'Total', 'Statut', 'Payée', 'Mode paiement', 'Notes client'], ';');
 
             foreach ($commandes as $cmd) {
                 $produits = $cmd->items->map(fn($i) => $i->quantite . 'x ' . $i->nom_snapshot)->implode(' | ');
@@ -450,6 +450,8 @@ class CommandeController extends Controller
                     $cmd->creneau_livraison ?? '',
                     $produits,
                     $cmd->sous_total,
+                    $cmd->code_promo ?? '',
+                    $cmd->remise ?? 0,
                     $cmd->frais_livraison,
                     $cmd->total,
                     $cmd->statut,

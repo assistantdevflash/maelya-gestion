@@ -25,6 +25,9 @@ class Commande extends Model
         'client_email',
         'client_adresse',
         'mode_reception',
+        'code_reduction_id',
+        'code_promo',
+        'remise',
         'sous_total',
         'frais_livraison',
         'total',
@@ -66,6 +69,7 @@ class Commande extends Model
 
     protected $casts = [
         'sous_total' => 'decimal:2',
+        'remise' => 'decimal:2',
         'frais_livraison' => 'decimal:2',
         'total' => 'decimal:2',
         'payee' => 'boolean',

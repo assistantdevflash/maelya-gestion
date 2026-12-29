@@ -165,9 +165,17 @@
                             <td colspan="4" class="px-6 py-4 text-right text-sm font-semibold text-gray-700 dark:text-slate-300">Sous-total</td>
                             <td class="px-6 py-4 text-right font-bold text-gray-900 dark:text-white">{{ number_format($commande->sous_total, 0, ',', ' ') }} FCFA</td>
                         </tr>
+                        @if($commande->remise > 0)
                         <tr>
-                            <td colspan="4" class="px-6 py-4 text-right text-sm font-semibold text-gray-700 dark:text-slate-300">Frais de livraison</td>
-                            <td class="px-6 py-4 text-right font-bold text-gray-900 dark:text-white">{{ number_format($commande->frais_livraison, 0, ',', ' ') }} FCFA</td>
+                            <td colspan="4" class="px-6 py-4 text-right text-sm font-semibold text-emerald-700 dark:text-emerald-300">
+                                Remise {{ $commande->code_promo ? '(' . $commande->code_promo . ')' : '' }}
+                            </td>
+                            <td class="px-6 py-4 text-right font-bold text-emerald-700 dark:text-emerald-300">-{{ number_format($commande->remise, 0, ',', ' ') }} FCFA</td>
+                        </tr>
+                        @endif
+                        <tr>
+                            <td colspan="4" class="px-6 py-4 text-right text-sm font-semibold text-gray-700 dark:text-slate-300">{{ $commande->estRetrait() ? 'Retrait en boutique' : 'Frais de livraison' }}</td>
+                            <td class="px-6 py-4 text-right font-bold text-gray-900 dark:text-white">{{ $commande->estRetrait() ? 'Gratuit' : number_format($commande->frais_livraison, 0, ',', ' ') . ' FCFA' }}</td>
                         </tr>
                         <tr class="bg-gray-100 dark:bg-slate-700">
                             <td colspan="4" class="px-6 py-4 text-right text-lg font-bold text-gray-900 dark:text-white">Total</td>

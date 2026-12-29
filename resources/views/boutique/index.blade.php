@@ -328,13 +328,32 @@
 
                     {{-- Infos produit --}}
                     <div class="p-3 sm:p-4 flex flex-col flex-1 gap-2">
-                        <div>
-                            <a href="{{ $lien }}">
-                                <h3 class="font-semibold text-gray-900 dark:text-white text-sm sm:text-base line-clamp-2 boutique-accent-hover transition-colors">{{ $p->nom }}</h3>
-                            </a>
-                            @if($p->categorie)
-                                <p class="text-xs text-gray-400 mt-0.5">{{ $p->categorie->nom }}</p>
-                            @endif
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0">
+                                <a href="{{ $lien }}">
+                                    <h3 class="font-semibold text-gray-900 dark:text-white text-sm sm:text-base line-clamp-2 boutique-accent-hover transition-colors">{{ $p->nom }}</h3>
+                                </a>
+                                @if($p->categorie)
+                                    <p class="text-xs text-gray-400 mt-0.5">{{ $p->categorie->nom }}</p>
+                                @endif
+                                @php $noteProduit = ($notesParProduit ?? collect())[$p->id] ?? null; @endphp
+                                @if($noteProduit)
+                                <p class="text-xs text-amber-600 dark:text-amber-400 mt-0.5 font-semibold">
+                                    ★ {{ number_format((float) $noteProduit->moyenne, 1, ',', ' ') }} <span class="font-normal text-gray-400">({{ (int) $noteProduit->nb }})</span>
+                                </p>
+                                @endif
+                            </div>
+                            {{-- Favori (localStorage, sans compte client requis) --}}
+                            <button type="button" @click="$store.favoris.basculer('{{ $p->id }}')"
+                                    :aria-pressed="$store.favoris.a('{{ $p->id }}') ? 'true' : 'false'"
+                                    :aria-label="$store.favoris.a('{{ $p->id }}') ? 'Retirer des favoris' : 'Ajouter aux favoris'"
+                                    class="flex-shrink-0 w-8 h-8 rounded-full border border-gray-200 dark:border-slate-600 flex items-center justify-center transition-colors hover:bg-gray-50">
+                                <svg class="w-4 h-4" :class="$store.favoris.a('{{ $p->id }}') ? 'text-red-500' : 'text-gray-400'"
+                                     :fill="$store.favoris.a('{{ $p->id }}') ? 'currentColor' : 'none'"
+                                     stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/>
+                                </svg>
+                            </button>
                         </div>
                         @if($p->description_courte)
                             <p class="text-xs text-gray-500 line-clamp-2">{{ $p->description_courte }}</p>

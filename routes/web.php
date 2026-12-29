@@ -84,6 +84,31 @@ Route::prefix('shop')->name('shop.')->group(function () {
     // Conditions de commande (CGV simplifiées) : la page était absente et le
     // champ `boutique_conditions` n'était affiché nulle part.
     Route::get('/{slug}/conditions', [BoutiqueController::class, 'conditions'])->name('conditions');
+    // Alerte de retour en stock (e-mail unique).
+    Route::post('/{slug}/produit/{id}/alerte-stock', [BoutiqueController::class, 'alerteStock'])
+        ->middleware('throttle:5,1')
+        ->name('alerte-stock');
+
+    // Favoris (liste conservée dans le navigateur) et lecture JSON du panier.
+    Route::get('/{slug}/favoris', [BoutiqueController::class, 'favoris'])->name('favoris');
+    Route::get('/{slug}/produits.json', [BoutiqueController::class, 'produitsJson'])->name('produits.json');
+
+    // « Commander à nouveau » : lien signé, lecture seule.
+    Route::get('/{slug}/commande/{numero}/panier', [BoutiqueController::class, 'recommander'])
+        ->middleware('signed')
+        ->name('recommander');
+
+    // Avis produit (modération a priori) : seuls les clients ayant une
+    // commande livrée du produit peuvent déposer un avis.
+    Route::post('/{slug}/produit/{id}/avis', [BoutiqueController::class, 'storeAvis'])
+        ->middleware('throttle:5,1')
+        ->name('avis.store');
+
+    // Code promo du panier (AJAX) : vérification avant l'envoi de la commande.
+    Route::post('/{slug}/code-promo', [BoutiqueController::class, 'codePromo'])
+        ->middleware('throttle:30,1')
+        ->name('code-promo');
+
     // Suggestions de recherche (AJAX) : lecture seule, throttle généreux.
     Route::get('/{slug}/suggestions', [BoutiqueController::class, 'suggestions'])
         ->middleware('throttle:60,1')
@@ -477,7 +502,15 @@ Route::middleware(['auth', 'abonnement.actif', 'email.verifie'])->prefix('dashbo
         Route::get('commandes/{commande}/facture', [CommandeController::class, 'facturePdf'])->name('commandes.facture');
         Route::get('commandes/{commande}/bon-livraison', [CommandeController::class, 'bonLivraison'])->name('commandes.bon-livraison');
 
+        // Modération des avis produits (a priori).
+        Route::get('avis', [\App\Http\Controllers\Dashboard\AvisController::class, 'index'])->name('avis.index');
+
         Route::middleware('role:admin,gerant')->group(function () {
+            Route::post('avis/{avis}/approuver', [\App\Http\Controllers\Dashboard\AvisController::class, 'approuver'])->name('avis.approuver');
+            Route::post('avis/{avis}/refuser', [\App\Http\Controllers\Dashboard\AvisController::class, 'refuser'])->name('avis.refuser');
+            Route::post('avis/{avis}/repondre', [\App\Http\Controllers\Dashboard\AvisController::class, 'repondre'])->name('avis.repondre');
+            Route::delete('avis/{avis}', [\App\Http\Controllers\Dashboard\AvisController::class, 'destroy'])->name('avis.destroy');
+
             Route::post('commandes/{commande}/statut', [CommandeController::class, 'updateStatut'])->name('commandes.statut');
             Route::post('commandes/{commande}/payer', [CommandeController::class, 'marquerPayee'])->name('commandes.payer');
             Route::post('commandes/{commande}/notes', [CommandeController::class, 'updateNotes'])->name('commandes.notes');

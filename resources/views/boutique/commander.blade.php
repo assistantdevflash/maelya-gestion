@@ -37,6 +37,7 @@
     <div x-show="panier.length > 0">
         <form method="POST" action="{{ route('shop.commander', $institut->slug) }}" class="space-y-5">
             @csrf
+            <input type="hidden" name="code_promo" :value="$store.panier.codePromo">
 
             {{-- Récapitulatif --}}
             <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm p-4 space-y-3">
@@ -67,6 +68,12 @@
                         <span>Sous-total</span>
                         <span x-text="window.formatFcfa(sousTotal) + ' F'"></span>
                     </div>
+                    <template x-if="$store.panier.remiseAppliquee > 0">
+                        <div class="flex justify-between text-sm text-emerald-600 dark:text-emerald-400">
+                            <span>Remise <span class="font-semibold" x-text="$store.panier.codePromo"></span></span>
+                            <span x-text="'-' + window.formatFcfa($store.panier.remiseAppliquee) + ' F'"></span>
+                        </div>
+                    </template>
                     <div class="flex justify-between text-sm text-gray-600 dark:text-slate-400">
                         <span>Livraison</span>
                         <template x-if="estRetrait">
@@ -81,6 +88,26 @@
                         <span class="boutique-accent" x-text="window.formatFcfa(total) + ' F'"></span>
                     </div>
                 </div>
+            </div>
+
+            {{-- Code promo --}}
+            <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm p-5 space-y-2">
+                <label for="code-promo" class="block text-sm font-medium text-gray-700 dark:text-slate-300">Code promo</label>
+                <div class="flex gap-2">
+                    <input id="code-promo" type="text" x-model="codeSaisi" @keydown.enter.prevent="appliquerCode()"
+                           placeholder="Ex. BIENVENUE10" autocomplete="off"
+                           class="form-input flex-1 uppercase">
+                    <button type="button" @click="appliquerCode()"
+                            class="px-4 py-2 rounded-xl border border-gray-300 dark:border-slate-600 text-sm font-semibold text-gray-700 dark:text-slate-200 hover:bg-gray-50">
+                        Appliquer
+                    </button>
+                </div>
+                <template x-if="$store.panier.codePromo && $store.panier.remiseAppliquee > 0">
+                    <p class="text-xs text-emerald-600 dark:text-emerald-400">
+                        Code <span class="font-semibold" x-text="$store.panier.codePromo"></span> appliqué
+                        <button type="button" @click="retirerCode()" class="underline ml-1">retirer</button>
+                    </p>
+                </template>
             </div>
 
             {{-- Mode de réception (click & collect) --}}
@@ -254,6 +281,7 @@ function checkout(zonesData, fraisDefaut) {
         zoneIndex: '',
         fraisLivraison: fraisDefaut || 0,
         modeReception: 'livraison',
+        codeSaisi: '',
         alertePanier: '',
 
         // Le panier est le store global : tiroir, fiche produit et checkout
@@ -262,6 +290,60 @@ function checkout(zonesData, fraisDefaut) {
 
         init() {
             this.reconcilierPanier();
+
+            // Code promo mémorisé : on le revalide (prix et minimum ont pu changer).
+            this.codeSaisi = Alpine.store('panier').codePromo;
+            if (this.codeSaisi) this.appliquerCode(true);
+        },
+
+        /** Vérifie le code auprès du serveur et met à jour la remise du panier. */
+        async appliquerCode(silencieux = false) {
+            const code = (this.codeSaisi || '').trim().toUpperCase();
+
+            if (! code) {
+                this.retirerCode();
+                return;
+            }
+
+            try {
+                const reponse = await fetch('{{ route('shop.code-promo', $institut->slug) }}', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                    },
+                    body: JSON.stringify({
+                        code: code,
+                        panier: Alpine.store('panier').articles.map((article) => ({
+                            type: article.type || 'produit',
+                            produit_id: (article.type || 'produit') === 'produit' ? article.id : null,
+                            prestation_id: article.type === 'plat' ? article.id : null,
+                            quantite: article.quantite,
+                        })),
+                    }),
+                });
+
+                const data = await reponse.json().catch(() => ({}));
+
+                if (! reponse.ok || ! data.ok) {
+                    Alpine.store('panier').retirerCode();
+                    this.codeSaisi = '';
+                    if (! silencieux) window.boutiqueToast(data.message || 'Code promo invalide.', 'error');
+                    return;
+                }
+
+                Alpine.store('panier').appliquerCode(data.code, data.remise, data.libelle);
+                this.codeSaisi = data.code;
+                if (! silencieux) window.boutiqueToast(`Code ${data.code} appliqué : -${window.formatFcfa(data.remise)} F`);
+            } catch (e) {
+                if (! silencieux) window.boutiqueToast('Impossible de vérifier le code pour le moment.', 'error');
+            }
+        },
+
+        retirerCode() {
+            Alpine.store('panier').retirerCode();
+            this.codeSaisi = '';
         },
 
         /**
@@ -288,7 +370,10 @@ function checkout(zonesData, fraisDefaut) {
 
         get estRetrait() { return this.modeReception === 'retrait'; },
         get sousTotal() { return Alpine.store('panier').sousTotal; },
-        get total() { return this.sousTotal + (this.estRetrait ? 0 : this.fraisLivraison); },
+        get total() {
+            return Math.max(0, this.sousTotal - Alpine.store('panier').remiseAppliquee)
+                + (this.estRetrait ? 0 : this.fraisLivraison);
+        },
 
         updateFrais() {
             if (this.estRetrait) {
