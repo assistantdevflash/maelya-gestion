@@ -308,7 +308,7 @@ class BoutiqueController extends Controller
             'enStock'       => $enStock,
             'enPromo'       => $enPromo,
             // Onglet actif : produits (boutique) ou carte (restaurant).
-            'vueActive'     => $vue ?? ($produits->total() > 0 || $platsParSection->isEmpty() ? 'produits' : 'carte'),
+            'vueActive'     => $this->vueActive($vue, $produits->total(), $platsParSection->isNotEmpty()),
             'aCarte'        => $platsParSection->isNotEmpty(),
             'aProduits'     => $produits->total() > 0,
             // Le récapitulatif du panier ne doit pas promettre le cash quand la
@@ -1753,5 +1753,22 @@ class BoutiqueController extends Controller
             'institut' => $institut,
             'commande' => $commande,
         ]);
+    }
+
+    private function vueActive(?string $vue, int $nbProduits, bool $aCarte): string
+    {
+        if ($vue === 'carte' && $aCarte) {
+            return 'carte';
+        }
+
+        if ($vue === 'produits' && $nbProduits > 0) {
+            return 'produits';
+        }
+
+        if ($nbProduits > 0) {
+            return 'produits';
+        }
+
+        return $aCarte ? 'carte' : 'produits';
     }
 }
