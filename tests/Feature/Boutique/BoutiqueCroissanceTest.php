@@ -18,6 +18,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
@@ -346,6 +347,40 @@ class BoutiqueCroissanceTest extends TestCase
     }
 
     // ── Bannière ──────────────────────────────────────────────────────
+
+    public function test_la_banniere_accepte_une_url_d_image_longue(): void
+    {
+        // Production MySQL strict : la colonne était un varchar(120) et
+        // l'enregistrement échouait sur une URL de CDN un peu longue.
+        $this->assertSame(
+            'text',
+            Schema::getColumnType('instituts', 'boutique_banniere_image')
+        );
+        $this->assertSame(
+            'text',
+            Schema::getColumnType('instituts', 'boutique_banniere_lien')
+        );
+
+        $image = 'https://static.vecteezy.com/ti/vecteur-libre/p1/1072499-orange-feuilles-automne-soldes-promo-banniere-gratuit-vectoriel.jpg';
+
+        $this->actingAs($this->owner)
+            ->post(route('dashboard.boutique.config.update'), [
+                'boutique_active' => 1,
+                'boutique_banniere_titre' => '20% sur toute la boutique',
+                'boutique_banniere_texte' => "Jusqu'à dimanche seulement",
+                'boutique_banniere_image' => $image,
+                'boutique_banniere_lien' => 'https://exemple.com/promotions?utm_source=boutique&utm_medium=banniere',
+            ])
+            ->assertSessionMissing('errors');
+
+        $this->institut->refresh();
+
+        $this->assertSame($image, $this->institut->boutique_banniere_image);
+        $this->assertSame(
+            'https://exemple.com/promotions?utm_source=boutique&utm_medium=banniere',
+            $this->institut->boutique_banniere_lien
+        );
+    }
 
     public function test_la_banniere_s_affiche_quand_elle_est_configuree(): void
     {

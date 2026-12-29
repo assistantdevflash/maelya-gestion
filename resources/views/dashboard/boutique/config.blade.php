@@ -419,7 +419,7 @@
                 </div>
                 <div>
                     <label class="block text-sm font-semibold text-gray-700 dark:text-slate-300 mb-2">Lien (optionnel)</label>
-                    <input type="text" name="boutique_banniere_lien" maxlength="255"
+                    <input type="text" name="boutique_banniere_lien" maxlength="2048"
                            value="{{ old('boutique_banniere_lien', $institut->boutique_banniere_lien) }}"
                            class="input w-full" placeholder="https://…">
                 </div>
@@ -431,7 +431,7 @@
                 </div>
                 <div>
                     <label class="block text-sm font-semibold text-gray-700 dark:text-slate-300 mb-2">Image (chemin ou adresse)</label>
-                    <input type="text" name="boutique_banniere_image" maxlength="255"
+                    <input type="text" name="boutique_banniere_image" maxlength="2048"
                            value="{{ old('boutique_banniere_image', $institut->boutique_banniere_image) }}"
                            class="input w-full" placeholder="bannieres/promo.jpg ou https://…">
                 </div>

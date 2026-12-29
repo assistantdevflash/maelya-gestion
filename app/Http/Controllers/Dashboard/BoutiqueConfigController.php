@@ -46,8 +46,9 @@ class BoutiqueConfigController extends Controller
             'boutique_conditions' => 'nullable|string|max:5000',
             'boutique_banniere_titre' => 'nullable|string|max:120',
             'boutique_banniere_texte' => 'nullable|string|max:255',
-            'boutique_banniere_image' => 'nullable|string|max:255',
-            'boutique_banniere_lien' => 'nullable|string|max:255',
+            // Colonnes `text` : une URL d'image ou un lien peut être long.
+            'boutique_banniere_image' => 'nullable|string|max:2048',
+            'boutique_banniere_lien' => 'nullable|string|max:2048',
             'boutique_zones_livraison' => 'nullable|array',
             'boutique_zones_livraison.*.nom' => 'required|string|max:100',
             'boutique_zones_livraison.*.frais' => 'required|integer|min:0',
