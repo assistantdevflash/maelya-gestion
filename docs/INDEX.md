@@ -190,6 +190,23 @@
 
 ---
 
+### 8 bis. [evolution-boutique-en-ligne.md](./evolution-boutique-en-ligne.md)
+**🛍️ Évolution de la boutique en ligne — document d'implémentation (lots 0 à 4)**
+
+**Contenu :**
+- Décisions validées (compte optionnel, click & collect, code promo & fidélité, avis modérés, créneaux fixes visibles)
+- État des lieux (routes, tables, services, vues, JS)
+- Socle transverse (layout unique, toasts publics, store panier, migrations)
+- Détail de chaque lot : DB, routes, contrôleurs, vues, JS, tests, critères d'acceptation
+- Récapitulatif des migrations, plan de tests, boucle de livraison et commandes de déploiement
+
+**Quand l'utiliser :**
+- ✅ Avant de toucher à la boutique publique ou aux commandes boutique
+- ✅ Pour livrer un lot (0 → 4) et ses tests
+- ✅ Pour retrouver les décisions prises (click & collect, avis, promo, créneaux)
+
+---
+
 ### 8. [abonnements-periodes-et-mise-a-niveau.md](./abonnements-periodes-et-mise-a-niveau.md)
 **💳 Règles de période et de facturation des abonnements**
 
