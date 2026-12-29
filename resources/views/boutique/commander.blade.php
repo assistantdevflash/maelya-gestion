@@ -39,29 +39,87 @@
             @csrf
 
             {{-- Récapitulatif --}}
-            <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm p-4 space-y-2">
+            <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm p-4 space-y-3">
                 <p class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">Votre commande</p>
-                <template x-for="item in panier">
-                    <div class="flex justify-between text-sm">
-                        <span class="text-gray-700 dark:text-slate-300" x-text="item.quantite + 'x ' + item.nom"></span>
-                        <span class="font-medium text-gray-900 dark:text-white" x-text="new Intl.NumberFormat('fr-FR').format(item.prix * item.quantite) + ' F'"></span>
+                <template x-for="item in panier" :key="(item.type || 'produit') + ':' + item.id">
+                    <div class="flex gap-3">
+                        <div class="w-12 h-12 rounded-lg overflow-hidden bg-gray-100 dark:bg-slate-700 flex-shrink-0 flex items-center justify-center">
+                            <template x-if="item.photo">
+                                <img :src="item.photo" :alt="item.nom" class="w-full h-full object-cover" loading="lazy" decoding="async"
+                                     x-on:error="$el.style.display = 'none'">
+                            </template>
+                            <template x-if="! item.photo">
+                                <svg class="w-5 h-5 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                            </template>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <p class="text-sm text-gray-700 dark:text-slate-300 truncate" x-text="item.nom"></p>
+                            <p class="text-xs text-gray-500 dark:text-slate-400">
+                                <span x-text="window.formatFcfa(item.prix) + ' F'"></span> × <span x-text="item.quantite"></span>
+                            </p>
+                        </div>
+                        <span class="font-medium text-gray-900 dark:text-white text-sm whitespace-nowrap" x-text="window.formatFcfa(item.prix * item.quantite) + ' F'"></span>
                     </div>
                 </template>
-                <template x-if="fraisLivraison > 0">
-                    <div class="flex justify-between text-sm text-gray-500 dark:text-gray-400">
+
+                <div class="border-t border-gray-200 dark:border-slate-700 pt-3 space-y-1.5">
+                    <div class="flex justify-between text-sm text-gray-600 dark:text-slate-400">
+                        <span>Sous-total</span>
+                        <span x-text="window.formatFcfa(sousTotal) + ' F'"></span>
+                    </div>
+                    <div class="flex justify-between text-sm text-gray-600 dark:text-slate-400">
                         <span>Livraison</span>
-                        <span x-text="new Intl.NumberFormat('fr-FR').format(fraisLivraison) + ' F'"></span>
+                        <template x-if="estRetrait">
+                            <span class="text-emerald-600 dark:text-emerald-400 font-medium">Retrait en boutique : gratuit</span>
+                        </template>
+                        <template x-if="! estRetrait">
+                            <span x-text="fraisLivraison > 0 ? window.formatFcfa(fraisLivraison) + ' F' : 'Gratuite'"></span>
+                        </template>
                     </div>
-                </template>
-                <div class="border-t border-gray-200 dark:border-slate-700 pt-2 mt-2 flex justify-between font-bold">
-                    <span class="text-gray-900 dark:text-white">Total</span>
-                    <span class="boutique-accent" x-text="new Intl.NumberFormat('fr-FR').format(total) + ' F'"></span>
+                    <div class="flex justify-between font-bold pt-2 border-t border-gray-200 dark:border-slate-700">
+                        <span class="text-gray-900 dark:text-white">Total</span>
+                        <span class="boutique-accent" x-text="window.formatFcfa(total) + ' F'"></span>
+                    </div>
                 </div>
             </div>
 
-            {{-- Zone de livraison --}}
+            {{-- Mode de réception (click & collect) --}}
+            @if($aRetrait ?? false)
+            <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm p-5 space-y-3">
+                <p class="text-sm font-semibold text-gray-900 dark:text-white">Comment souhaitez-vous recevoir votre commande ?</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label class="flex items-start gap-3 p-4 rounded-xl border cursor-pointer transition"
+                           :class="estRetrait ? 'border-gray-200 dark:border-slate-700' : 'border-primary-400 dark:border-primary-600 bg-primary-50 dark:bg-primary-950/30'">
+                        <input type="radio" name="mode_reception" value="livraison" x-model="modeReception" class="mt-0.5 text-primary-600 focus:ring-primary-500">
+                        <span>
+                            <span class="block text-sm font-semibold text-gray-900 dark:text-white">Livraison à domicile</span>
+                            <span class="block text-xs text-gray-500 dark:text-slate-400">Chez vous, frais selon votre zone</span>
+                        </span>
+                    </label>
+                    <label class="flex items-start gap-3 p-4 rounded-xl border cursor-pointer transition"
+                           :class="estRetrait ? 'border-primary-400 dark:border-primary-600 bg-primary-50 dark:bg-primary-950/30' : 'border-gray-200 dark:border-slate-700'">
+                        <input type="radio" name="mode_reception" value="retrait" x-model="modeReception" class="mt-0.5 text-primary-600 focus:ring-primary-500">
+                        <span>
+                            <span class="block text-sm font-semibold text-gray-900 dark:text-white">Retrait en boutique</span>
+                            <span class="block text-xs text-gray-500 dark:text-slate-400">Gratuit — votre commande vous attend</span>
+                        </span>
+                    </label>
+                </div>
+
+                <div x-show="estRetrait" x-cloak class="rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 p-4 text-sm text-emerald-900 dark:text-emerald-200 space-y-1">
+                    <p class="font-semibold">Retrait gratuit en boutique</p>
+                    @if($institut->adresse)<p>{{ $institut->adresse }}</p>@endif
+                    @if($institut->ville)<p>{{ $institut->ville }}</p>@endif
+                    @if($institut->telephone)
+                    <p><a href="tel:{{ preg_replace('/\s+/', '', $institut->telephone) }}" class="underline font-medium">{{ $institut->telephone }}</a></p>
+                    @endif
+                </div>
+            </div>
+            @endif
+
+            {{-- Coordonnées + livraison (zone et adresse masquées en retrait) --}}
             <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm p-5 space-y-4">
-                <div x-show="zones.length > 0">
+                <div x-show="! estRetrait && zones.length > 0">
                     <label class="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">Zone de livraison</label>
                     <select x-model="zoneIndex" @change="updateFrais()" class="form-input">
                         <option value="">-- Choisir une zone --</option>
@@ -77,19 +135,26 @@
                 </div>
                 <div><label class="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">Téléphone *</label><input type="tel" name="telephone" required placeholder="07 XX XX XX XX" class="form-input"></div>
                 <div><label class="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">Email (optionnel)</label><input type="email" name="email" class="form-input"></div>
-                <div><label class="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">Adresse de livraison *</label><textarea name="adresse" rows="3" required placeholder="Quartier, commune, ville..." class="form-textarea"></textarea></div>
+                <div x-show="! estRetrait">
+                    <label class="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">Adresse de livraison *</label>
+                    <textarea name="adresse" rows="3" :required="! estRetrait" placeholder="Quartier, commune, ville..." class="form-textarea"></textarea>
+                </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">Date de livraison souhaitée</label>
+                        <label class="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">
+                            <span x-text="estRetrait ? 'Date de retrait souhaitée' : 'Date de livraison souhaitée'">Date de livraison souhaitée</span>
+                        </label>
                         <input type="date" name="date_livraison_prevue" min="{{ now()->toDateString() }}" class="form-input">
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">Créneau</label>
+                        <label class="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">
+                            <span x-text="estRetrait ? 'Créneau de retrait' : 'Créneau de livraison'">Créneau</span>
+                        </label>
                         <select name="creneau_livraison" class="form-input">
                             <option value="">Peu importe</option>
-                            <option value="Matin (8h-12h)">Matin (8h-12h)</option>
-                            <option value="Après-midi (12h-16h)">Après-midi (12h-16h)</option>
-                            <option value="Soir (16h-19h)">Soir (16h-19h)</option>
+                            @foreach($creneaux ?? \App\Models\Commande::CRENEAUX_LIVRAISON as $creneau)
+                            <option value="{{ $creneau }}">{{ $creneau }}</option>
+                            @endforeach
                         </select>
                     </div>
                 </div>
@@ -188,6 +253,7 @@ function checkout(zonesData, fraisDefaut) {
         zones: zonesData || [],
         zoneIndex: '',
         fraisLivraison: fraisDefaut || 0,
+        modeReception: 'livraison',
         alertePanier: '',
 
         // Le panier est le store global : tiroir, fiche produit et checkout
@@ -220,10 +286,14 @@ function checkout(zonesData, fraisDefaut) {
             }
         },
 
+        get estRetrait() { return this.modeReception === 'retrait'; },
         get sousTotal() { return Alpine.store('panier').sousTotal; },
-        get total() { return this.sousTotal + this.fraisLivraison; },
+        get total() { return this.sousTotal + (this.estRetrait ? 0 : this.fraisLivraison); },
 
         updateFrais() {
+            if (this.estRetrait) {
+                return;
+            }
             if (this.zoneIndex !== '' && this.zoneIndex !== null && this.zones[this.zoneIndex]) {
                 this.fraisLivraison = parseInt(this.zones[this.zoneIndex].frais) || 0;
             } else {

@@ -10,7 +10,12 @@
         <p class="text-gray-500 dark:text-slate-400 ml-14">Créée le {{ $commande->created_at->format('d/m/Y à H:i') }}</p>
     </div>
 
-    @include('dashboard.boutique.commandes.partials.statut-badge', ['statut' => $commande->statut])
+    <div class="flex items-center gap-2">
+        @include('dashboard.boutique.commandes.partials.statut-badge', ['statut' => $commande->statut])
+        @if($commande->estRetrait())
+        <span class="inline-block px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-800">Retrait en boutique</span>
+        @endif
+    </div>
 </div>
 
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -36,16 +41,35 @@
                     <p class="text-base font-semibold text-gray-900 dark:text-white mt-1">{{ $commande->client_email }}</p>
                 </div>
                 @endif
+                {{-- Mode de réception : livraison à domicile ou retrait en boutique --}}
                 <div>
-                    <p class="text-sm font-medium text-gray-500 dark:text-slate-400">Adresse de livraison</p>
-                    <p class="text-base font-semibold text-gray-900 dark:text-white mt-1">{{ $commande->client_adresse }}</p>
+                    <p class="text-sm font-medium text-gray-500 dark:text-slate-400">Mode de réception</p>
+                    <p class="text-base font-semibold mt-1 {{ $commande->estRetrait() ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-900 dark:text-white' }}">
+                        {{ $commande->libelleModeReception() }}
+                    </p>
                 </div>
+                @if($commande->estRetrait())
+                    <div>
+                        <p class="text-sm font-medium text-gray-500 dark:text-slate-400">Adresse de retrait</p>
+                        <p class="text-base font-semibold text-gray-900 dark:text-white mt-1">
+                            {{ $commande->institut->adresse ?: '—' }}
+                            @if($commande->institut->ville) · {{ $commande->institut->ville }} @endif
+                        </p>
+                        @if($commande->institut->telephone)
+                        <p class="text-sm text-gray-500 dark:text-slate-400 mt-0.5">{{ $commande->institut->telephone }}</p>
+                        @endif
+                    </div>
+                @elseif($commande->client_adresse)
+                    <div>
+                        <p class="text-sm font-medium text-gray-500 dark:text-slate-400">Adresse de livraison</p>
+                        <p class="text-base font-semibold text-gray-900 dark:text-white mt-1">{{ $commande->client_adresse }}</p>
+                    </div>
+                @endif
                 <div>
-                    <p class="text-sm font-medium text-gray-500 dark:text-slate-400">Livraison promise</p>
+                    <p class="text-sm font-medium text-gray-500 dark:text-slate-400">{{ $commande->estRetrait() ? 'Retrait prévu' : 'Livraison promise' }}</p>
                     @if($commande->date_livraison_prevue)
                     <p class="text-base font-semibold mt-1 {{ $commande->livraison_en_retard ? 'text-red-500' : 'text-gray-900 dark:text-white' }}">
                         {{ $commande->date_livraison_prevue->format('d/m/Y') }}
-                        @if($commande->creneau_livraison) <span class="text-sm font-normal">· {{ $commande->creneau_livraison }}</span>@endif
                     </p>
                     @if($commande->livraison_en_retard)
                     <p class="text-[11px] font-bold text-red-500 mt-0.5">Date dépassée</p>
@@ -53,6 +77,14 @@
                     @else
                     <p class="text-base font-semibold text-gray-400 mt-1">Non définie</p>
                     @endif
+                </div>
+                {{-- Plage horaire choisie par le client : son propre champ, sans
+                     dépendre de la date (un client peut ne choisir qu'un créneau). --}}
+                <div>
+                    <p class="text-sm font-medium text-gray-500 dark:text-slate-400">Créneau / plage horaire</p>
+                    <p class="text-base font-semibold mt-1 {{ $commande->creneau_livraison ? 'text-gray-900 dark:text-white' : 'text-gray-400' }}">
+                        {{ $commande->creneau_livraison ?: 'Non précisé' }}
+                    </p>
                 </div>
                 {{-- Zone de livraison --}}
                 @php
@@ -65,7 +97,9 @@
                 <div>
                     <p class="text-sm font-medium text-gray-500 dark:text-slate-400">Zone de livraison</p>
                     <p class="text-base font-semibold text-gray-900 dark:text-white mt-1">
-                        @if($zoneTrouvee)
+                        @if($commande->estRetrait())
+                            Retrait en boutique · gratuit
+                        @elseif($zoneTrouvee)
                             {{ $zoneTrouvee['nom'] }} · {{ number_format($zoneTrouvee['frais'], 0, ',', ' ') }} FCFA
                             @if(!empty($zoneTrouvee['delai'])) · {{ $zoneTrouvee['delai'] }} @endif
                         @elseif($commande->frais_livraison > 0)
@@ -343,7 +377,7 @@
                 </a>
                 <a href="{{ route('dashboard.boutique.commandes.bon-livraison', $commande) }}" target="_blank" class="btn-outline w-full">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17a2 2 0 11-4 0 2 2 0 014 0zm10 0a2 2 0 11-4 0 2 2 0 014 0zM13 16V6a1 1 0 00-1-1H4v11m9-1h5l3-5h-8"/></svg>
-                    Bon de livraison
+                    {{ $commande->estRetrait() ? 'Bon de retrait' : 'Bon de livraison' }}
                 </a>
 
                 @php
@@ -355,7 +389,9 @@
 "
                         . "Votre commande " . $commande->numero . " est " . strtolower(str_replace('_', ' ', $commande->statut)) . ".\n"
                         . "Montant : " . number_format($commande->total, 0, ',', ' ') . " F CFA\n"
-                        . ($commande->date_livraison_prevue ? "Livraison prévue le " . $commande->date_livraison_prevue->format('d/m/Y') . "\n" : '')
+                        . ($commande->estRetrait() ? 'Retrait en boutique' : 'Livraison')
+                        . ($commande->date_livraison_prevue ? ' le ' . $commande->date_livraison_prevue->format('d/m/Y') : '')
+                        . ($commande->creneau_livraison ? ' (' . $commande->creneau_livraison . ')' : '') . "\n"
                         . "\nSuivi : " . \Illuminate\Support\Facades\URL::signedRoute('shop.suivi', ['slug' => $commande->institut->slug, 'numero' => $commande->numero])
                     );
                 @endphp

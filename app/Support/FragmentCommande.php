@@ -28,6 +28,39 @@ class FragmentCommande
             ->with(['client', 'items.produit'])
             ->orderBy('created_at', 'desc');
 
+        self::appliquerFiltres($query, $request, $zones);
+
+        $commandes = $query->paginate(20)->withQueryString();
+
+        $stats = Cache::remember("cmd_stats:{$institutId}", now()->addMinutes(3), function () use ($institutId) {
+            $row = Commande::where('institut_id', $institutId)
+                ->selectRaw("SUM(CASE WHEN statut='nouvelle' THEN 1 ELSE 0 END) as nouvelles, SUM(CASE WHEN statut IN('acceptee','en_preparation','en_livraison') THEN 1 ELSE 0 END) as en_cours, SUM(CASE WHEN statut='livree' THEN 1 ELSE 0 END) as livrees, COALESCE(SUM(CASE WHEN payee=1 THEN total ELSE 0 END),0) as total_ca")
+                ->first();
+
+            return [
+                'nouvelles' => (int) $row->nouvelles,
+                'en_cours' => (int) $row->en_cours,
+                'livrees' => (int) $row->livrees,
+                'total_ca' => (int) $row->total_ca,
+            ];
+        });
+
+        return [
+            'commandes' => $commandes,
+            'stats' => $stats,
+            'zones' => $zones,
+            'creneaux' => Commande::CRENEAUX_LIVRAISON,
+        ];
+    }
+
+    /**
+     * Filtres communs liste / export CSV.
+     *
+     * @param  \Illuminate\Database\Eloquent\Builder<Commande>  $query
+     * @param  array<int, array<string, mixed>>  $zones
+     */
+    public static function appliquerFiltres($query, Request $request, array $zones = []): void
+    {
         if ($request->filled('statut')) {
             $query->where('statut', $request->statut);
         }
@@ -63,22 +96,37 @@ class FragmentCommande
             }
         }
 
-        $commandes = $query->paginate(20)->withQueryString();
+        // Tournée : jour de livraison / de retrait prévu.
+        if ($request->filled('date_livraison')) {
+            $jour = match ($request->date_livraison) {
+                'aujourd_hui' => now()->toDateString(),
+                'demain' => now()->addDay()->toDateString(),
+                'semaine' => null,
+                default => $request->date_livraison,
+            };
 
-        $stats = Cache::remember("cmd_stats:{$institutId}", now()->addMinutes(3), function () use ($institutId) {
-            $row = Commande::where('institut_id', $institutId)
-                ->selectRaw("SUM(CASE WHEN statut='nouvelle' THEN 1 ELSE 0 END) as nouvelles, SUM(CASE WHEN statut IN('acceptee','en_preparation','en_livraison') THEN 1 ELSE 0 END) as en_cours, SUM(CASE WHEN statut='livree' THEN 1 ELSE 0 END) as livrees, COALESCE(SUM(CASE WHEN payee=1 THEN total ELSE 0 END),0) as total_ca")
-                ->first();
+            if ($request->date_livraison === 'semaine') {
+                $query->whereDate('date_livraison_prevue', '>=', now()->toDateString())
+                    ->whereDate('date_livraison_prevue', '<=', now()->addDays(7)->toDateString());
+            } elseif ($jour) {
+                $query->whereDate('date_livraison_prevue', $jour);
+            }
+        }
 
-            return [
-                'nouvelles' => (int) $row->nouvelles,
-                'en_cours' => (int) $row->en_cours,
-                'livrees' => (int) $row->livrees,
-                'total_ca' => (int) $row->total_ca,
-            ];
-        });
+        // Créneau (plage horaire fixe) ou commandes sans créneau.
+        if ($request->filled('creneau')) {
+            if ($request->creneau === 'aucun') {
+                $query->where(function ($q) {
+                    $q->whereNull('creneau_livraison')->orWhere('creneau_livraison', '');
+                });
+            } else {
+                $query->where('creneau_livraison', $request->creneau);
+            }
+        }
 
-        return compact('commandes', 'stats', 'zones');
+        if ($request->filled('mode_reception') && in_array($request->mode_reception, [Commande::MODE_LIVRAISON, Commande::MODE_RETRAIT], true)) {
+            $query->where('mode_reception', $request->mode_reception);
+        }
     }
 
     /** @return array<string, mixed> */

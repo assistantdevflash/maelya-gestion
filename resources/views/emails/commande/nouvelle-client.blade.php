@@ -56,8 +56,8 @@
                     <td style="font-size:14px;color:#6b21a8;padding:14px 16px;text-align:right;font-weight:700;">{{ number_format($commande->sous_total, 0, ',', ' ') }} FCFA</td>
                 </tr>
                 <tr>
-                    <td colspan="3" style="font-size:13px;color:#6b7280;padding:10px 16px;text-align:right;">Frais de livraison</td>
-                    <td style="font-size:14px;color:#6b7280;padding:10px 16px;text-align:right;">{{ number_format($commande->frais_livraison, 0, ',', ' ') }} FCFA</td>
+                    <td colspan="3" style="font-size:13px;color:#6b7280;padding:10px 16px;text-align:right;">{{ $commande->estRetrait() ? 'Retrait en boutique' : 'Frais de livraison' }}</td>
+                    <td style="font-size:14px;color:#6b7280;padding:10px 16px;text-align:right;">{{ $commande->estRetrait() ? 'Gratuit' : number_format($commande->frais_livraison, 0, ',', ' ') . ' FCFA' }}</td>
                 </tr>
                 <tr style="background:#f9fafb;">
                     <td colspan="3" style="font-size:14px;color:#111827;padding:14px 16px;font-weight:700;text-align:right;">Total à payer</td>
@@ -69,8 +69,26 @@
             <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:28px;">
                 <tr>
                     <td style="width:50%;vertical-align:top;padding-right:16px;">
+                        @if($commande->estRetrait())
+                        <p style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:{{ $cp }};margin-bottom:8px;">🏬 Retrait en boutique</p>
+                        <p style="font-size:14px;color:#374151;margin:0;line-height:1.6;">
+                            {{ $institut->adresse }}@if($institut->ville) — {{ $institut->ville }}@endif
+                            @if($institut->telephone)<br>{{ $institut->telephone }}@endif
+                        </p>
+                        @else
                         <p style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:{{ $cp }};margin-bottom:8px;">📍 Adresse de livraison</p>
                         <p style="font-size:14px;color:#374151;margin:0;line-height:1.6;">{{ $commande->client_adresse }}</p>
+                        @endif
+                        @if($commande->date_livraison_prevue || $commande->creneau_livraison)
+                        <p style="font-size:13px;color:#6b7280;margin:8px 0 0;">
+                            @if($commande->date_livraison_prevue)
+                                {{ $commande->estRetrait() ? 'Retrait prévu le' : 'Livraison prévue le' }} {{ $commande->date_livraison_prevue->format('d/m/Y') }}
+                            @endif
+                            @if($commande->creneau_livraison)
+                                <br>Créneau : {{ $commande->creneau_livraison }}
+                            @endif
+                        </p>
+                        @endif
                     </td>
                     <td style="width:50%;vertical-align:top;">
                         <p style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:{{ $cp }};margin-bottom:8px;">💳 Mode de paiement</p>

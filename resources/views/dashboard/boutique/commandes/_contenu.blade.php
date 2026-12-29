@@ -85,7 +85,7 @@
 {{-- Filtres --}}
 <form method="GET" class="card">
     <div class="card-body">
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
                 <label class="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">Statut</label>
                 <select name="statut" class="input w-full">
@@ -130,6 +130,36 @@
             @endif
 
             <div>
+                <label class="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">Réception</label>
+                <select name="mode_reception" class="input w-full">
+                    <option value="">Toutes</option>
+                    <option value="livraison" {{ request('mode_reception') === 'livraison' ? 'selected' : '' }}>Livraison</option>
+                    <option value="retrait" {{ request('mode_reception') === 'retrait' ? 'selected' : '' }}>Retrait en boutique</option>
+                </select>
+            </div>
+
+            <div>
+                <label class="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">Tournée</label>
+                <select name="date_livraison" class="input w-full">
+                    <option value="">Toutes</option>
+                    <option value="aujourd_hui" {{ request('date_livraison') === 'aujourd_hui' ? 'selected' : '' }}>Aujourd'hui</option>
+                    <option value="demain" {{ request('date_livraison') === 'demain' ? 'selected' : '' }}>Demain</option>
+                    <option value="semaine" {{ request('date_livraison') === 'semaine' ? 'selected' : '' }}>7 prochains jours</option>
+                </select>
+            </div>
+
+            <div>
+                <label class="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">Créneau</label>
+                <select name="creneau" class="input w-full">
+                    <option value="">Tous</option>
+                    @foreach($creneaux ?? \App\Models\Commande::CRENEAUX_LIVRAISON as $creneau)
+                    <option value="{{ $creneau }}" {{ request('creneau') === $creneau ? 'selected' : '' }}>{{ $creneau }}</option>
+                    @endforeach
+                    <option value="aucun" {{ request('creneau') === 'aucun' ? 'selected' : '' }}>Sans créneau</option>
+                </select>
+            </div>
+
+            <div>
                 <label class="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">Recherche</label>
                 <div class="flex gap-2">
                     <input type="text" name="search" value="{{ request('search') }}"
@@ -139,7 +169,7 @@
             </div>
         </div>
 
-        @if(request()->hasAny(['statut', 'payee', 'search', 'du', 'au', 'zone']))
+        @if(request()->hasAny(['statut', 'payee', 'search', 'du', 'au', 'zone', 'mode_reception', 'date_livraison', 'creneau']))
         <div class="mt-3">
             <a href="{{ route('dashboard.boutique.commandes.index') }}" class="text-xs text-gray-500 hover:text-gray-700 font-semibold">Réinitialiser les filtres</a>
         </div>
@@ -191,10 +221,18 @@
                         <p class="font-mono text-[11px] font-semibold text-primary-600">{{ $commande->numero }}</p>
                         <p class="font-semibold text-gray-900 dark:text-white truncate">{{ $commande->client_prenom }} {{ $commande->client_nom }}</p>
                         <p class="text-[11px] text-gray-400 dark:text-slate-500">{{ $commande->created_at->format('d/m/Y H:i') }}</p>
+                        @if($commande->date_livraison_prevue || $commande->creneau_livraison)
+                        <p class="text-[11px] text-gray-500 dark:text-slate-400">
+                            {{ $commande->estRetrait() ? 'Retrait' : 'Livraison' }}@if($commande->date_livraison_prevue) {{ $commande->date_livraison_prevue->format('d/m') }}@endif @if($commande->creneau_livraison) · {{ $commande->creneau_livraison }}@endif
+                        </p>
+                        @endif
                     </div>
                     <div class="text-right shrink-0">
                         <p class="font-bold text-gray-900 dark:text-white">{{ number_format($commande->total, 0, ',', ' ') }} F</p>
                         <div class="mt-1">@include('dashboard.boutique.commandes.partials.statut-badge', ['statut' => $commande->statut])</div>
+                        @if($commande->estRetrait())
+                        <span class="inline-block mt-1 px-2 py-0.5 text-[10px] font-bold rounded bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-800">Retrait</span>
+                        @endif
                     </div>
                 </div>
                 <div class="flex items-center gap-2 mt-2">
@@ -242,6 +280,11 @@
                                 <div>
                                     <p class="font-medium text-gray-900 dark:text-white">{{ $commande->client_prenom }} {{ $commande->client_nom }}</p>
                                     <p class="text-sm text-gray-500 dark:text-slate-400">{{ $commande->client_telephone }}</p>
+                                    @if($commande->date_livraison_prevue || $commande->creneau_livraison)
+                                    <p class="text-xs text-gray-400 dark:text-slate-500">
+                                        {{ $commande->estRetrait() ? 'Retrait' : 'Livraison' }}@if($commande->date_livraison_prevue) {{ $commande->date_livraison_prevue->format('d/m') }}@endif @if($commande->creneau_livraison) · {{ $commande->creneau_livraison }}@endif
+                                    </p>
+                                    @endif
                                 </div>
                             </td>
                             <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-slate-400">
@@ -252,6 +295,9 @@
                             </td>
                             <td class="px-6 py-4 whitespace-nowrap">
                                 @include('dashboard.boutique.commandes.partials.statut-badge', ['statut' => $commande->statut])
+                                @if($commande->estRetrait())
+                                <span class="inline-block mt-1 px-2 py-0.5 text-[10px] font-bold rounded bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-800">Retrait</span>
+                                @endif
                             </td>
                             <td class="px-6 py-4 whitespace-nowrap">
                                 @if($commande->payee)

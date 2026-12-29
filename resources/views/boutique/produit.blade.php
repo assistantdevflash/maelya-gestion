@@ -252,6 +252,28 @@
                         </button>
                     </div>
 
+                    {{-- Réassurance : les mêmes informations que la boutique,
+                         au moment où le client décide d'acheter. --}}
+                    <ul class="space-y-2 text-sm text-gray-600 dark:text-slate-300 border-t border-gray-200 dark:border-slate-700 pt-4">
+                        <li class="flex items-start gap-2">
+                            <svg class="w-4 h-4 mt-0.5 text-emerald-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8l1 12a2 2 0 002 2h8a2 2 0 002-2L19 8"/></svg>
+                            <span>
+                                Livraison : {{ $institut->boutique_delai_livraison ?: '2-5 jours ouvrables' }}
+                                @if(filled($institut->adresse) || filled($institut->ville))
+                                <span class="block text-xs text-gray-500 dark:text-slate-400">Retrait gratuit en boutique possible à l'étape suivante</span>
+                                @endif
+                            </span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <svg class="w-4 h-4 mt-0.5 text-emerald-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2z"/></svg>
+                            <span>{{ $paiementEnLigne ?? false ? 'Paiement à la livraison ou en ligne' : 'Paiement à la livraison' }}</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <svg class="w-4 h-4 mt-0.5 text-emerald-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            <a href="{{ route('shop.conditions', $institut->slug) }}" class="underline hover:text-gray-800 dark:hover:text-white">Conditions de commande</a>
+                        </li>
+                    </ul>
+
                     <a href="{{ route('shop.index', $institut->slug) }}" class="block text-center text-sm text-gray-500 boutique-accent-hover transition-colors">
                         ← Continuer mes achats
                     </a>

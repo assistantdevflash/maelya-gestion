@@ -134,8 +134,8 @@
                     <span>{{ number_format($commande->sous_total, 0, ',', ' ') }} FCFA</span>
                 </div>
                 <div class="flex justify-between">
-                    <span>Frais de livraison</span>
-                    <span>{{ number_format($commande->frais_livraison, 0, ',', ' ') }} FCFA</span>
+                    <span>{{ $commande->estRetrait() ? 'Retrait en boutique' : 'Frais de livraison' }}</span>
+                    <span>{{ $commande->estRetrait() ? 'Gratuit' : number_format($commande->frais_livraison, 0, ',', ' ') . ' FCFA' }}</span>
                 </div>
                 <div class="flex justify-between text-lg font-bold">
                     <span>Total</span>
@@ -143,15 +143,32 @@
                 </div>
             </div>
 
-            {{-- Adresse --}}
+            {{-- Livraison ou retrait --}}
             <div class="border-t dark:border-gray-700 pt-6 mt-6">
-                <h3 class="font-semibold mb-2">Adresse de livraison</h3>
-                <p class="text-gray-600 dark:text-gray-400">{{ $commande->client_adresse }}</p>
+                @if($commande->estRetrait())
+                    <h3 class="font-semibold mb-2">Retrait en boutique</h3>
+                    <p class="text-gray-600 dark:text-gray-400">
+                        {{ $institut->adresse }}
+                        @if($institut->ville) — {{ $institut->ville }} @endif
+                    </p>
+                    @if($institut->telephone)
+                    <p class="text-sm text-gray-500 mt-1">Téléphone : {{ $institut->telephone }}</p>
+                    @endif
+                @else
+                    <h3 class="font-semibold mb-2">Adresse de livraison</h3>
+                    <p class="text-gray-600 dark:text-gray-400">{{ $commande->client_adresse }}</p>
+                @endif
 
-                @if($commande->date_livraison_prevue)
+                {{-- Date et créneau : le créneau reste visible même sans date. --}}
+                @if($commande->date_livraison_prevue || $commande->creneau_livraison)
                 <p class="text-sm mt-2 {{ $commande->livraison_en_retard ? 'text-red-600 font-semibold' : 'text-gray-500' }}">
-                    Livraison prévue le {{ $commande->date_livraison_prevue->format('d/m/Y') }}
-                    @if($commande->creneau_livraison) ({{ $commande->creneau_livraison }})@endif
+                    @if($commande->date_livraison_prevue)
+                        {{ $commande->estRetrait() ? 'Retrait prévu le' : 'Livraison prévue le' }} {{ $commande->date_livraison_prevue->format('d/m/Y') }}
+                        @if($commande->livraison_en_retard) <span class="font-semibold">(date dépassée)</span> @endif
+                    @endif
+                    @if($commande->creneau_livraison)
+                        <span class="block sm:inline">Créneau : {{ $commande->creneau_livraison }}</span>
+                    @endif
                 </p>
                 @endif
             </div>

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Dashboard;
 use App\Http\Controllers\Controller;
 use App\Mail\CommandeStatutUpdatedClient;
 use App\Models\Commande;
+use App\Models\Institut;
 use App\Models\Vente;
 use App\Models\VenteItem;
 use App\Services\CommandeService;
@@ -418,21 +419,10 @@ class CommandeController extends Controller
             ->with('items')
             ->orderBy('created_at', 'desc');
 
-        if ($request->filled('statut')) {
-            $query->where('statut', $request->statut);
-        }
-        if ($request->filled('payee')) {
-            $query->where('payee', $request->payee === '1');
-        }
-        if ($request->filled('search')) {
-            $search = $request->search;
-            $query->where(function ($q) use ($search) {
-                $q->where('numero', 'like', "%{$search}%")
-                    ->orWhere('client_nom', 'like', "%{$search}%")
-                    ->orWhere('client_prenom', 'like', "%{$search}%")
-                    ->orWhere('client_telephone', 'like', "%{$search}%");
-            });
-        }
+        // Mêmes filtres que la liste (statut, période, tournée, créneau, mode).
+        $institut = Institut::find($institutId);
+        $zones = is_array($institut?->boutique_zones_livraison) ? $institut->boutique_zones_livraison : [];
+        FragmentCommande::appliquerFiltres($query, $request, $zones);
 
         $commandes = $query->get();
 
@@ -444,7 +434,7 @@ class CommandeController extends Controller
         $callback = function () use ($commandes) {
             $file = fopen('php://output', 'w');
             fprintf($file, chr(0xEF) . chr(0xBB) . chr(0xBF)); // BOM UTF-8
-            fputcsv($file, ['N\u00b0 Commande', 'Date', 'Client', 'Téléphone', 'Email', 'Adresse', 'Produits', 'Sous-total', 'Livraison', 'Total', 'Statut', 'Payée', 'Mode paiement', 'Notes client'], ';');
+            fputcsv($file, ['N\u00b0 Commande', 'Date', 'Client', 'Téléphone', 'Email', 'Mode de réception', 'Adresse', 'Date livraison', 'Créneau', 'Produits', 'Sous-total', 'Livraison', 'Total', 'Statut', 'Payée', 'Mode paiement', 'Notes client'], ';');
 
             foreach ($commandes as $cmd) {
                 $produits = $cmd->items->map(fn($i) => $i->quantite . 'x ' . $i->nom_snapshot)->implode(' | ');
@@ -454,7 +444,10 @@ class CommandeController extends Controller
                     $cmd->client_prenom . ' ' . $cmd->client_nom,
                     $cmd->client_telephone,
                     $cmd->client_email ?? '',
+                    $cmd->libelleModeReception(),
                     $cmd->client_adresse ?? '',
+                    $cmd->date_livraison_prevue ? $cmd->date_livraison_prevue->format('d/m/Y') : '',
+                    $cmd->creneau_livraison ?? '',
                     $produits,
                     $cmd->sous_total,
                     $cmd->frais_livraison,

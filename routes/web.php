@@ -84,6 +84,10 @@ Route::prefix('shop')->name('shop.')->group(function () {
     // Conditions de commande (CGV simplifiées) : la page était absente et le
     // champ `boutique_conditions` n'était affiché nulle part.
     Route::get('/{slug}/conditions', [BoutiqueController::class, 'conditions'])->name('conditions');
+    // Suggestions de recherche (AJAX) : lecture seule, throttle généreux.
+    Route::get('/{slug}/suggestions', [BoutiqueController::class, 'suggestions'])
+        ->middleware('throttle:60,1')
+        ->name('suggestions');
     Route::get('/{slug}/commander', [BoutiqueController::class, 'commanderForm'])->name('commander.form');
     Route::post('/{slug}/commander', [BoutiqueController::class, 'commander'])
         ->middleware('throttle:10,1')

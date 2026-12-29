@@ -143,9 +143,20 @@ class BoutiqueController extends Controller
         // Un `tri` inconnu (vieux lien, paramètre bricolé) laissait le select
         // sans option sélectionnée tout en gardant le paramètre dans les liens.
         $tri = (string) $request->input('tri', 'reco');
-        if (! in_array($tri, ['reco', 'nom', 'prix_asc', 'prix_desc'], true)) {
+        if (! in_array($tri, ['reco', 'nom', 'prix_asc', 'prix_desc', 'nouveaute', 'populaire', 'promo'], true)) {
             $tri = 'reco';
         }
+
+        // Filtres prix / stock / promotion (tous facultatifs et cumulables).
+        // Entiers : un binding texte comparé à une expression SQL (COALESCE…)
+        // est toujours « supérieur » en SQLite, ce qui vidait la liste.
+        $prixMin = $request->filled('prix_min') && is_numeric($request->prix_min) ? (int) round((float) $request->prix_min) : null;
+        $prixMax = $request->filled('prix_max') && is_numeric($request->prix_max) ? (int) round((float) $request->prix_max) : null;
+        $enStock = $request->boolean('en_stock');
+        $enPromo = $request->boolean('en_promo');
+
+        // Onglet actif : la boutique (produits) ou la carte (restaurant).
+        $vue = in_array($request->input('vue'), ['produits', 'carte'], true) ? $request->input('vue') : null;
 
         $base = $this->produitsBoutique($institut);
 
@@ -172,13 +183,44 @@ class BoutiqueController extends Controller
             })
             ->when($categorie, fn ($q) => $q->where('produits.categorie_id', $categorie));
 
-        // Prix réellement facturé (promo prioritaire) pour les tris par prix
+        // Prix réellement facturé (promo prioritaire) pour les filtres et tris
         $prixEffectif = 'COALESCE(NULLIF(produits.prix_promo, 0), produits.prix_vente)';
+
+        if ($prixMin !== null) {
+            $query->whereRaw($prixEffectif . ' >= ?', [$prixMin]);
+        }
+        if ($prixMax !== null) {
+            $query->whereRaw($prixEffectif . ' <= ?', [$prixMax]);
+        }
+        if ($enPromo) {
+            $query->whereNotNull('produits.prix_promo')->where('produits.prix_promo', '>', 0);
+        }
+        if ($enStock) {
+            // Un produit legacy sans stock (NULL) reste disponible.
+            $query->where(function ($q) {
+                $q->whereNull('produits.stock')->orWhere('produits.stock', '>', 0);
+            });
+        }
 
         $query = match ($tri) {
             'prix_asc'  => $query->orderByRaw($prixEffectif . ' ASC'),
             'prix_desc' => $query->orderByRaw($prixEffectif . ' DESC'),
             'nom'       => $query->orderBy('produits.nom'),
+            'nouveaute' => $query->orderByDesc('produits.created_at'),
+            'promo'     => $query->whereNotNull('produits.prix_promo')
+                ->where('produits.prix_promo', '>', 0)
+                ->orderByRaw('(produits.prix_vente - produits.prix_promo) DESC'),
+            // Meilleures ventes : somme des quantités vendues (caisse + boutique)
+            'populaire' => $query->leftJoinSub(
+                \Illuminate\Support\Facades\DB::table('vente_items')
+                    ->selectRaw('item_id, SUM(quantite) as total_vendu')
+                    ->where('type', 'produit')
+                    ->groupBy('item_id'),
+                'ventes_produit',
+                fn ($join) => $join->on('ventes_produit.item_id', '=', 'produits.id')
+            )->orderByRaw('COALESCE(ventes_produit.total_vendu, 0) DESC')
+                ->orderByDesc('produits.featured')
+                ->orderBy('produits.nom'),
             default     => $query->orderByDesc('produits.featured')->orderBy('produits.nom'),
         };
 
@@ -186,6 +228,7 @@ class BoutiqueController extends Controller
         $version = (clone $base)->max('produits.updated_at');
         $cle = 'boutique:' . md5(implode('|', [
             $institut->id, $version, $recherche, (string) $categorie, $tri, (string) $request->input('page', 1),
+            (string) $prixMin, (string) $prixMax, $enStock ? '1' : '0', $enPromo ? '1' : '0',
         ]));
 
         $produits = Cache::remember($cle, now()->addSeconds(60), fn () => $query->paginate(24)->withQueryString());
@@ -245,6 +288,14 @@ class BoutiqueController extends Controller
             'recherche'     => $recherche,
             'categorieActive' => $categorie,
             'tri'           => $tri,
+            'prixMin'       => $prixMin,
+            'prixMax'       => $prixMax,
+            'enStock'       => $enStock,
+            'enPromo'       => $enPromo,
+            // Onglet actif : produits (boutique) ou carte (restaurant).
+            'vueActive'     => $vue ?? ($produits->total() > 0 || $platsParSection->isEmpty() ? 'produits' : 'carte'),
+            'aCarte'        => $platsParSection->isNotEmpty(),
+            'aProduits'     => $produits->total() > 0,
             // Le récapitulatif du panier ne doit pas promettre le cash quand la
             // boutique accepte aussi le paiement en ligne, ni un frais fixe
             // quand le tarif dépend de la zone de livraison.
@@ -261,7 +312,8 @@ class BoutiqueController extends Controller
                 'categorie' => $categorie,
                 'page'      => $request->input('page'),
             ])),
-            'robots'        => $recherche !== '' || $tri !== 'reco'
+            // Filtres, recherche et tri : contenu dupliqué, jamais indexé.
+            'robots'        => ($recherche !== '' || $tri !== 'reco' || $enPromo || $enStock || $prixMin !== null || $prixMax !== null)
                 ? 'noindex, follow'
                 : 'index, follow',
         ]);
@@ -346,6 +398,88 @@ class BoutiqueController extends Controller
     }
 
     /**
+     * Suggestions instantanées de la recherche (produits, plats, catégories).
+     *
+     * Appelé en AJAX pendant la frappe ; le formulaire GET reste le repli sans
+     * JavaScript. Toujours en lecture seule, aucune écriture.
+     */
+    public function suggestions(Request $request, string $slug)
+    {
+        $institut = Institut::where('slug', $slug)->firstOrFail();
+
+        if (! $this->boutiqueAccessible($institut)) {
+            return response()->json(['produits' => [], 'categories' => [], 'plats' => []], 200);
+        }
+
+        $q = trim((string) $request->input('q', ''));
+
+        if (mb_strlen($q) < 2) {
+            return response()->json(['produits' => [], 'categories' => [], 'plats' => []]);
+        }
+
+        $like = '%' . $q . '%';
+
+        $produits = $this->produitsBoutique($institut, false)
+            ->where(function ($w) use ($like) {
+                $w->where('produits.nom', 'like', $like)
+                    ->orWhere('produits.description_courte', 'like', $like)
+                    ->orWhere('produits.description', 'like', $like);
+            })
+            ->with('imagePrincipale')
+            ->orderByDesc('produits.featured')
+            ->orderBy('produits.nom')
+            ->limit(8)
+            ->get()
+            ->map(fn ($p) => [
+                'id'    => $p->id,
+                'nom'   => $p->nom,
+                'prix'  => (int) ($p->prix_promo ?: $p->prix_vente),
+                'photo' => \App\Models\Produit::urlImage($p->imagePrincipale?->chemin ?? $p->photo),
+                'url'   => route('shop.produit', ['slug' => $institut->slug, 'id' => $p->id]),
+            ])
+            ->values();
+
+        // Plats publiés : uniquement pour un établissement du module restaurant.
+        $plats = collect();
+        if ($institut->aModule('restaurant')) {
+            $plats = $this->platsBoutique($institut)
+                ->where(function ($w) use ($like) {
+                    $w->where('prestations.nom', 'like', $like)
+                        ->orWhere('prestations.description', 'like', $like);
+                })
+                ->orderBy('prestations.nom')
+                ->limit(4)
+                ->get()
+                ->map(fn ($plat) => [
+                    'id'    => $plat->id,
+                    'nom'   => $plat->nom,
+                    'prix'  => (int) $plat->prixBoutique(),
+                    'photo' => \App\Models\Prestation::urlImage($plat->photo),
+                    'url'   => route('shop.index', ['slug' => $institut->slug, 'q' => $plat->nom, 'vue' => 'carte']),
+                ])
+                ->values();
+        }
+
+        $categories = \App\Models\CategorieProduit::where('institut_id', $institut->id)
+            ->where('nom', 'like', $like)
+            ->orderBy('nom')
+            ->limit(4)
+            ->get()
+            ->map(fn ($cat) => [
+                'id'  => $cat->id,
+                'nom' => $cat->nom,
+                'url' => route('shop.index', ['slug' => $institut->slug, 'categorie' => $cat->id]),
+            ])
+            ->values();
+
+        return response()->json([
+            'produits' => $produits,
+            'plats' => $plats,
+            'categories' => $categories,
+        ]);
+    }
+
+    /**
      * Moyen de paiement utilisable au checkout de la boutique.
      * Piloté par le super admin (payment_methods.boutique_checkout_enabled),
      * et subordonné à la présence des identifiants du prestataire.
@@ -396,8 +530,13 @@ class BoutiqueController extends Controller
             }
         }
 
+        // Retrait en boutique (click & collect) : proposé dès que l'adresse ou
+        // la ville de l'établissement est connue (le client doit savoir où venir).
+        $aRetrait = filled($institut->adresse) || filled($institut->ville);
+        $creneaux = \App\Models\Commande::CRENEAUX_LIVRAISON;
+
         return view('boutique.commander', compact(
-            'institut', 'zones', 'paiementEnLigneDisponible', 'catalogue'
+            'institut', 'zones', 'paiementEnLigneDisponible', 'catalogue', 'aRetrait', 'creneaux'
         ));
     }
 
@@ -418,7 +557,10 @@ class BoutiqueController extends Controller
             'nom' => 'required|string|max:255',
             'telephone' => 'required|string|max:20',
             'email' => 'nullable|email|max:255',
-            'adresse' => 'required|string|max:500',
+            // Adresse exigée uniquement en livraison : une commande retirée en
+            // boutique n'a pas d'adresse (colonne nullable).
+            'adresse' => 'required_unless:mode_reception,' . Commande::MODE_RETRAIT . '|nullable|string|max:500',
+            'mode_reception' => 'nullable|in:' . Commande::MODE_LIVRAISON . ',' . Commande::MODE_RETRAIT,
             'notes' => 'nullable|string|max:1000',
             'mode_paiement' => 'nullable|string|max:30',
             'panier' => 'required|array|min:1',
@@ -428,9 +570,15 @@ class BoutiqueController extends Controller
             'panier.*.quantite' => 'required|integer|min:1|max:999',
             'zone_index' => 'nullable|integer|min:0',
             'date_livraison_prevue' => 'nullable|date|after_or_equal:today',
-            'creneau_livraison' => 'nullable|string|max:40',
+            'creneau_livraison' => ['nullable', 'string', \Illuminate\Validation\Rule::in(Commande::CRENEAUX_LIVRAISON)],
             'paiement_en_ligne' => 'nullable|boolean',
         ]);
+
+        // Mode de réception : livraison à domicile par défaut (les anciens
+        // formulaires qui ne postent pas le champ restent valides).
+        $modeReception = $data['mode_reception'] ?? Commande::MODE_LIVRAISON;
+        $estRetrait = $modeReception === Commande::MODE_RETRAIT;
+        $adresseClient = $estRetrait ? null : ($data['adresse'] ?? null);
 
         try {
             DB::beginTransaction();
@@ -478,7 +626,7 @@ class BoutiqueController extends Controller
                     'nom' => $data['nom'],
                     'telephone' => $data['telephone'],
                     'email' => $data['email'] ?? null,
-                    'adresse' => $data['adresse'],
+                    'adresse' => $adresseClient,
                 ]);
             }
 
@@ -539,6 +687,12 @@ class BoutiqueController extends Controller
             if (isset($data['zone_index']) && isset($zones[$data['zone_index']])) {
                 $fraisLivraison = (int) ($zones[$data['zone_index']]['frais'] ?? $fraisLivraison);
             }
+
+            // Retrait en boutique : aucun frais, la zone choisie est ignorée.
+            if ($estRetrait) {
+                $fraisLivraison = 0;
+            }
+
             $total = $sousTotal + $fraisLivraison;
 
             // Créer la commande
@@ -549,7 +703,8 @@ class BoutiqueController extends Controller
                 'client_nom' => $data['nom'],
                 'client_telephone' => $data['telephone'],
                 'client_email' => $data['email'] ?? null,
-                'client_adresse' => $data['adresse'],
+                'client_adresse' => $adresseClient,
+                'mode_reception' => $modeReception,
                 'sous_total' => $sousTotal,
                 'frais_livraison' => $fraisLivraison,
                 'total' => $total,
@@ -657,11 +812,16 @@ class BoutiqueController extends Controller
                 $pushService = new PushNotificationService();
 
                 foreach ($admins as $admin) {
+                    // Le créneau fait partie de l'information utile au gérant :
+                    // il organise sa tournée sur la plage choisie par le client.
+                    $detailsCreneau = $commande->creneau_livraison ? ' (' . $commande->creneau_livraison . ')' : '';
+
                     $notificationService->notifyUser(
                         $admin,
                         'commande_nouvelle',
                         'Nouvelle commande',
-                        "Commande {$commande->numero} de {$commande->client_prenom} {$commande->client_nom} - " . number_format($commande->total, 0, ',', ' ') . " FCFA",
+                        "Commande {$commande->numero} de {$commande->client_prenom} {$commande->client_nom} - " . number_format($commande->total, 0, ',', ' ') . ' FCFA'
+                            . ($estRetrait ? ' - retrait en boutique' : '') . $detailsCreneau,
                         route('dashboard.boutique.commandes.show', $commande)
                     );
 

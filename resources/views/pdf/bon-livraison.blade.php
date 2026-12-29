@@ -13,7 +13,7 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
-<title>Bon de livraison {{ $commande->numero }}</title>
+<title>{{ $commande->estRetrait() ? 'Bon de retrait' : 'Bon de livraison' }} {{ $commande->numero }}</title>
 <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { font-family: 'DejaVu Sans', sans-serif; font-size: 11px; color: #1f2937; padding: 30px 35px; }
@@ -59,13 +59,17 @@
         </div>
     </div>
     <div class="header-right">
-        <div class="badge">Bon de livraison</div>
+        <div class="badge">{{ $commande->estRetrait() ? 'Bon de retrait' : 'Bon de livraison' }}</div>
         <div class="numero">N° {{ $commande->numero }}</div>
         <div class="date-info">
             Commande du {{ $commande->created_at->format('d/m/Y à H:i') }}
             @if($commande->date_livraison_prevue)
-                <br>Livraison prévue le {{ $commande->date_livraison_prevue->format('d/m/Y') }}
-                @if($commande->creneau_livraison) ({{ $commande->creneau_livraison }})@endif
+                <br>{{ $commande->estRetrait() ? 'Retrait prévu le' : 'Livraison prévue le' }} {{ $commande->date_livraison_prevue->format('d/m/Y') }}
+            @endif
+            {{-- Créneau affiché même sans date : le client peut n'avoir choisi
+                 qu'une plage horaire. --}}
+            @if($commande->creneau_livraison)
+                <br>Créneau : {{ $commande->creneau_livraison }}
             @endif
         </div>
     </div>
@@ -73,17 +77,21 @@
 
 <div class="parties">
     <div class="partie">
-        <div class="partie-label">Livrer à</div>
+        <div class="partie-label">{{ $commande->estRetrait() ? 'Retrait en boutique par' : 'Livrer à' }}</div>
         <div class="partie-nom">{{ $commande->client_prenom }} {{ $commande->client_nom }}</div>
         <div class="partie-meta">
             @if($commande->client_telephone){{ $commande->client_telephone }}<br>@endif
             @if($commande->client_email){{ $commande->client_email }}<br>@endif
-            {{ $commande->client_adresse }}
+            @if($commande->estRetrait())
+                {{ $institut->adresse }}@if($institut->ville) — {{ $institut->ville }}@endif
+            @else
+                {{ $commande->client_adresse }}
+            @endif
         </div>
     </div>
     <div class="partie">
         <div class="partie-label">Paiement</div>
-        <div class="partie-nom">{{ $commande->payee ? 'Déjà réglée' : 'À encaisser à la livraison' }}</div>
+        <div class="partie-nom">{{ $commande->payee ? 'Déjà réglée' : ($commande->estRetrait() ? 'À encaisser au retrait' : 'À encaisser à la livraison') }}</div>
         <div class="partie-meta">
             Mode : {{ $modeLabels[$commande->mode_paiement] ?? $commande->mode_paiement }}<br>
             Montant : {{ number_format($commande->total, 0, ',', ' ') }} F CFA
@@ -132,7 +140,7 @@
 </table>
 
 <div class="mentions">
-    Ce bon de livraison accompagne la commande {{ $commande->numero }}.
+    {{ $commande->estRetrait() ? 'Ce bon de retrait accompagne' : 'Ce bon de livraison accompagne' }} la commande {{ $commande->numero }}.
     Merci de vérifier la conformité des articles à la réception.
 </div>
 </body>

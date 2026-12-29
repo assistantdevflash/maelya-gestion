@@ -24,6 +24,7 @@ class Commande extends Model
         'client_telephone',
         'client_email',
         'client_adresse',
+        'mode_reception',
         'sous_total',
         'frais_livraison',
         'total',
@@ -47,6 +48,22 @@ class Commande extends Model
         'notes_admin',
     ];
 
+    /**
+     * Plages horaires fixes proposées au client (livraison comme retrait).
+     * Source unique : formulaire de commande, filtres du gérant, fiches,
+     * e-mails et tests.
+     */
+    public const CRENEAUX_LIVRAISON = [
+        'Matin (8h-12h)',
+        'Après-midi (12h-16h)',
+        'Soir (16h-19h)',
+    ];
+
+    /** Retrait en boutique (click & collect) plutôt que livraison à domicile. */
+    public const MODE_RETRAIT = 'retrait';
+
+    public const MODE_LIVRAISON = 'livraison';
+
     protected $casts = [
         'sous_total' => 'decimal:2',
         'frais_livraison' => 'decimal:2',
@@ -62,6 +79,17 @@ class Commande extends Model
         'relance_envoyee_at' => 'datetime',
         'date_livraison_prevue' => 'date',
     ];
+
+    /** La commande est-elle retirée en boutique ? */
+    public function estRetrait(): bool
+    {
+        return $this->mode_reception === self::MODE_RETRAIT;
+    }
+
+    public function libelleModeReception(): string
+    {
+        return $this->estRetrait() ? 'Retrait en boutique' : 'Livraison à domicile';
+    }
 
     /**
      * Boot du modèle

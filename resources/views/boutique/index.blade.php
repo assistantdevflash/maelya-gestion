@@ -19,6 +19,9 @@
 @endpush
 
 @section('content')
+@php
+    $nbFiltresActifs = (int) ($prixMin !== null) + (int) ($prixMax !== null) + (int) $enStock + (int) $enPromo;
+@endphp
 <div x-data="boutiquePage(@js($catalogueBoutique))">
 
     <main class="container mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
@@ -26,30 +29,132 @@
         {{-- Section filtres + tri (tout est traité côté serveur : le lien
              reste partageable et la page est indexable) --}}
         <div class="mb-8 space-y-4">
-            <form method="GET" action="{{ route('shop.index', $institut->slug) }}" class="flex flex-col sm:flex-row gap-3">
-                <div class="relative flex-1">
-                    <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-                        <svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-                    </div>
-                    <input type="search" name="q" value="{{ $recherche }}"
-                           aria-label="Rechercher un produit"
-                           placeholder="Rechercher un produit…"
-                           class="boutique-ring w-full pl-11 pr-4 py-3 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-600 rounded-xl text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:border-transparent transition-shadow shadow-sm">
-                </div>
-
+            <form method="GET" action="{{ route('shop.index', $institut->slug) }}"
+                  class="space-y-3"
+                  x-data="{ filtresOuverts: {{ $nbFiltresActifs > 0 ? 'true' : 'false' }} }">
                 @if($categorieActive)
                 <input type="hidden" name="categorie" value="{{ $categorieActive }}">
                 @endif
+                @if(request('vue'))
+                <input type="hidden" name="vue" value="{{ request('vue') }}">
+                @endif
 
-                <select name="tri" onchange="this.form.submit()"
-                        class="boutique-ring py-3 px-4 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-600 rounded-xl text-gray-700 dark:text-white focus:ring-2 shadow-sm">
-                    <option value="reco" {{ $tri === 'reco' ? 'selected' : '' }}>Tri : Recommandés</option>
-                    <option value="nom" {{ $tri === 'nom' ? 'selected' : '' }}>Nom : A → Z</option>
-                    <option value="prix_asc" {{ $tri === 'prix_asc' ? 'selected' : '' }}>Prix : croissant</option>
-                    <option value="prix_desc" {{ $tri === 'prix_desc' ? 'selected' : '' }}>Prix : décroissant</option>
-                </select>
+                <div class="flex flex-col sm:flex-row gap-3">
+                    {{-- Recherche instantanée : suggestions AJAX pendant la frappe,
+                         formulaire GET classique conservé comme repli sans JS. --}}
+                    <div class="relative flex-1"
+                         x-data="rechercheInstant(@js(route('shop.suggestions', $institut->slug)), @js($recherche))"
+                         data-suggestions-url="{{ route('shop.suggestions', $institut->slug) }}"
+                         @click.outside="fermer()">
+                        <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                            <svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                        </div>
+                        <input type="search" name="q" x-model="q" value="{{ $recherche }}"
+                               @input.debounce.250ms="chercher()"
+                               @keydown.down.prevent="descendre()"
+                               @keydown.up.prevent="monter()"
+                               @keydown.enter="entree($event)"
+                               @keydown.escape="fermer()"
+                               @focus="reouvrir()"
+                               aria-label="Rechercher un produit"
+                               aria-autocomplete="list"
+                               aria-controls="boutique-suggestions"
+                               :aria-expanded="ouvert ? 'true' : 'false'"
+                               autocomplete="off"
+                               placeholder="Rechercher un produit…"
+                               class="boutique-ring w-full pl-11 pr-4 py-3 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-600 rounded-xl text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:border-transparent transition-shadow shadow-sm">
 
-                <button type="submit" class="boutique-btn px-5 py-3 rounded-xl font-semibold shadow-sm">Rechercher</button>
+                        <div x-show="ouvert" x-cloak id="boutique-suggestions" role="listbox"
+                             aria-label="Suggestions de recherche"
+                             class="absolute left-0 right-0 mt-2 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl shadow-2xl z-30 overflow-hidden">
+                            <template x-if="chargement">
+                                <div class="px-4 py-3 text-sm text-gray-500 dark:text-slate-400">Recherche…</div>
+                            </template>
+                            <template x-if="! chargement && resultats.length === 0">
+                                <div class="px-4 py-3 text-sm text-gray-500 dark:text-slate-400">
+                                    Aucun résultat pour « <span class="font-semibold" x-text="q"></span> »
+                                </div>
+                            </template>
+                            <template x-for="(item, index) in resultats" :key="item.type + ':' + item.id">
+                                <a :href="item.url" role="option"
+                                   :aria-selected="index === actif ? 'true' : 'false'"
+                                   :class="index === actif ? 'bg-gray-100 dark:bg-slate-700' : ''"
+                                   class="flex items-center gap-3 px-4 py-3 hover:bg-gray-50 dark:hover:bg-slate-700">
+                                    <span class="w-9 h-9 rounded-lg overflow-hidden bg-gray-100 dark:bg-slate-900 flex items-center justify-center flex-shrink-0">
+                                        <template x-if="item.photo">
+                                            <img :src="item.photo" :alt="item.nom" class="w-full h-full object-cover" loading="lazy" decoding="async"
+                                                 x-on:error="$el.style.display = 'none'">
+                                        </template>
+                                        <template x-if="! item.photo">
+                                            <svg class="w-4 h-4 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                                        </template>
+                                    </span>
+                                    <span class="min-w-0 flex-1">
+                                        <span class="block text-sm font-medium text-gray-900 dark:text-white truncate" x-text="item.nom"></span>
+                                        <span class="block text-[11px] uppercase tracking-wide text-gray-400" x-text="item.libelle"></span>
+                                    </span>
+                                    <span class="text-sm font-semibold boutique-accent whitespace-nowrap"
+                                          x-text="item.prix ? window.formatFcfa(item.prix) + ' F' : ''"></span>
+                                </a>
+                            </template>
+                            <a :href="urlComplete"
+                               class="block px-4 py-3 text-sm font-semibold text-center boutique-accent border-t border-gray-100 dark:border-slate-700">
+                                Voir tous les résultats
+                            </a>
+                        </div>
+                    </div>
+
+                    <select name="tri" onchange="this.form.submit()" aria-label="Trier les produits"
+                            class="boutique-ring py-3 px-4 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-600 rounded-xl text-gray-700 dark:text-white focus:ring-2 shadow-sm">
+                        <option value="reco" {{ $tri === 'reco' ? 'selected' : '' }}>Tri : Recommandés</option>
+                        <option value="nouveaute" {{ $tri === 'nouveaute' ? 'selected' : '' }}>Tri : Nouveautés</option>
+                        <option value="populaire" {{ $tri === 'populaire' ? 'selected' : '' }}>Tri : Meilleures ventes</option>
+                        <option value="promo" {{ $tri === 'promo' ? 'selected' : '' }}>Tri : Promotions</option>
+                        <option value="nom" {{ $tri === 'nom' ? 'selected' : '' }}>Nom : A → Z</option>
+                        <option value="prix_asc" {{ $tri === 'prix_asc' ? 'selected' : '' }}>Prix : croissant</option>
+                        <option value="prix_desc" {{ $tri === 'prix_desc' ? 'selected' : '' }}>Prix : décroissant</option>
+                    </select>
+
+                    <button type="button" @click="filtresOuverts = ! filtresOuverts"
+                            :aria-expanded="filtresOuverts ? 'true' : 'false'"
+                            aria-controls="boutique-filtres"
+                            class="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl font-semibold border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-gray-700 dark:text-slate-200 hover:bg-gray-50 shadow-sm">
+                        Filtres
+                        @if($nbFiltresActifs > 0)
+                        <span class="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full boutique-btn text-[11px] font-bold">{{ $nbFiltresActifs }}</span>
+                        @endif
+                    </button>
+
+                    <button type="submit" class="boutique-btn px-5 py-3 rounded-xl font-semibold shadow-sm">Rechercher</button>
+                </div>
+
+                {{-- Panneau de filtres (replié par défaut, ouvert si un filtre est actif) --}}
+                <div x-show="filtresOuverts" x-cloak id="boutique-filtres"
+                     class="grid grid-cols-2 lg:grid-cols-4 gap-3 p-4 bg-white dark:bg-slate-800 rounded-xl border border-gray-200 dark:border-slate-700">
+                    <div>
+                        <label for="f-prix-min" class="block text-xs font-medium text-gray-600 dark:text-slate-300 mb-1.5">Prix minimum (F)</label>
+                        <input id="f-prix-min" type="number" name="prix_min" min="0" step="100"
+                               value="{{ $prixMin ?? '' }}" placeholder="0"
+                               class="boutique-ring w-full px-3 py-2 bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-600 rounded-lg text-sm text-gray-900 dark:text-white">
+                    </div>
+                    <div>
+                        <label for="f-prix-max" class="block text-xs font-medium text-gray-600 dark:text-slate-300 mb-1.5">Prix maximum (F)</label>
+                        <input id="f-prix-max" type="number" name="prix_max" min="0" step="100"
+                               value="{{ $prixMax ?? '' }}" placeholder="Illimité"
+                               class="boutique-ring w-full px-3 py-2 bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-600 rounded-lg text-sm text-gray-900 dark:text-white">
+                    </div>
+                    <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-slate-200 cursor-pointer">
+                        <input type="checkbox" name="en_promo" value="1" @checked($enPromo) class="rounded border-gray-300 text-primary-600 focus:ring-primary-500">
+                        En promotion uniquement
+                    </label>
+                    <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-slate-200 cursor-pointer">
+                        <input type="checkbox" name="en_stock" value="1" @checked($enStock) class="rounded border-gray-300 text-primary-600 focus:ring-primary-500">
+                        En stock uniquement
+                    </label>
+                    <div class="col-span-2 lg:col-span-4 flex justify-end">
+                        <button type="submit" class="boutique-btn px-4 py-2 rounded-lg text-sm font-semibold shadow-sm">Appliquer les filtres</button>
+                    </div>
+                </div>
             </form>
 
             @if($categories->isNotEmpty())
@@ -70,13 +175,17 @@
 
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <p class="text-sm text-gray-500 dark:text-slate-400">
-                    {{ \App\Helpers\TexteHelper::pluriel($produits->total(), 'produit', 'produits') }}
+                    @if($vueActive === 'carte')
+                        {{ \App\Helpers\TexteHelper::pluriel($platsParSection->flatten(1)->count(), 'plat', 'plats') }} à la carte
+                    @else
+                        {{ \App\Helpers\TexteHelper::pluriel($produits->total(), 'produit', 'produits') }}
+                    @endif
                     @if($recherche !== '')
                         pour « <span class="font-semibold text-gray-700 dark:text-slate-200">{{ $recherche }}</span> »
                     @endif
                 </p>
 
-                @if($recherche !== '' || $categorieActive)
+                @if($recherche !== '' || $categorieActive || $nbFiltresActifs > 0)
                 <a href="{{ route('shop.index', $institut->slug) }}" class="text-sm font-semibold text-gray-500 hover:text-gray-700 underline">
                     Réinitialiser les filtres
                 </a>
@@ -84,10 +193,34 @@
             </div>
         </div>
 
+        {{-- Onglets Boutique / Carte : affichés seulement quand l'établissement
+             vend à la fois des produits et des plats (restaurant). --}}
+        @if($aCarte && $aProduits)
+        @php
+            $lienOnglet = fn (string $vue) => route('shop.index', array_filter([
+                'slug' => $institut->slug,
+                'q' => $recherche ?: null,
+                'categorie' => $categorieActive ?: null,
+                'tri' => $tri !== 'reco' ? $tri : null,
+                'vue' => $vue,
+            ]));
+        @endphp
+        <nav class="flex gap-2 mb-6" aria-label="Boutique ou carte">
+            <a href="{{ $lienOnglet('produits') }}"
+               class="px-4 py-2 rounded-xl text-sm font-semibold border transition-colors {{ $vueActive === 'produits' ? 'boutique-btn border-transparent' : 'bg-white dark:bg-slate-800 border-gray-200 dark:border-slate-600 text-gray-700 dark:text-slate-200 hover:bg-gray-50' }}">
+                Boutique
+            </a>
+            <a href="{{ $lienOnglet('carte') }}"
+               class="px-4 py-2 rounded-xl text-sm font-semibold border transition-colors {{ $vueActive === 'carte' ? 'boutique-btn border-transparent' : 'bg-white dark:bg-slate-800 border-gray-200 dark:border-slate-600 text-gray-700 dark:text-slate-200 hover:bg-gray-50' }}">
+                Carte
+            </a>
+        </nav>
+        @endif
+
         {{-- Carte du restaurant (§3.11) : plats publiés, groupés par section.
              Rendue côté serveur pour rester lisible sans JavaScript ; Alpine ne
              sert qu'au panier. --}}
-        @if(($platsParSection ?? collect())->isNotEmpty())
+        @if(($platsParSection ?? collect())->isNotEmpty() && $vueActive === 'carte')
             <section class="mb-10 space-y-5" aria-label="Notre carte">
                 <div>
                     <h2 class="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">Notre carte</h2>
@@ -145,6 +278,7 @@
              Les produits sont donc toujours visibles, même si le JavaScript
              (Alpine) ne se charge pas ou échoue. Alpine ne sert plus qu'au
              panier. --}}
+        @if($vueActive === 'produits')
         <div class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
             @forelse($produits as $p)
                 @php
@@ -255,6 +389,7 @@
             {{ $produits->links() }}
         </div>
         @endif
+        @endif
 
     </main>
 
@@ -300,6 +435,101 @@
 
 @push('scripts')
 <script>
+    /**
+     * Recherche instantanée de la boutique.
+     *
+     * - debounce de 250 ms (côté attribut `@input.debounce`) ;
+     * - les requêtes obsolètes sont annulées (`AbortController`) et les
+     *   réponses arrivées dans le désordre sont ignorées (`sequence`) ;
+     * - navigation clavier ↑ ↓ Entrée Échap ;
+     * - le formulaire GET reste le repli sans JavaScript.
+     */
+    function rechercheInstant(url, initial) {
+        let controleur = null;
+        let sequence = 0;
+
+        return {
+            q: initial || '',
+            ouvert: false,
+            chargement: false,
+            actif: -1,
+            resultats: [],
+
+            get urlComplete() {
+                return window.location.pathname + '?q=' + encodeURIComponent((this.q || '').trim());
+            },
+
+            async chercher() {
+                const terme = (this.q || '').trim();
+
+                if (terme.length < 2) {
+                    this.resultats = [];
+                    this.fermer();
+                    return;
+                }
+
+                const jeton = ++sequence;
+                if (controleur) controleur.abort();
+                controleur = new AbortController();
+
+                this.chargement = true;
+                this.ouvert = true;
+
+                try {
+                    const reponse = await fetch(url + '?q=' + encodeURIComponent(terme), {
+                        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                        signal: controleur.signal,
+                    });
+
+                    if (! reponse.ok) throw new Error('HTTP ' + reponse.status);
+
+                    const data = await reponse.json();
+                    if (jeton !== sequence) return;
+
+                    const items = [];
+                    (data.produits || []).forEach((p) => items.push({ type: 'produit', id: p.id, nom: p.nom, prix: p.prix, photo: p.photo, url: p.url, libelle: 'Produit' }));
+                    (data.plats || []).forEach((p) => items.push({ type: 'plat', id: p.id, nom: p.nom, prix: p.prix, photo: p.photo, url: p.url, libelle: 'Carte' }));
+                    (data.categories || []).forEach((c) => items.push({ type: 'categorie', id: c.id, nom: c.nom, url: c.url, libelle: 'Catégorie' }));
+
+                    this.resultats = items;
+                    this.actif = -1;
+                } catch (e) {
+                    if (e && e.name === 'AbortError') return;
+                    this.resultats = [];
+                } finally {
+                    if (jeton === sequence) this.chargement = false;
+                }
+            },
+
+            fermer() {
+                this.ouvert = false;
+                this.actif = -1;
+            },
+
+            reouvrir() {
+                if ((this.q || '').trim().length >= 2) this.ouvert = true;
+            },
+
+            descendre() {
+                if (! this.resultats.length) return;
+                this.ouvert = true;
+                this.actif = (this.actif + 1) % this.resultats.length;
+            },
+
+            monter() {
+                if (! this.resultats.length) return;
+                this.actif = (this.actif - 1 + this.resultats.length) % this.resultats.length;
+            },
+
+            entree(event) {
+                if (this.ouvert && this.actif >= 0 && this.resultats[this.actif]) {
+                    event.preventDefault();
+                    window.location.href = this.resultats[this.actif].url;
+                }
+            },
+        };
+    }
+
     function boutiquePage(catalogue) {
         return {
             catalogue: catalogue,

@@ -10,7 +10,18 @@ Une nouvelle commande vient d'être passée sur votre boutique en ligne !
 @if($commande->client_email)
 **Email :** {{ $commande->client_email }}  
 @endif
-**Adresse :** {{ $commande->client_adresse }}
+**Mode de réception :** {{ $commande->libelleModeReception() }}  
+@if($commande->estRetrait())
+**Retrait :** {{ $institut->adresse }}@if($institut->ville) — {{ $institut->ville }}@endif  
+@else
+**Adresse :** {{ $commande->client_adresse }}  
+@endif
+@if($commande->date_livraison_prevue)
+**{{ $commande->estRetrait() ? 'Retrait prévu le' : 'Livraison prévue le' }} :** {{ $commande->date_livraison_prevue->format('d/m/Y') }}  
+@endif
+@if($commande->creneau_livraison)
+**Créneau :** {{ $commande->creneau_livraison }}  
+@endif
 
 @if($commande->notes_client)
 **Notes du client :** {{ $commande->notes_client }}
@@ -26,7 +37,7 @@ Une nouvelle commande vient d'être passée sur votre boutique en ligne !
 @endforeach
 @endcomponent
 
-**Total à encaisser :** {{ number_format($commande->total, 0, ',', ' ') }} FCFA (cash à la livraison)
+**Total à encaisser :** {{ number_format($commande->total, 0, ',', ' ') }} FCFA ({{ $commande->estRetrait() ? 'cash au retrait' : 'cash à la livraison' }})
 
 @component('mail::button', ['url' => route('dashboard.boutique.commandes.show', $commande)])
 Gérer cette commande
