@@ -445,6 +445,69 @@ class BoutiqueCroissanceTest extends TestCase
         Storage::disk('public')->assertExists($chemin);
     }
 
+    public function test_la_configuration_affiche_la_dimension_recommandee(): void
+    {
+        $this->actingAs($this->owner)
+            ->get(route('dashboard.boutique.config.index'))
+            ->assertOk()
+            ->assertSee('1600 × 400 px')
+            ->assertSee('format 4:1');
+    }
+
+    public function test_une_image_trop_petite_declenche_un_avertissement(): void
+    {
+        Storage::fake('public');
+
+        $this->actingAs($this->owner)
+            ->post(route('dashboard.boutique.config.update'), [
+                'boutique_active' => 1,
+                'boutique_banniere_image_fichier' => UploadedFile::fake()->image('petite.jpg', 800, 200),
+            ])
+            ->assertSessionHas('warning');
+
+        $this->assertStringContainsString(
+            '1600 × 400 px',
+            (string) session('warning')
+        );
+    }
+
+    public function test_une_image_a_la_bonne_dimension_ne_declenche_aucun_avertissement(): void
+    {
+        Storage::fake('public');
+
+        $this->actingAs($this->owner)
+            ->post(route('dashboard.boutique.config.update'), [
+                'boutique_active' => 1,
+                'boutique_banniere_image_fichier' => UploadedFile::fake()->image('banniere.jpg', 1600, 400),
+            ])
+            ->assertSessionMissing('warning')
+            ->assertSessionHas('success');
+    }
+
+    public function test_la_banniere_est_servie_en_grand_format_et_ratio_4_pour_1(): void
+    {
+        Storage::fake('public');
+        Cache::flush();
+
+        $this->actingAs($this->owner)->post(route('dashboard.boutique.config.update'), [
+            'boutique_active' => 1,
+            'boutique_banniere_titre' => 'Soldes',
+            'boutique_banniere_image_fichier' => UploadedFile::fake()->image('banniere.jpg', 1600, 400),
+        ]);
+
+        Cache::flush();
+
+        $chemin = $this->institut->fresh()->boutique_banniere_image;
+        $variante = pathinfo($chemin, PATHINFO_FILENAME).'-1600.jpg';
+
+        // La variante 1600 px est servie (une variante 800 px paraîtrait floue
+        // sur un bandeau pleine largeur) et l'image garde son ratio 4:1.
+        $this->get(route('shop.index', $this->institut->slug))
+            ->assertOk()
+            ->assertSee($variante, false)
+            ->assertSee('aspect-[4/1]', false);
+    }
+
     public function test_l_image_de_banniere_peut_etre_retiree(): void
     {
         Storage::fake('public');

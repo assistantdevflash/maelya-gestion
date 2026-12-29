@@ -443,16 +443,18 @@
                                   file:mr-3 file:px-4 file:py-2 file:rounded-xl file:border-0
                                   file:bg-primary-50 file:text-primary-700 dark:file:bg-slate-700 dark:file:text-slate-100
                                   file:text-sm file:font-semibold hover:file:bg-primary-100 cursor-pointer">
-                    <p class="text-xs text-gray-500 dark:text-slate-400">
-                        Choisissez une photo de votre ordinateur ou de votre téléphone (JPG, PNG ou WebP — 4 Mo max).
-                        Elle remplace l'image actuelle.
+                    <p class="text-xs text-gray-600 dark:text-slate-300 bg-gray-50 dark:bg-slate-800/60 border border-gray-200 dark:border-slate-700 rounded-xl px-3 py-2">
+                        <strong>Dimension recommandée : 1600 × 400 px</strong> (format 4:1) — JPG, PNG ou WebP, 4 Mo max.
+                        À cette taille, l'image s'affiche en entier et reste nette, y compris sur grand écran.
+                        En dessous de 1200 px de large, elle paraîtra floue.
+                        Choisissez une photo de votre ordinateur ou de votre téléphone : elle remplace l'image actuelle.
                     </p>
 
                     {{-- Aperçu du fichier choisi, avant d'enregistrer --}}
                     <template x-if="apercu">
                         <div>
                             <p class="text-xs font-medium text-gray-500 dark:text-slate-400 mb-1">Nouvelle image (aperçu)</p>
-                            <img :src="apercu" alt="Aperçu de la bannière" class="w-full h-28 object-cover rounded-xl border border-gray-200 dark:border-slate-700">
+                            <img :src="apercu" alt="Aperçu de la bannière" class="w-full aspect-[4/1] object-cover rounded-xl border border-gray-200 dark:border-slate-700">
                         </div>
                     </template>
 
@@ -466,7 +468,7 @@
                     @if($imageBanniereActuelle)
                     <div>
                         <p class="text-xs font-medium text-gray-500 dark:text-slate-400 mb-1">Image actuelle</p>
-                        <img src="{{ $imageBanniereActuelle }}" alt="Bannière actuelle" class="w-full h-28 object-cover rounded-xl border border-gray-200 dark:border-slate-700">
+                        <img src="{{ $imageBanniereActuelle }}" alt="Bannière actuelle" class="w-full aspect-[4/1] object-cover rounded-xl border border-gray-200 dark:border-slate-700">
                         <label class="inline-flex items-center gap-2 mt-2 text-sm text-gray-600 dark:text-slate-300">
                             <input type="checkbox" name="boutique_banniere_supprimer_image" value="1"
                                    class="rounded border-gray-300 text-red-600 focus:ring-red-500">
@@ -483,7 +485,8 @@
                                value="{{ old('boutique_banniere_image', preg_match('#^https?://#i', (string) $institut->boutique_banniere_image) ? $institut->boutique_banniere_image : '') }}"
                                class="input w-full" placeholder="https://…">
                         <p class="text-xs text-gray-500 dark:text-slate-400 mt-1">
-                            Utile si l'image est déjà hébergée sur Internet. Si vous choisissez un fichier ci-dessus, c'est lui qui est utilisé.
+                            Utile si l'image est déjà hébergée sur Internet (même dimension conseillée : 1600 × 400 px).
+                            Si vous choisissez un fichier ci-dessus, c'est lui qui est utilisé.
                         </p>
                     </div>
                 </div>

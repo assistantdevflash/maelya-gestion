@@ -31,18 +31,19 @@
         <div class="mb-6 rounded-2xl overflow-hidden boutique-header text-white">
             @php
                 $cheminBanniere = $institut->boutique_banniere_image;
-                // Photo de téléphone : on sert la variante 800 px (et le srcset)
-                // plutôt que l'original de plusieurs mégaoctets.
+                // Bandeau pleine largeur : variante 1600 px (une photo
+                // téléversée est ainsi nette sur écran large, sans envoyer
+                // l'original de plusieurs mégaoctets).
                 $imageBanniere = $cheminBanniere
                     ? (preg_match('#^https?://#i', $cheminBanniere)
                         ? $cheminBanniere
-                        : \App\Services\ImageVariants::url($cheminBanniere, 'medium'))
+                        : \App\Services\ImageVariants::url($cheminBanniere, 'large'))
                     : null;
             @endphp
             @if($imageBanniere)
-            <img src="{{ $imageBanniere }}"
-                 @if($srcsetBanniere = \App\Services\ImageVariants::srcset($cheminBanniere)) srcset="{{ $srcsetBanniere }}" sizes="100vw" @endif
-                 alt="" class="w-full h-36 object-cover" loading="lazy" decoding="async">
+            {{-- Format 4:1 identique à la dimension recommandée (1600 × 400 px) :
+                 l'image s'affiche en entier, sans recadrage. --}}
+            <img src="{{ $imageBanniere }}" alt="" class="w-full aspect-[4/1] object-cover" loading="lazy" decoding="async">
             @endif
             <div class="p-5 sm:p-6">
                 <p class="text-xl sm:text-2xl font-bold">{{ $institut->boutique_banniere_titre }}</p>

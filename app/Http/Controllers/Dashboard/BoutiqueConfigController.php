@@ -65,10 +65,23 @@ class BoutiqueConfigController extends Controller
         // Image de la bannière : le fichier téléversé l'emporte sur l'adresse
         // saisie ; la case « retirer » vide l'image.
         $ancienneImage = $institut->boutique_banniere_image;
+        $alerteBanniere = null;
 
         if ($request->hasFile('boutique_banniere_image_fichier')) {
-            $data['boutique_banniere_image'] = $request->file('boutique_banniere_image_fichier')
-                ->store('bannieres', 'public');
+            $fichier = $request->file('boutique_banniere_image_fichier');
+            $data['boutique_banniere_image'] = $fichier->store('bannieres', 'public');
+
+            // Avertir si l'image est plus petite que la taille conseillée : la
+            // bannière occupe toute la largeur, une image étroite serait floue.
+            $dimensions = @getimagesize($fichier->getRealPath());
+
+            if ($dimensions && $dimensions[0] < 1200) {
+                $alerteBanniere = sprintf(
+                    'Image enregistrée, mais elle ne fait que %d × %d px : pour un rendu net, utilisez 1600 × 400 px.',
+                    $dimensions[0],
+                    $dimensions[1]
+                );
+            }
         } elseif ($request->boolean('boutique_banniere_supprimer_image')) {
             $data['boutique_banniere_image'] = null;
         } elseif (filled($data['boutique_banniere_image'] ?? null)) {
@@ -94,7 +107,9 @@ class BoutiqueConfigController extends Controller
         // Vider le cache des produits de la boutique
         Cache::forget("boutique_{$institut->id}_produits");
 
-        return back()->with('success', 'Configuration de la boutique mise à jour avec succès.');
+        $reponse = back()->with('success', 'Configuration de la boutique mise à jour avec succès.');
+
+        return $alerteBanniere ? $reponse->with('warning', $alerteBanniere) : $reponse;
     }
 
     /**

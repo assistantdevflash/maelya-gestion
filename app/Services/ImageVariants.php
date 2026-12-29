@@ -18,7 +18,16 @@ class ImageVariants
     private const LARGEURS = [
         'thumb'  => 400,
         'medium' => 800,
+        // Bandeaux et visuels pleine largeur (bannière d'accueil) : sur un
+        // écran large, une variante 800 px paraîtrait floue.
+        'large'  => 1600,
     ];
+
+    /**
+     * Variantes proposées dans `srcset()` (cartes produits).
+     * `large` en est exclu : inutile de générer du 1600 px pour une vignette.
+     */
+    private const VARIANTES_SRCSET = ['thumb', 'medium'];
 
     private const QUALITE_JPEG = 82;
 
@@ -81,10 +90,10 @@ class ImageVariants
 
         $entrees = [];
 
-        foreach (self::LARGEURS as $taille => $largeur) {
+        foreach (self::VARIANTES_SRCSET as $taille) {
             $url = self::url($chemin, $taille);
             if ($url) {
-                $entrees[] = $url . ' ' . $largeur . 'w';
+                $entrees[] = $url . ' ' . self::LARGEURS[$taille] . 'w';
             }
         }
 
