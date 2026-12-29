@@ -71,14 +71,16 @@ function messageEchec(reponse, data) {
  * Envoie une requête AJAX et normalise la réponse.
  *
  * @param {string} url
- * @param {{body?: FormData|null, method?: string}} options
+ * @param {{body?: FormData|null, method?: string, fusionner?: boolean}} options
+ *        `fusionner: false` : n'ajoute pas les paramètres de la page courante à
+ *        l'URL (indispensable pour un filtre GET, qui remplace les filtres).
  * @returns {Promise<{ok: boolean, status: number, data: object, message: string}>}
  */
-export async function envoyer(url, { body = null, method = 'POST' } = {}) {
+export async function envoyer(url, { body = null, method = 'POST', fusionner = true } = {}) {
     let reponse;
 
     try {
-        reponse = await fetch(urlAvecFiltres(url), {
+        reponse = await fetch(fusionner ? urlAvecFiltres(url) : url, {
             method,
             body,
             headers: enTetes(),
@@ -226,16 +228,37 @@ export function page(zoneSelector, options = {}) {
             if (bouton) bouton.disabled = true;
 
             let url = form.getAttribute('action');
+            const estFiltre = (form.getAttribute('method') || '').toLowerCase() === 'get';
 
-            // Actions partagées avec une autre page : `?fragment=…` demande le
-            // fragment de cette page-ci au serveur.
-            if (form.dataset.fragment) {
-                const cible = new URL(url, window.location.origin);
-                cible.searchParams.set('fragment', form.dataset.fragment);
-                url = cible.href;
+            let resultat;
+
+            if (estFiltre) {
+                // Filtres et recherche : formulaire GET rejoué en AJAX (les
+                // valeurs vides sont retirées pour garder une URL propre).
+                const params = new URLSearchParams();
+
+                donnees.forEach((valeur, cle) => {
+                    if (String(valeur).trim() !== '') params.append(cle, valeur);
+                });
+
+                const cible = url + (params.toString() ? '?' + params.toString() : '');
+
+                resultat = await window.maelyaAjax.envoyer(cible, { method: 'GET', fusionner: false });
+
+                if (resultat.ok) {
+                    window.history.replaceState(null, '', cible);
+                }
+            } else {
+                // Actions partagées avec une autre page : `?fragment=…` demande
+                // le fragment de cette page-ci au serveur.
+                if (form.dataset.fragment) {
+                    const cible = new URL(url, window.location.origin);
+                    cible.searchParams.set('fragment', form.dataset.fragment);
+                    url = cible.href;
+                }
+
+                resultat = await window.maelyaAjax.envoyer(url, { body: donnees });
             }
-
-            const resultat = await window.maelyaAjax.envoyer(url, { body: donnees });
 
             if (bouton) bouton.disabled = false;
             this.enCours = false;

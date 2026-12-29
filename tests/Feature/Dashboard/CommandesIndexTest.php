@@ -64,13 +64,14 @@ class CommandesIndexTest extends TestCase
         $finFormulaire = strpos($html, '</form>', $debutFormulaire);
         $this->assertNotFalse($finFormulaire, 'Formulaire de filtres non fermé.');
 
-        // Les blocs restent des frères dans le `.space-y-8` commun : le
-        // formulaire de filtres, la barre d'actions groupées, puis la liste.
+        // Les blocs restent des frères dans le `.space-y-8` commun : la carte
+        // repliable des filtres (formulaire + `</div>` de la carte), la barre
+        // d'actions groupées, puis la liste.
         $apres = substr($html, $finFormulaire, 600);
         $this->assertMatchesRegularExpression(
-            '/<\/form>\s*<form id="form-actions-groupees"/',
+            '/<\/form>\s*<\/div>\s*<form id="form-actions-groupees"/',
             $apres,
-            'La barre d\'actions groupées n\'est pas une soeur du formulaire de filtres.'
+            'La barre d\'actions groupées n\'est pas une soeur de la carte des filtres.'
         );
 
         // Les formulaires sont équilibrés (aucune imbrication possible sinon)

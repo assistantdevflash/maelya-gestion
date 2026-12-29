@@ -82,8 +82,34 @@
     </div>
 </div>
 
-{{-- Filtres --}}
-<form method="GET" class="card">
+{{-- Filtres : carte repliable (fermée par défaut), appliqués en AJAX :
+     la liste et les compteurs se rafraîchissent dans la zone, sans recharger
+     la page. --}}
+@php
+    $clesFiltres = ['statut', 'payee', 'search', 'du', 'au', 'zone', 'mode_reception', 'date_livraison', 'creneau'];
+    $nbFiltresActifs = collect($clesFiltres)->filter(fn ($cle) => filled(request($cle)))->count();
+@endphp
+<div class="card" x-data="{ filtresOuverts: {{ $nbFiltresActifs > 0 ? 'true' : 'false' }} }">
+    <button type="button" @click="filtresOuverts = ! filtresOuverts"
+            :aria-expanded="filtresOuverts ? 'true' : 'false'"
+            aria-controls="commandes-filtres"
+            class="w-full flex items-center justify-between gap-3 px-6 py-4 text-left">
+        <span class="flex items-center gap-2 font-semibold text-gray-900 dark:text-white">
+            <svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2a1 1 0 01-.293.707L14 13.414V19a1 1 0 01-.553.894l-4 2A1 1 0 018 21v-7.586L3.293 6.707A1 1 0 013 6V4z"/></svg>
+            Filtres
+            @if($nbFiltresActifs > 0)
+            <span class="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full bg-primary-600 text-white text-[11px] font-bold">{{ $nbFiltresActifs }}</span>
+            @endif
+        </span>
+        <svg class="w-4 h-4 text-gray-400 transition-transform" :class="filtresOuverts ? 'rotate-180' : ''"
+             fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+        </svg>
+    </button>
+
+    <form method="GET" action="{{ route('dashboard.boutique.commandes.index') }}" data-ajax
+          id="commandes-filtres" x-show="filtresOuverts" x-cloak
+          class="border-t border-gray-200 dark:border-slate-700">
     <div class="card-body">
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
@@ -161,21 +187,28 @@
 
             <div>
                 <label class="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">Recherche</label>
-                <div class="flex gap-2">
-                    <input type="text" name="search" value="{{ request('search') }}"
-                           placeholder="N°, nom, téléphone, e-mail…" class="flex-1 input">
-                    <button type="submit" class="btn-primary">Filtrer</button>
-                </div>
+                <input type="text" name="search" value="{{ request('search') }}"
+                       placeholder="N°, nom, téléphone, e-mail…" class="w-full input">
             </div>
         </div>
 
-        @if(request()->hasAny(['statut', 'payee', 'search', 'du', 'au', 'zone', 'mode_reception', 'date_livraison', 'creneau']))
-        <div class="mt-3">
-            <a href="{{ route('dashboard.boutique.commandes.index') }}" class="text-xs text-gray-500 hover:text-gray-700 font-semibold">Réinitialiser les filtres</a>
+        <div class="mt-4 flex flex-wrap items-center gap-3">
+            <button type="submit" class="btn-primary">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                Filtrer
+            </button>
+            @if($nbFiltresActifs > 0)
+            {{-- Vide les champs puis relance la même requête AJAX : retour à la liste complète. --}}
+            <button type="button"
+                    @click="$el.closest('form').querySelectorAll('input, select').forEach((champ) => { champ.value = ''; }); $el.closest('form').requestSubmit();"
+                    class="text-xs text-gray-500 hover:text-gray-700 font-semibold">
+                Réinitialiser les filtres
+            </button>
+            @endif
         </div>
-        @endif
     </div>
-</form>
+    </form>
+</div>
 
 {{-- Barre d'actions groupées (les cases à cocher lui sont rattachées par l'attribut form) --}}
 <form id="form-actions-groupees" method="POST" action="{{ route('dashboard.boutique.commandes.actions-groupees') }}" data-ajax data-selection-requise
