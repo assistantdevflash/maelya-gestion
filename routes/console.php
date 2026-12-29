@@ -38,6 +38,9 @@ Schedule::command('devis:expirer')->dailyAt('01:15');
 // Relance des commandes boutique non confirmées depuis 24 h
 Schedule::command('commandes:relances')->dailyAt('10:00');
 
+// Relance des paniers abandonnés avant commande (une seule fois par panier)
+Schedule::command('commandes:relances-paniers')->dailyAt('11:00');
+
 // Purge hebdomadaire du journal d'activité (conserve 90 jours)
 Schedule::command('audit:purge --days=90')->weeklyOn(0, '02:00');
 

@@ -20,6 +20,7 @@ class Produit extends Model
     }
 
     protected $fillable = [
+        'slug',
         'institut_id', 'categorie_id', 'fournisseur_id', 'nom', 'reference', 'code_barre',
         'prix_achat', 'cout_moyen_pondere', 'prix_vente', 'prix_promo', 'stock', 'seuil_alerte', 'unite',
         'description', 'description_courte', 'photo', 'actif', 'visible_boutique', 'visible_restaurant', 'featured',
@@ -191,5 +192,33 @@ class Produit extends Model
     public function getPrixVenteFormatteAttribute(): string
     {
         return number_format($this->prix_vente, 0, ',', ' ') . ' FCFA';
+    }
+
+    /** Slug unique par établissement, généré à partir du nom. */
+    public static function genererSlug(string $nom, string $institutId, ?string $ignorerId = null): string
+    {
+        $base = \Illuminate\Support\Str::slug($nom) ?: 'element';
+        $slug = $base;
+        $i = 2;
+
+        while (static::withoutGlobalScopes()
+            ->where('institut_id', $institutId)
+            ->where('slug', $slug)
+            ->when($ignorerId, fn ($q) => $q->where('id', '!=', $ignorerId))
+            ->exists()) {
+            $slug = $base . '-' . $i;
+            $i++;
+        }
+
+        return $slug;
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function ($modele) {
+            if (blank($modele->slug) && filled($modele->nom)) {
+                $modele->slug = static::genererSlug($modele->nom, (string) $modele->institut_id, $modele->id);
+            }
+        });
     }
 }

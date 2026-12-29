@@ -1,7 +1,7 @@
 @extends('boutique.layouts.app')
 
 @php
-    $ogUrl = url('/shop/' . $institut->slug . '/produit/' . $produit->id);
+    $ogUrl = url('/shop/' . $institut->slug . '/produit/' . ($produit->slug ?: $produit->id));
     $canonical = $ogUrl;
     $robots = 'index, follow';
 @endphp

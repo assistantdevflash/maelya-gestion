@@ -84,6 +84,33 @@ Route::prefix('shop')->name('shop.')->group(function () {
     // Conditions de commande (CGV simplifiées) : la page était absente et le
     // champ `boutique_conditions` n'était affiché nulle part.
     Route::get('/{slug}/conditions', [BoutiqueController::class, 'conditions'])->name('conditions');
+    // Compte client optionnel (lien magique, sans mot de passe).
+    Route::get('/{slug}/compte', [BoutiqueController::class, 'compte'])->name('compte.index');
+    Route::post('/{slug}/compte/lien', [BoutiqueController::class, 'compteLien'])
+        ->middleware('throttle:5,1')
+        ->name('compte.lien');
+    Route::get('/{slug}/compte/entrer/{client}', [BoutiqueController::class, 'compteEntrer'])
+        ->middleware('signed')
+        ->name('compte.entrer');
+    Route::post('/{slug}/compte/deconnexion', [BoutiqueController::class, 'compteDeconnexion'])
+        ->name('compte.deconnexion');
+
+    // Newsletter (opt-in) et capture de panier abandonné.
+    Route::post('/{slug}/newsletter', [BoutiqueController::class, 'newsletterInscrire'])
+        ->middleware('throttle:10,1')
+        ->name('newsletter.inscrire');
+    Route::get('/{slug}/newsletter/desinscrire', [BoutiqueController::class, 'newsletterDesinscrire'])
+        ->middleware('signed')
+        ->name('newsletter.desinscrire');
+    Route::get('/{slug}/panier/{token}', [BoutiqueController::class, 'restaurerPanier'])->name('panier.restaurer');
+    Route::post('/{slug}/panier-abandonne', [BoutiqueController::class, 'panierAbandonne'])
+        ->middleware('throttle:10,1')
+        ->name('panier-abandonne');
+
+    // SEO : catégorie et fiche produit par slug, sitemap.
+    Route::get('/{slug}/c/{categorieSlug}', [BoutiqueController::class, 'categorie'])->name('categorie');
+    Route::get('/{slug}/sitemap.xml', [BoutiqueController::class, 'sitemap'])->name('sitemap');
+
     // Alerte de retour en stock (e-mail unique).
     Route::post('/{slug}/produit/{id}/alerte-stock', [BoutiqueController::class, 'alerteStock'])
         ->middleware('throttle:5,1')
@@ -491,6 +518,7 @@ Route::middleware(['auth', 'abonnement.actif', 'email.verifie'])->prefix('dashbo
 
             // Marketing
             Route::get('config/marketing', [BoutiqueConfigController::class, 'marketing'])->name('config.marketing');
+            Route::get('newsletter/export', [BoutiqueController::class, 'newsletterExport'])->name('newsletter.export');
             Route::post('config/marketing/facebook', [BoutiqueConfigController::class, 'saveFacebook'])->name('config.facebook.save');
             Route::delete('config/marketing/facebook', [BoutiqueConfigController::class, 'disconnectFacebook'])->name('config.facebook.disconnect');
         });

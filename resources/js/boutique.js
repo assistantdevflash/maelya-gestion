@@ -23,6 +23,7 @@ export function formaterMontant(valeur) {
 export function enregistrerBoutique(config = {}) {
     const cfg = {
         institutId: config.institutId != null ? String(config.institutId) : '',
+        slug: config.slug || '',
         fraisLivraison: Number(config.fraisLivraison) || 0,
         aZonesLivraison: Boolean(config.aZonesLivraison),
         seuilLivraisonGratuite: Number(config.seuilLivraisonGratuite) || 0,
@@ -44,6 +45,26 @@ export function enregistrerBoutique(config = {}) {
             } catch (e) {
                 this.ids = [];
             }
+        },
+
+        /** Recharge les articles d'un panier abandonné depuis son jeton. */
+        async _restaurer(jeton) {
+            try {
+                const reponse = await fetch('/shop/' + encodeURIComponent(cfg.slug) + '/panier/' + encodeURIComponent(jeton), {
+                    headers: { 'Accept': 'application/json' },
+                });
+
+                if (! reponse.ok) return;
+
+                const data = await reponse.json();
+                const articles = Array.isArray(data.articles) ? data.articles : [];
+
+                if (articles.length) {
+                    this.articles = articles;
+                    this.sauvegarder();
+                    this.ouvrirPanier();
+                }
+            } catch (e) { /* restauration silencieuse */ }
         },
 
         sauvegarder() {
@@ -117,6 +138,17 @@ export function enregistrerBoutique(config = {}) {
             } catch (e) {
                 this.codePromo = '';
             }
+
+            // Lien de relance : `?paniers={token}` restaure le panier enregistré.
+            try {
+                const params = new URLSearchParams(location.search);
+                const jeton = params.get('paniers');
+
+                if (jeton && ! this._restaurationTraitee && cfg.slug) {
+                    this._restaurationTraitee = true;
+                    this._restaurer(jeton);
+                }
+            } catch (e) { /* URL non standard */ }
 
             // Retour d'une fiche produit avec `?panier=1` : on ouvre le panier
             // et on retire uniquement ce paramètre de l'URL.

@@ -157,14 +157,18 @@
                 </div>
 
                 <div class="grid grid-cols-2 gap-3">
-                    <div><label class="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">Prénom *</label><input type="text" name="prenom" required class="form-input"></div>
-                    <div><label class="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">Nom *</label><input type="text" name="nom" required class="form-input"></div>
+                    <div><label class="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">Prénom *</label><input type="text" name="prenom" value="{{ $client?->prenom }}" required class="form-input"></div>
+                    <div><label class="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">Nom *</label><input type="text" name="nom" value="{{ $client?->nom }}" required class="form-input"></div>
                 </div>
-                <div><label class="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">Téléphone *</label><input type="tel" name="telephone" required placeholder="07 XX XX XX XX" class="form-input"></div>
-                <div><label class="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">Email (optionnel)</label><input type="email" name="email" class="form-input"></div>
+                <div><label class="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">Téléphone *</label><input type="tel" name="telephone" x-model="telephone" @blur="capturerPanier()" value="{{ $client?->telephone }}" required placeholder="07 XX XX XX XX" class="form-input"></div>
+                <div><label class="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">Email (optionnel)</label><input type="email" name="email" x-model="email" @blur="capturerPanier()" value="{{ $client?->email }}" class="form-input"></div>
+                <label class="flex items-start gap-2 text-sm text-gray-600 dark:text-slate-300">
+                    <input type="checkbox" name="newsletter" value="1" class="mt-0.5 rounded border-gray-300 text-primary-600 focus:ring-primary-500">
+                    <span>Je souhaite recevoir les offres et nouveautés de {{ $institut->nom }}.</span>
+                </label>
                 <div x-show="! estRetrait">
                     <label class="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">Adresse de livraison *</label>
-                    <textarea name="adresse" rows="3" :required="! estRetrait" placeholder="Quartier, commune, ville..." class="form-textarea"></textarea>
+                    <textarea name="adresse" rows="3" :required="! estRetrait" placeholder="Quartier, commune, ville..." class="form-textarea">{{ $client?->adresse }}</textarea>
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
@@ -281,6 +285,8 @@ function checkout(zonesData, fraisDefaut) {
         zoneIndex: '',
         fraisLivraison: fraisDefaut || 0,
         modeReception: 'livraison',
+        email: @js($client?->email),
+        telephone: @js($client?->telephone),
         codeSaisi: '',
         alertePanier: '',
 
@@ -294,6 +300,30 @@ function checkout(zonesData, fraisDefaut) {
             // Code promo mémorisé : on le revalide (prix et minimum ont pu changer).
             this.codeSaisi = Alpine.store('panier').codePromo;
             if (this.codeSaisi) this.appliquerCode(true);
+        },
+
+        /**
+         * Capture silencieuse du panier (relance e-mail si la commande n'est
+         * finalement pas confirmée). Aucun blocage en cas d'échec.
+         */
+        capturerPanier() {
+            const contact = (this.email || '').trim() || (this.telephone || '').trim();
+            const articles = Alpine.store('panier').articles;
+
+            if (contact.length < 5 || articles.length === 0) return;
+
+            fetch('{{ route('shop.panier-abandonne', $institut->slug) }}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                },
+                body: JSON.stringify({
+                    contact: contact,
+                    panier: articles.map((a) => ({ id: a.id, nom: a.nom, prix: a.prix, quantite: a.quantite })),
+                }),
+            }).catch(() => {});
         },
 
         /** Vérifie le code auprès du serveur et met à jour la remise du panier. */

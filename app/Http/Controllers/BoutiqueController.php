@@ -343,10 +343,18 @@ class BoutiqueController extends Controller
 
         $this->verifierAcces($institut);
 
+        // L'identifiant historique reste accepté ; le slug sert d'URL propre.
         $produit = $this->produitsBoutique($institut, false)
             ->where('produits.id', $id)
             ->with(['categorie', 'images'])
             ->first();
+
+        if (! $produit) {
+            $produit = $this->produitsBoutique($institut, false)
+                ->where('produits.slug', $id)
+                ->with(['categorie', 'images'])
+                ->first();
+        }
 
         if (!$produit) {
             return view('boutique.produit-indisponible', [
@@ -511,7 +519,7 @@ class BoutiqueController extends Controller
                 'prix_promo' => $p->prix_promo ? (int) $p->prix_promo : null,
                 'stock'  => $p->stock === null ? null : (int) $p->stock,
                 'photo'  => $p->photo_url,
-                'url'    => route('shop.produit', ['slug' => $institut->slug, 'id' => $p->id]),
+                'url'    => route('shop.produit', ['slug' => $institut->slug, 'id' => $p->slug ?: $p->id]),
             ])
             ->values();
 
@@ -694,6 +702,241 @@ class BoutiqueController extends Controller
             ->with('success', 'Merci ! Votre avis sera publié après validation par l\'établissement.');
     }
 
+    /** Client connecté par lien magique pour cette boutique (session). */
+    private function clientConnecte(Institut $institut): ?Client
+    {
+        $id = session('boutique_client_' . $institut->id);
+
+        if (! $id) {
+            return null;
+        }
+
+        return Client::withoutGlobalScope(InstitutScope::class)
+            ->where('institut_id', $institut->id)
+            ->where('id', $id)
+            ->first();
+    }
+
+    /** Page « Mon compte » (lien magique, sans mot de passe). */
+    public function compte(Request $request, string $slug)
+    {
+        $institut = Institut::where('slug', $slug)->firstOrFail();
+        $this->verifierAcces($institut);
+
+        $client = $this->clientConnecte($institut);
+
+        return view('boutique.compte', [
+            'institut' => $institut,
+            'client' => $client,
+            'commandes' => $client ? $this->commandesPourContact($institut, $client->email ?: $client->telephone) : collect(),
+            'ogTitle' => 'Mon compte - ' . $institut->nom,
+            'canonical' => route('shop.compte.index', $institut->slug),
+            'robots' => 'noindex, follow',
+        ]);
+    }
+
+    /** Demande de lien de connexion : réponse toujours identique (anti-énumération). */
+    public function compteLien(Request $request, string $slug)
+    {
+        $institut = Institut::where('slug', $slug)->firstOrFail();
+        $this->verifierAcces($institut);
+
+        $data = $request->validate(['email' => 'required|email|max:255']);
+
+        $client = Client::withoutGlobalScope(InstitutScope::class)
+            ->where('institut_id', $institut->id)
+            ->whereRaw('LOWER(email) = ?', [mb_strtolower(trim($data['email']))])
+            ->first();
+
+        if ($client) {
+            $lien = \Illuminate\Support\Facades\URL::temporarySignedRoute(
+                'shop.compte.entrer',
+                now()->addMinutes(30),
+                ['slug' => $institut->slug, 'client' => $client->id]
+            );
+
+            try {
+                Mail::to($client->email)->send(new \App\Mail\LienCompteClient($institut, $lien));
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('[Boutique] lien de compte non envoyé : ' . $e->getMessage());
+            }
+        }
+
+        return back()->with('success', 'Si un compte existe avec cet e-mail, un lien de connexion vient d\'être envoyé.');
+    }
+
+    /** Ouverture de session depuis le lien signé (valide 30 minutes). */
+    public function compteEntrer(Request $request, string $slug, string $client)
+    {
+        $institut = Institut::where('slug', $slug)->firstOrFail();
+
+        $modele = Client::withoutGlobalScope(InstitutScope::class)
+            ->where('institut_id', $institut->id)
+            ->where('id', $client)
+            ->first();
+
+        if (! $modele) {
+            abort(404);
+        }
+
+        session()->put('boutique_client_' . $institut->id, $modele->id);
+
+        return redirect()->route('shop.compte.index', $institut->slug);
+    }
+
+    public function compteDeconnexion(Request $request, string $slug)
+    {
+        $institut = Institut::where('slug', $slug)->firstOrFail();
+
+        session()->forget('boutique_client_' . $institut->id);
+
+        return redirect()->route('shop.compte.index', $institut->slug);
+    }
+
+    /** Inscription à la newsletter (opt-in idempotent). */
+    public function newsletterInscrire(Request $request, string $slug)
+    {
+        $institut = Institut::where('slug', $slug)->firstOrFail();
+        $this->verifierAcces($institut);
+
+        $data = $request->validate(['email' => 'required|email|max:255']);
+
+        \App\Models\AbonneNewsletter::firstOrCreate(
+            ['institut_id' => $institut->id, 'email' => mb_strtolower(trim($data['email']))],
+            ['optin_le' => now()]
+        );
+
+        return back()->with('success', 'Merci ! Vous êtes inscrit aux offres de ' . $institut->nom . '.');
+    }
+
+    public function newsletterDesinscrire(Request $request, string $slug)
+    {
+        $institut = Institut::where('slug', $slug)->firstOrFail();
+
+        \App\Models\AbonneNewsletter::where('institut_id', $institut->id)
+            ->where('email', mb_strtolower((string) $request->query('email')))
+            ->update(['desinscrit_le' => now()]);
+
+        return redirect()->route('shop.index', $institut->slug)
+            ->with('success', 'Vous êtes désinscrit de la newsletter.');
+    }
+
+    /** Export CSV des abonnés (propriétaire). */
+    public function newsletterExport(Request $request)
+    {
+        $institutId = session('current_institut_id', auth()->user()->institut_id);
+
+        $abonnes = \App\Models\AbonneNewsletter::where('institut_id', $institutId)
+            ->whereNull('desinscrit_le')
+            ->orderBy('email')
+            ->get();
+
+        $callback = function () use ($abonnes) {
+            $file = fopen('php://output', 'w');
+            fprintf($file, chr(0xEF) . chr(0xBB) . chr(0xBF));
+            fputcsv($file, ['Email', 'Inscrit le'], ';');
+
+            foreach ($abonnes as $abonne) {
+                fputcsv($file, [$abonne->email, $abonne->optin_le?->format('d/m/Y H:i') ?? ''], ';');
+            }
+
+            fclose($file);
+        };
+
+        return response()->stream($callback, 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="newsletter-' . now()->format('Y-m-d') . '.csv"',
+        ]);
+    }
+
+    /** Capture silencieuse d'un panier non converti (relance ultérieure). */
+    public function panierAbandonne(Request $request, string $slug)
+    {
+        $institut = Institut::where('slug', $slug)->firstOrFail();
+
+        if (! $this->boutiqueAccessible($institut)) {
+            return response()->json(['ok' => true]);
+        }
+
+        $data = $request->validate([
+            'contact' => 'required|string|max:255',
+            'panier' => 'required|array|min:1',
+            'panier.*.id' => 'required|string',
+            'panier.*.nom' => 'required|string|max:255',
+            'panier.*.prix' => 'required|numeric|min:0',
+            'panier.*.quantite' => 'required|integer|min:1|max:999',
+        ]);
+
+        $hash = \App\Models\PanierBoutique::empreinte($data['contact']);
+
+        $panier = \App\Models\PanierBoutique::firstOrNew([
+            'institut_id' => $institut->id,
+            'contact_hash' => $hash,
+        ]);
+
+        $panier->fill([
+            'token' => $panier->token ?: \Illuminate\Support\Str::random(40),
+            'contact_chiffre' => \Illuminate\Support\Facades\Crypt::encryptString(trim($data['contact'])),
+            'panier' => $data['panier'],
+            'total' => collect($data['panier'])->sum(fn ($l) => (float) $l['prix'] * (int) $l['quantite']),
+            'converti_commande_id' => null,
+            'relance_envoyee_at' => null,
+        ])->save();
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** Restaure un panier depuis le lien d'une relance (lecture seule). */
+    public function restaurerPanier(string $slug, string $token)
+    {
+        $institut = Institut::where('slug', $slug)->firstOrFail();
+
+        $panier = \App\Models\PanierBoutique::where('institut_id', $institut->id)
+            ->where('token', $token)
+            ->first();
+
+        return response()->json([
+            'articles' => $panier?->panier ?? [],
+        ]);
+    }
+
+    /** Page d'une catégorie par son slug (même contenu que `?categorie=`). */
+    public function categorie(Request $request, string $slug, string $categorieSlug)
+    {
+        $institut = Institut::where('slug', $slug)->firstOrFail();
+
+        $categorie = \App\Models\CategorieProduit::withoutGlobalScopes()
+            ->where('institut_id', $institut->id)
+            ->where('slug', $categorieSlug)
+            ->firstOrFail();
+
+        return $this->index($request->duplicate(['categorie' => $categorie->id]), $institut->slug);
+    }
+
+    /** Sitemap de la boutique : accueil, catégories, produits visibles, conditions. */
+    public function sitemap(string $slug)
+    {
+        $institut = Institut::where('slug', $slug)->firstOrFail();
+        $this->verifierAcces($institut);
+
+        $produits = $this->produitsBoutique($institut, false)
+            ->orderBy('nom')
+            ->get(['id', 'slug', 'nom', 'updated_at']);
+
+        $categories = \App\Models\CategorieProduit::withoutGlobalScopes()
+            ->where('institut_id', $institut->id)
+            ->orderBy('nom')
+            ->get();
+
+        return response()
+            ->view('boutique.sitemap', [
+                'institut' => $institut,
+                'produits' => $produits,
+                'categories' => $categories,
+            ])
+            ->header('Content-Type', 'application/xml; charset=UTF-8');
+    }
+
     /**
      * Applique un code promo au panier (AJAX).
      *
@@ -860,7 +1103,7 @@ class BoutiqueController extends Controller
                 'nom'   => $p->nom,
                 'prix'  => (int) ($p->prix_promo ?: $p->prix_vente),
                 'photo' => \App\Models\Produit::urlImage($p->imagePrincipale?->chemin ?? $p->photo),
-                'url'   => route('shop.produit', ['slug' => $institut->slug, 'id' => $p->id]),
+                'url'   => route('shop.produit', ['slug' => $institut->slug, 'id' => $p->slug ?: $p->id]),
             ])
             ->values();
 
@@ -960,8 +1203,11 @@ class BoutiqueController extends Controller
         $aRetrait = filled($institut->adresse) || filled($institut->ville);
         $creneaux = \App\Models\Commande::CRENEAUX_LIVRAISON;
 
+        // Client connecté par lien magique : formulaire prérempli.
+        $client = $this->clientConnecte($institut);
+
         return view('boutique.commander', compact(
-            'institut', 'zones', 'paiementEnLigneDisponible', 'catalogue', 'aRetrait', 'creneaux'
+            'institut', 'zones', 'paiementEnLigneDisponible', 'catalogue', 'aRetrait', 'creneaux', 'client'
         ));
     }
 
@@ -998,6 +1244,7 @@ class BoutiqueController extends Controller
             'creneau_livraison' => ['nullable', 'string', \Illuminate\Validation\Rule::in(Commande::CRENEAUX_LIVRAISON)],
             'paiement_en_ligne' => 'nullable|boolean',
             'code_promo' => 'nullable|string|max:50',
+            'newsletter' => 'nullable|boolean',
         ]);
 
         // Mode de réception : livraison à domicile par défaut (les anciens
@@ -1199,6 +1446,20 @@ class BoutiqueController extends Controller
                     'commande' => $commande->numero,
                 ]);
             }
+
+            // Newsletter : opt-in explicite du client (case non précochée).
+            if ($request->boolean('newsletter') && ! empty($data['email'])) {
+                \App\Models\AbonneNewsletter::firstOrCreate(
+                    ['institut_id' => $institut->id, 'email' => mb_strtolower(trim($data['email']))],
+                    ['optin_le' => now()]
+                );
+            }
+
+            // Panier abandonné : les paniers du même contact sont marqués convertis.
+            \App\Models\PanierBoutique::where('institut_id', $institut->id)
+                ->where('contact_hash', \App\Models\PanierBoutique::empreinte($data['email'] ?? $data['telephone']))
+                ->whereNull('converti_commande_id')
+                ->update(['converti_commande_id' => $commande->id]);
 
             // Envoyer l'événement Purchase au Pixel Facebook
             \App\Jobs\SendFacebookPurchaseEvent::dispatch($commande);

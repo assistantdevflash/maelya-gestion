@@ -404,6 +404,40 @@
             </div>
         </div>
 
+        {{-- Bannière d'accueil --}}
+        <div class="card">
+            <div class="card-header">
+                <h2 class="text-lg font-semibold text-gray-900 dark:text-white">Bannière d'accueil</h2>
+                <p class="text-sm text-gray-500 dark:text-slate-400 mt-1">Mise en avant affichée en haut de la boutique (facultative)</p>
+            </div>
+            <div class="card-body grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 dark:text-slate-300 mb-2">Titre</label>
+                    <input type="text" name="boutique_banniere_titre" maxlength="120"
+                           value="{{ old('boutique_banniere_titre', $institut->boutique_banniere_titre) }}"
+                           class="input w-full" placeholder="Ex. -20 % sur toute la boutique">
+                </div>
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 dark:text-slate-300 mb-2">Lien (optionnel)</label>
+                    <input type="text" name="boutique_banniere_lien" maxlength="255"
+                           value="{{ old('boutique_banniere_lien', $institut->boutique_banniere_lien) }}"
+                           class="input w-full" placeholder="https://…">
+                </div>
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 dark:text-slate-300 mb-2">Texte</label>
+                    <input type="text" name="boutique_banniere_texte" maxlength="255"
+                           value="{{ old('boutique_banniere_texte', $institut->boutique_banniere_texte) }}"
+                           class="input w-full" placeholder="Jusqu'à dimanche seulement">
+                </div>
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 dark:text-slate-300 mb-2">Image (chemin ou adresse)</label>
+                    <input type="text" name="boutique_banniere_image" maxlength="255"
+                           value="{{ old('boutique_banniere_image', $institut->boutique_banniere_image) }}"
+                           class="input w-full" placeholder="bannieres/promo.jpg ou https://…">
+                </div>
+            </div>
+        </div>
+
         {{-- Conditions --}}
         <div class="card">
             <div class="card-header">

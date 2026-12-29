@@ -21,7 +21,7 @@ class Institut extends Model
         // silencieusement. Toujours renseignée côté serveur.
         'proprietaire_id',
         'vitrine_active', 'reservation_en_ligne',
-        'boutique_active', 'boutique_frais_livraison', 'boutique_seuil_livraison_gratuite', 'boutique_zones_livraison', 'boutique_delai_livraison', 'boutique_conditions',
+        'boutique_active', 'boutique_frais_livraison', 'boutique_seuil_livraison_gratuite', 'boutique_zones_livraison', 'boutique_delai_livraison', 'boutique_conditions', 'boutique_banniere_titre', 'boutique_banniere_texte', 'boutique_banniere_image', 'boutique_banniere_lien',
         'boutique_option_active', 'boutique_option_expire_le', 'boutique_option_prix',
         'facebook_pixel_id', 'facebook_access_token', 'facebook_test_code', 'facebook_pixel_name', 'facebook_connected_at',
         'couleur_primaire', 'couleur_secondaire', 'couleur_accent',

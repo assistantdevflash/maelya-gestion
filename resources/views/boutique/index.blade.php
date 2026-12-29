@@ -26,6 +26,29 @@
 
     <main class="container mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
 
+        {{-- Bannière d'accueil (configurée par l'établissement) --}}
+        @if(filled($institut->boutique_banniere_titre))
+        <div class="mb-6 rounded-2xl overflow-hidden boutique-header text-white">
+            @php
+                $imageBanniere = $institut->boutique_banniere_image
+                    ? (preg_match('#^https?://#i', $institut->boutique_banniere_image) ? $institut->boutique_banniere_image : asset('storage/' . $institut->boutique_banniere_image))
+                    : null;
+            @endphp
+            @if($imageBanniere)
+            <img src="{{ $imageBanniere }}" alt="" class="w-full h-36 object-cover">
+            @endif
+            <div class="p-5 sm:p-6">
+                <p class="text-xl sm:text-2xl font-bold">{{ $institut->boutique_banniere_titre }}</p>
+                @if(filled($institut->boutique_banniere_texte))
+                <p class="text-sm opacity-90 mt-1">{{ $institut->boutique_banniere_texte }}</p>
+                @endif
+                @if(filled($institut->boutique_banniere_lien))
+                <a href="{{ $institut->boutique_banniere_lien }}" class="inline-block mt-3 px-4 py-2 rounded-xl bg-white text-gray-900 text-sm font-semibold">Découvrir</a>
+                @endif
+            </div>
+        </div>
+        @endif
+
         {{-- Section filtres + tri (tout est traité côté serveur : le lien
              reste partageable et la page est indexable) --}}
         <div class="mb-8 space-y-4">
@@ -284,7 +307,7 @@
                 @php
                     $prix  = $p->prix_promo ?: $p->prix_vente;
                     $photo = $p->imagePrincipale?->chemin ?? $p->photo;
-                    $lien  = route('shop.produit', ['slug' => $institut->slug, 'id' => $p->id]);
+                    $lien  = route('shop.produit', ['slug' => $institut->slug, 'id' => $p->slug ?: $p->id]);
                 @endphp
                 <div class="bg-white dark:bg-slate-800 rounded-2xl overflow-hidden border border-gray-200 dark:border-slate-700 hover:shadow-xl transition-all duration-300 hover:-translate-y-1 flex flex-col">
 

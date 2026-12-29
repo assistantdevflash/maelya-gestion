@@ -20,7 +20,7 @@
     "name": "toast"
   },
   "resources/css/app.css": {
-    "file": "assets/css/app-DH1yKeLb.css",
+    "file": "assets/css/app-CCrpY6Oc.css",
     "src": "resources/css/app.css",
     "isEntry": true,
     "name": "app",
@@ -57,7 +57,7 @@
     ]
   },
   "resources/js/public.js": {
-    "file": "assets/js/public-CxJmKnNT.js",
+    "file": "assets/js/public-Dau99tDY.js",
     "name": "public",
     "src": "resources/js/public.js",
     "isEntry": true,

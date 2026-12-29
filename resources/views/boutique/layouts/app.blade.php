@@ -61,6 +61,7 @@
     <script>
         window.boutiqueConfig = {
             institutId: @json((string) $institut->id),
+            slug: @json($institut->slug),
             fraisLivraison: @json((float) ($institut->boutique_frais_livraison ?? 0)),
             aZonesLivraison: @json((bool) $aZonesLivraison),
             seuilLivraisonGratuite: @json($seuilLivraisonGratuite),
