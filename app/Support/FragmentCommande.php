@@ -130,6 +130,27 @@ class FragmentCommande
     }
 
     /**
+     * Réponse des filtres et de la recherche de la liste : le fragment de la
+     * liste + un message qui annonce le nombre de résultats (toast).
+     *
+     * @return array<string, mixed>
+     */
+    public static function chargeFiltres(Request $request): array
+    {
+        $donnees = self::donneesIndex($request);
+        $total = $donnees['commandes']->total();
+
+        return [
+            'ok' => true,
+            'message' => $total === 0
+                ? 'Aucune commande ne correspond à ces filtres.'
+                : \App\Helpers\TexteHelper::pluriel($total, 'commande trouvée', 'commandes trouvées') . '.',
+            'html' => view('dashboard.boutique.commandes._contenu', $donnees)->render(),
+            'cible' => null,
+        ];
+    }
+
+    /**
      * Colonnes du kanban : une liste par statut, sur les commandes en cours.
      *
      * @return array<string, mixed>

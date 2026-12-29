@@ -225,7 +225,16 @@ export function page(zoneSelector, options = {}) {
             const donnees = donneesFormulaire(form, submitter);
 
             const bouton = form.querySelector('button[type="submit"], button:not([type])');
-            if (bouton) bouton.disabled = true;
+            if (bouton) {
+                bouton.disabled = true;
+                // Spinner dans le bouton : l'action est visible même si la
+                // réponse arrive en quelques dizaines de millisecondes.
+                bouton.classList.add('btn-chargement');
+            }
+
+            // La zone remplacée est estompée pendant la requête (les filtres
+            // n'affichent plus un écran figé sans indicateur).
+            if (this.zone) this.zone.classList.add('maelya-zone-chargement');
 
             let url = form.getAttribute('action');
             const estFiltre = (form.getAttribute('method') || '').toLowerCase() === 'get';
@@ -260,10 +269,15 @@ export function page(zoneSelector, options = {}) {
                 resultat = await window.maelyaAjax.envoyer(url, { body: donnees });
             }
 
-            if (bouton) bouton.disabled = false;
+            if (bouton) {
+                bouton.disabled = false;
+                bouton.classList.remove('btn-chargement');
+            }
             this.enCours = false;
 
             if (! resultat.ok) {
+                if (this.zone) this.zone.classList.remove('maelya-zone-chargement');
+
                 // Une erreur dans une `<dialog>` modale resterait cachée derrière
                 // elle : on la referme pour que le message soit lisible.
                 if (form.closest('dialog')?.open) form.closest('dialog').close();
@@ -281,6 +295,8 @@ export function page(zoneSelector, options = {}) {
             }
 
             this.appliquer(resultat);
+
+            if (this.zone) this.zone.classList.remove('maelya-zone-chargement');
 
             // Les modales de la page (x-show) peuvent se refermer sur ce signal.
             this.$el.dispatchEvent(new CustomEvent('maelya-ajax-succes', { detail: resultat, bubbles: true }));

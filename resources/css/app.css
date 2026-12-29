@@ -1207,3 +1207,47 @@ form.is-submitting button.btn-submit {
     .maelya-ligne-nouvelle,
     .maelya-ligne-modifiee { animation: none; }
 }
+
+/* ── Chargement AJAX ────────────────────────────────────────────────────────
+   Pendant une requête (filtre, action), la zone remplacée est légèrement
+   estompée et le bouton de soumission affiche un spinner : l'utilisateur voit
+   que l'action est en cours, même quand la réponse arrive vite. */
+.maelya-zone-chargement {
+    opacity: 0.55;
+    pointer-events: none;
+    transition: opacity 0.15s ease;
+}
+
+.maelya-zone-chargement::after {
+    content: '';
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    width: 2rem;
+    height: 2rem;
+    margin: -1rem 0 0 -1rem;
+    border: 3px solid rgba(147, 51, 234, 0.25);
+    border-top-color: #7c3aed;
+    border-radius: 999px;
+    animation: spinner 0.7s linear infinite;
+    z-index: 50;
+    pointer-events: none;
+}
+
+.btn-chargement::after {
+    content: '';
+    display: inline-block;
+    width: 0.85rem;
+    height: 0.85rem;
+    margin-left: 0.5rem;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 999px;
+    animation: spinner 0.6s linear infinite;
+    vertical-align: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .maelya-zone-chargement::after,
+    .btn-chargement::after { animation-duration: 2s; }
+}

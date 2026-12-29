@@ -83,6 +83,56 @@ class CommandesFiltresAjaxTest extends TestCase
         $this->assertStringNotContainsString($attente->numero, $html);
     }
 
+    public function test_le_filtre_renvoie_un_message_avec_le_nombre_de_resultats(): void
+    {
+        $this->commande(['client_nom' => 'Attente']);
+        $this->commande(['client_nom' => 'Livree1', 'statut' => 'livree']);
+        $this->commande(['client_nom' => 'Livree2', 'statut' => 'livree']);
+
+        $this->actingAs($this->admin)
+            ->getJson(route('dashboard.boutique.commandes.index', ['statut' => 'livree']))
+            ->assertOk()
+            ->assertJson(['ok' => true, 'message' => '2 commandes trouvées.']);
+
+        $this->actingAs($this->admin)
+            ->getJson(route('dashboard.boutique.commandes.index', ['statut' => 'annulee']))
+            ->assertOk()
+            ->assertJson(['ok' => true, 'message' => 'Aucune commande ne correspond à ces filtres.']);
+    }
+
+    public function test_la_liste_affiche_toujours_le_nombre_de_commandes(): void
+    {
+        $this->commande();
+        $this->commande(['client_nom' => 'Autre', 'statut' => 'livree']);
+
+        $this->actingAs($this->admin)
+            ->get(route('dashboard.boutique.commandes.index'))
+            ->assertOk()
+            ->assertSee('2 commandes')
+            // Sans filtre actif, pas de mention « filtrées »
+            ->assertDontSee('· filtrées', false);
+
+        $this->actingAs($this->admin)
+            ->get(route('dashboard.boutique.commandes.index', ['statut' => 'livree']))
+            ->assertOk()
+            ->assertSee('1 commande')
+            ->assertSee('· filtrées', false);
+    }
+
+    public function test_le_helper_ajax_bascule_un_etat_de_chargement(): void
+    {
+        // Le spinner est posé sur le bouton et la zone est estompée le temps
+        // de la requête (filtres compris).
+        $script = file_get_contents(resource_path('js/ajax-crud.js'));
+        $this->assertStringContainsString("bouton.classList.add('btn-chargement')", $script);
+        $this->assertStringContainsString("this.zone.classList.add('maelya-zone-chargement')", $script);
+        $this->assertStringContainsString("this.zone.classList.remove('maelya-zone-chargement')", $script);
+
+        $css = file_get_contents(resource_path('css/app.css'));
+        $this->assertStringContainsString('.maelya-zone-chargement', $css);
+        $this->assertStringContainsString('.btn-chargement::after', $css);
+    }
+
     public function test_le_filtre_de_recherche_reste_serveur_et_shareable(): void
     {
         $trouvee = $this->commande(['client_nom' => 'RechercheUnique']);

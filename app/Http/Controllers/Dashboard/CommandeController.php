@@ -32,7 +32,7 @@ class CommandeController extends Controller
         // Filtres et recherche du gérant : rafraîchis en AJAX (fragment de la
         // liste seule), sans rechargement de la page.
         if ($request->expectsJson()) {
-            return response()->json(FragmentCommande::chargeIndex($request, ''));
+            return response()->json(FragmentCommande::chargeFiltres($request));
         }
 
         return view('dashboard.boutique.commandes.index', FragmentCommande::donneesIndex($request));

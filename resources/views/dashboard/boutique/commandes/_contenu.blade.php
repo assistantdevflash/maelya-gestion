@@ -237,6 +237,21 @@
 
 {{-- Liste --}}
 <div class="card">
+    {{-- Compteur de résultats : visible aussi après un filtre en AJAX --}}
+    <div class="card-header flex flex-wrap items-center justify-between gap-2">
+        <p class="text-sm font-semibold text-gray-900 dark:text-white">
+            {{ \App\Helpers\TexteHelper::pluriel($commandes->total(), 'commande', 'commandes') }}
+            @if($nbFiltresActifs > 0)
+            <span class="font-normal text-gray-500 dark:text-slate-400">· filtrées</span>
+            @endif
+        </p>
+        @if($commandes->total() > 0)
+        <p class="text-xs text-gray-500 dark:text-slate-400">
+            {{ $commandes->firstItem() }}–{{ $commandes->lastItem() }} sur {{ $commandes->total() }}
+        </p>
+        @endif
+    </div>
+
     @if($commandes->isEmpty())
         <div class="card-body text-center py-12">
             <div class="w-16 h-16 bg-gray-100 dark:bg-slate-800 rounded-full flex items-center justify-center mx-auto mb-4">
