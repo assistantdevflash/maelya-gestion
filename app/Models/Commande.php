@@ -62,6 +62,15 @@ class Commande extends Model
         'Soir (16h-19h)',
     ];
 
+    /** Motifs proposés au gérant lors d'un refus ou d'une annulation. */
+    public const MOTIFS_ANNULATION = [
+        'Rupture de stock',
+        'Zone non desservie',
+        'Client injoignable',
+        'Demande du client',
+        'Autre',
+    ];
+
     /** Retrait en boutique (click & collect) plutôt que livraison à domicile. */
     public const MODE_RETRAIT = 'retrait';
 

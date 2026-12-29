@@ -42,6 +42,12 @@
                 </div>
                 @endif
                 {{-- Mode de réception : livraison à domicile ou retrait en boutique --}}
+                @if($commande->motif_annulation)
+                <div>
+                    <p class="text-sm font-medium text-gray-500 dark:text-slate-400">Motif {{ $commande->statut === 'refusee' ? 'du refus' : 'de l\'annulation' }}</p>
+                    <p class="text-base font-semibold text-red-600 dark:text-red-400 mt-1">{{ $commande->motif_annulation }}</p>
+                </div>
+                @endif
                 <div>
                     <p class="text-sm font-medium text-gray-500 dark:text-slate-400">Mode de réception</p>
                     <p class="text-base font-semibold mt-1 {{ $commande->estRetrait() ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-900 dark:text-white' }}">
@@ -317,9 +323,23 @@
             </div>
             <div class="card-body space-y-3">
                 @foreach($actions as $action)
-                <form method="POST" action="{{ route('dashboard.boutique.commandes.statut', $commande) }}" data-ajax>
+                @php $demandeMotif = in_array($action['statut'], ['refusee', 'annulee'], true); @endphp
+                <form method="POST" action="{{ route('dashboard.boutique.commandes.statut', $commande) }}" data-ajax class="space-y-2">
                     @csrf
                     <input type="hidden" name="statut" value="{{ $action['statut'] }}">
+                    @if($demandeMotif)
+                    {{-- Un refus / une annulation doit être motivé : le client le verra sur son suivi. --}}
+                    <div class="space-y-2">
+                        <label for="motif-{{ $action['statut'] }}" class="block text-sm font-medium text-gray-700 dark:text-slate-300">Motif du {{ $action['statut'] === 'refusee' ? 'refus' : 'annulation' }} *</label>
+                        <select id="motif-{{ $action['statut'] }}" name="motif" required class="input w-full">
+                            <option value="">Choisir un motif…</option>
+                            @foreach(\App\Models\Commande::MOTIFS_ANNULATION as $motif)
+                            <option value="{{ $motif }}">{{ $motif }}</option>
+                            @endforeach
+                        </select>
+                        <input type="text" name="motif_autre" placeholder="Précisez si « Autre »" maxlength="255" class="input w-full">
+                    </div>
+                    @endif
                     <button type="submit" class="{{ $action['class'] }} w-full">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="{{ $action['icon'] }}"/></svg>
                         {{ $action['label'] }}

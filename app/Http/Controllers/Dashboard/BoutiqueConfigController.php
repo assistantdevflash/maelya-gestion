@@ -41,6 +41,7 @@ class BoutiqueConfigController extends Controller
         $data = $request->validate([
             'boutique_active' => 'boolean',
             'boutique_frais_livraison' => 'nullable|numeric|min:0',
+            'boutique_seuil_livraison_gratuite' => 'nullable|integer|min:0',
             'boutique_delai_livraison' => 'nullable|string|max:255',
             'boutique_conditions' => 'nullable|string|max:5000',
             'boutique_zones_livraison' => 'nullable|array',

@@ -1119,6 +1119,12 @@ class BoutiqueController extends Controller
                 $fraisLivraison = 0;
             }
 
+            // Livraison offerte au-delà du seuil configuré par l'établissement.
+            $seuilOffert = (float) ($institut->boutique_seuil_livraison_gratuite ?? 0);
+            if (! $estRetrait && $seuilOffert > 0 && $sousTotal >= $seuilOffert) {
+                $fraisLivraison = 0;
+            }
+
             // Code promo : revalidé sur le sous-total recalculé en base (jamais
             // sur un montant posté par le navigateur).
             $codeReduction = null;

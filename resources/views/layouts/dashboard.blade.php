@@ -590,6 +590,13 @@
                             <span class="inline-flex items-center justify-center w-4 h-4 text-[9px] font-bold text-white bg-pink-500 rounded-full">{{ $nouvellesCommandes }}</span>
                             @endif
                         </a>
+                        <a href="{{ route('dashboard.boutique.dashboard') }}"
+                           class="sidebar-link text-sm {{ request()->routeIs('dashboard.boutique.dashboard') ? 'active' : '' }}">
+                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                <path d="M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z"/>
+                            </svg>
+                            <span class="flex-1">Tableau de bord boutique</span>
+                        </a>
                         <a href="{{ route('dashboard.boutique.avis.index') }}"
                            class="sidebar-link text-sm {{ request()->routeIs('dashboard.boutique.avis.*') ? 'active' : '' }}">
                             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">

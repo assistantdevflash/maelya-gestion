@@ -129,6 +129,29 @@ class FragmentCommande
         }
     }
 
+    /**
+     * Colonnes du kanban : une liste par statut, sur les commandes en cours.
+     *
+     * @return array<string, mixed>
+     */
+    public static function donneesKanban(Request $request): array
+    {
+        $institutId = session('current_institut_id', auth()->user()->institut_id);
+
+        $statuts = ['nouvelle', 'acceptee', 'en_preparation', 'en_livraison', 'livree'];
+
+        $commandes = Commande::where('institut_id', $institutId)
+            ->whereIn('statut', $statuts)
+            ->orderByDesc('created_at')
+            ->limit(200)
+            ->get()
+            ->groupBy('statut');
+
+        return [
+            'colonnes' => collect($statuts)->mapWithKeys(fn ($statut) => [$statut => $commandes->get($statut, collect())]),
+        ];
+    }
+
     /** @return array<string, mixed> */
     public static function donnees(Commande $commande): array
     {

@@ -117,6 +117,26 @@
                     <span x-text="window.formatFcfa($store.panier.total) + ' F'"></span>
                 </div>
             </div>
+            {{-- Progression vers la livraison offerte (seuil configuré par l'établissement) --}}
+            <template x-if="$store.panier.seuilLivraisonGratuite > 0 && $store.panier.sousTotal > 0">
+                <div class="rounded-xl bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 p-3">
+                    <template x-if="$store.panier.resteLivraisonOfferte > 0">
+                        <div>
+                            <p class="text-xs text-gray-600 dark:text-slate-300">
+                                Plus que <strong x-text="window.formatFcfa($store.panier.resteLivraisonOfferte)"></strong> F pour la livraison offerte
+                            </p>
+                            <div class="h-1.5 bg-gray-200 dark:bg-slate-700 rounded-full mt-2 overflow-hidden">
+                                <div class="h-full rounded-full boutique-bg transition-all"
+                                     :style="`width: ${Math.min(100, Math.round(($store.panier.sousTotal / $store.panier.seuilLivraisonGratuite) * 100))}%`"></div>
+                            </div>
+                        </div>
+                    </template>
+                    <template x-if="$store.panier.resteLivraisonOfferte === 0">
+                        <p class="text-xs font-semibold text-emerald-600 dark:text-emerald-400">Livraison offerte 🎉</p>
+                    </template>
+                </div>
+            </template>
+
             <a href="{{ route('shop.commander.form', $institut->slug) }}"
                class="boutique-btn w-full py-3 rounded-xl font-bold shadow-lg hover:shadow-xl transition-all text-center block">
                 Commander maintenant

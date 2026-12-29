@@ -355,9 +355,12 @@ class CommandeModuleTest extends TestCase
             ->post(route('dashboard.boutique.commandes.statut', $commande), ['statut' => 'acceptee']);
         $this->assertSame(6, $produit->fresh()->stock);
 
-        // Annulation depuis « acceptée »
+        // Annulation depuis « acceptée » (motif obligatoire)
         $this->actingAs($this->admin)
-            ->post(route('dashboard.boutique.commandes.statut', $commande), ['statut' => 'annulee'])
+            ->post(route('dashboard.boutique.commandes.statut', $commande), [
+                'statut' => 'annulee',
+                'motif' => 'Demande du client',
+            ])
             ->assertSessionHas('success');
 
         $this->assertSame(10, $produit->fresh()->stock);

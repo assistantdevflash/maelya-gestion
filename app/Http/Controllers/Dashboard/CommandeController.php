@@ -32,6 +32,51 @@ class CommandeController extends Controller
         return view('dashboard.boutique.commandes.index', FragmentCommande::donneesIndex($request));
     }
 
+    /** Kanban des commandes en cours (glisser une carte = même action serveur). */
+    public function kanban(Request $request)
+    {
+        return view('dashboard.boutique.commandes.kanban', FragmentCommande::donneesKanban($request));
+    }
+
+    /**
+     * Feuille de tournée du jour : commandes à livrer groupées par créneau,
+     * et retraits en boutique à part.
+     */
+    public function tournee(Request $request)
+    {
+        $institutId = session('current_institut_id', auth()->user()->institut_id);
+
+        $date = $request->filled('date')
+            ? \Illuminate\Support\Carbon::parse($request->date)->toDateString()
+            : now()->toDateString();
+
+        $commandes = Commande::where('institut_id', $institutId)
+            ->with(['items'])
+            ->whereIn('statut', ['acceptee', 'en_preparation', 'en_livraison'])
+            ->whereDate('date_livraison_prevue', $date)
+            ->orderBy('creneau_livraison')
+            ->orderBy('created_at')
+            ->get();
+
+        $livraisons = $commandes->filter(fn ($c) => ! $c->estRetrait());
+        $retraits = $commandes->filter(fn ($c) => $c->estRetrait());
+
+        // Une section par plage fixe, plus celles des créneaux non précisés.
+        $parCreneau = collect(Commande::CRENEAUX_LIVRAISON)
+            ->mapWithKeys(fn ($creneau) => [$creneau => $livraisons->where('creneau_livraison', $creneau)->values()]);
+
+        $parCreneau['Non précisé'] = $livraisons
+            ->filter(fn ($c) => blank($c->creneau_livraison))
+            ->values();
+
+        return view('dashboard.boutique.commandes.tournee', [
+            'date' => $date,
+            'parCreneau' => $parCreneau,
+            'retraits' => $retraits->values(),
+            'total' => $commandes->count(),
+        ]);
+    }
+
     /**
      * Invalide les compteurs mis en cache (liste + tableau de bord).
      * Sans cela, les indicateurs restaient faux pendant plusieurs minutes.
@@ -76,6 +121,15 @@ class CommandeController extends Controller
             ]));
         }
 
+        if ($request->input('fragment') === 'kanban') {
+            return response()->json([
+                'ok' => true,
+                'message' => $message,
+                'html' => view('dashboard.boutique.commandes._kanban', FragmentCommande::donneesKanban($request))->render(),
+                'cible' => ['type' => 'commande', 'id' => $commande->id, 'etat' => 'modifiee'],
+            ]);
+        }
+
         return response()->json(FragmentCommande::charge($commande->fresh(), $message));
     }
 
@@ -92,9 +146,25 @@ class CommandeController extends Controller
     {
         $this->authorize('update', $commande);
 
+        // Un refus ou une annulation doit être motivé : le client voit ce motif
+        // sur son suivi, le gérant garde la trace.
+        $motifs = \App\Models\Commande::MOTIFS_ANNULATION;
+
         $data = $request->validate([
             'statut' => 'required|in:nouvelle,acceptee,en_preparation,en_livraison,livree,annulee,refusee',
+            'motif' => 'required_if:statut,refusee,annulee|nullable|string|max:255',
+            'motif_autre' => 'nullable|string|max:255',
+        ], [
+            'motif.required_if' => 'Merci d\'indiquer le motif de ce refus ou de cette annulation.',
         ]);
+
+        $motif = null;
+        if (in_array($data['statut'], ['annulee', 'refusee'], true)) {
+            $motif = trim((string) ($data['motif'] ?? ''));
+            if ($motif === 'Autre') {
+                $motif = trim((string) ($data['motif_autre'] ?? '')) ?: 'Autre';
+            }
+        }
 
         $ancienStatut = $commande->statut;
         $nouveauStatut = $data['statut'];
@@ -121,7 +191,7 @@ class CommandeController extends Controller
                 $this->service->reserverStock($commande);
                 $commande->changerStatut($nouveauStatut);
             } elseif (in_array($nouveauStatut, ['annulee', 'refusee'], true)) {
-                $this->service->annuler($commande, $nouveauStatut, null, 'admin');
+                $this->service->annuler($commande, $nouveauStatut, $motif, 'admin');
             } else {
                 $commande->changerStatut($nouveauStatut);
             }

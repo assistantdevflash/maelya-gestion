@@ -348,6 +348,20 @@
                 </div>
 
                 <div>
+                    <label class="block text-sm font-semibold text-gray-700 dark:text-slate-300 mb-3">Livraison offerte à partir de (FCFA)</label>
+                    <input
+                        type="number"
+                        name="boutique_seuil_livraison_gratuite"
+                        value="{{ old('boutique_seuil_livraison_gratuite', $institut->boutique_seuil_livraison_gratuite) }}"
+                        placeholder="Ex. 25000 (vide = jamais)"
+                        min="0"
+                        step="500"
+                        class="input w-full"
+                    >
+                    <p class="text-xs text-gray-500 dark:text-slate-400 mt-2">La livraison devient gratuite au-delà de ce montant de panier. Laissez vide pour désactiver.</p>
+                </div>
+
+                <div>
                     <label class="block text-sm font-semibold text-gray-700 dark:text-slate-300 mb-3">Délai de livraison</label>
                     <input
                         type="text"

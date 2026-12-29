@@ -495,9 +495,16 @@ Route::middleware(['auth', 'abonnement.actif', 'email.verifie'])->prefix('dashbo
             Route::delete('config/marketing/facebook', [BoutiqueConfigController::class, 'disconnectFacebook'])->name('config.facebook.disconnect');
         });
 
+        // Tableau de bord de la boutique (pilotage propriétaire).
+        Route::middleware('role:admin,gerant')->group(function () {
+            Route::get('/', [\App\Http\Controllers\Dashboard\BoutiqueDashboardController::class, 'index'])->name('dashboard');
+        });
+
         Route::get('commandes', [CommandeController::class, 'index'])->name('commandes.index');
         Route::get('commandes/export', [CommandeController::class, 'export'])->name('commandes.export');
         Route::get('commandes/count-nouvelles', [CommandeController::class, 'countNouvelles'])->name('commandes.count-nouvelles');
+        Route::get('commandes/kanban', [CommandeController::class, 'kanban'])->name('commandes.kanban');
+        Route::get('commandes/tournee', [CommandeController::class, 'tournee'])->name('commandes.tournee');
         Route::get('commandes/{commande}', [CommandeController::class, 'show'])->name('commandes.show');
         Route::get('commandes/{commande}/facture', [CommandeController::class, 'facturePdf'])->name('commandes.facture');
         Route::get('commandes/{commande}/bon-livraison', [CommandeController::class, 'bonLivraison'])->name('commandes.bon-livraison');

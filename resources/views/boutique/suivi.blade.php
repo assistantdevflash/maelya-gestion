@@ -183,6 +183,15 @@
                 @endif
             </div>
 
+            @if(in_array($commande->statut, ['annulee', 'refusee'], true))
+            <div class="border-t dark:border-gray-700 pt-6 mt-6 rounded-xl bg-red-50 dark:bg-red-950/30 p-4">
+                <h3 class="font-semibold text-red-700 dark:text-red-300 mb-1">Commande {{ $commande->statut === 'refusee' ? 'refusée' : 'annulée' }}</h3>
+                @if($commande->motif_annulation)
+                <p class="text-sm text-red-700 dark:text-red-300">Motif : {{ $commande->motif_annulation }}</p>
+                @endif
+            </div>
+            @endif
+
             {{-- Commander à nouveau : mêmes articles, prix et stocks du jour --}}
             @if(in_array($commande->statut, ['livree', 'annulee'], true))
             <div class="border-t dark:border-gray-700 pt-6 mt-6">
