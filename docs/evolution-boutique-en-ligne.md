@@ -241,6 +241,7 @@ export function enregistrerBoutique({ institutId, devise = 'FCFA' }) {
 | 1 | `2027_01_10_100001_add_mode_reception_to_commandes` | `commandes` | `mode_reception` string(20) défaut `livraison` (`livraison`\|`retrait`) ; `client_adresse` `text` → **nullable** (`->nullable()->change()`) ; index `['institut_id', 'date_livraison_prevue', 'creneau_livraison']` |
 | 2 | `2027_01_10_100002_create_avis_produits_table` | `avis_produits` | `id` uuid, `institut_id` FK, `produit_id` FK cascade, `commande_id` uuid nullable, `client_id` uuid nullable, `auteur_nom` string(100), `note` unsignedTinyInteger (1–5), `commentaire` text nullable, `statut` string(20) défaut `en_attente` (`en_attente`\|`publie`\|`refuse`), `reponse_proprietaire` text nullable, `reponse_le` timestamp nullable, `moderateur_id` uuid nullable, `ip_hash` string(64) nullable, timestamps. Index `(produit_id, statut)`, `(institut_id, statut)` |
 | 2 | `2027_01_10_100003_add_promo_to_commandes` | `commandes` + `code_reduction_utilisations` | `commandes.code_reduction_id` uuid nullable FK `codes_reduction` nullOnDelete ; `commandes.code_promo` string(50) nullable ; `commandes.remise` decimal(10,2) défaut 0 ; `code_reduction_utilisations.commande_id` uuid nullable + index |
+| 2 | `2027_02_01_100008_add_avis_demande_le_to_commandes` | `commandes` | `avis_demande_le` timestamp nullable — garde d'envoi unique de la demande d'avis après livraison |
 | 2 | `2027_01_10_100004_create_alertes_stock_table` | `alertes_stock` | `id` uuid, `institut_id` FK, `produit_id` FK cascade, `contact` string(255) (e-mail ou téléphone normalisé), `email` string nullable, `telephone` string(30) nullable, `envoye_le` timestamp nullable, timestamps. Unique `(produit_id, contact)` ; index `(produit_id, envoye_le)` |
 | 3 | `2027_02_01_100001_add_boutique_seuil_livraison_gratuite_to_instituts` | `instituts` | `boutique_seuil_livraison_gratuite` decimal(10,0) nullable (vide = pas de seuil) |
 | 4 | `2027_02_01_100002_add_banniere_to_instituts` | `instituts` | `boutique_banniere_titre` string(120) nullable, `boutique_banniere_texte` string(255) nullable, `boutique_banniere_image` string nullable, `boutique_banniere_lien` string(255) nullable |
@@ -260,6 +261,7 @@ colonnes ajoutées après coup (`Schema::hasColumn` comme le font les migrations
 | 1 | `/shop/{slug}/suggestions?q=` | GET (throttle:60,1) | `shop.suggestions` |
 | 1 | checkout : `mode_reception` (champ POST) | — | — |
 | 2 | `/shop/{slug}/code-promo` | POST (throttle:30,1) | `shop.code-promo` |
+| 2 | `/shop/{slug}/produit/{id}/avis` (lien signé, ouverture préremplie) | GET (signed) | `shop.avis.form` |
 | 2 | `/shop/{slug}/produit/{id}/avis` | POST (throttle:5,1) | `shop.avis.store` |
 | 2 | `/shop/{slug}/produit/{id}/alerte-stock` | POST (throttle:5,1) | `shop.alerte-stock` |
 | 2 | `/shop/{slug}/favoris` + `/shop/{slug}/produits.json?ids[]=` | GET | `shop.favoris`, `shop.produits.json` |
@@ -641,26 +643,43 @@ calculer = $code->calculerRemise($sousTotal)   // respecte type, plafond, minimu
 (HasUuids, BelongsToInstitut, casts, relations `produit`, `commande`, `client`, scope
 `publies()` / `enAttente()`, accessor `etoiles`).
 
-**Dépôt d'un avis (public)** :
-- Sur la fiche produit (`produit.blade.php`) : section « Avis clients » (voir affichage) +
-  formulaire « Laisser un avis » :
-  - champs : `auteur_nom` (requis), `contact` (e-mail ou téléphone, requis), `note` (1–5,
-    requis), `commentaire` (max 1000), `commande_id` (caché, rempli si l'avis vient du lien
-    de suivi), honeypot anti-spam.
+**Parcours de dépôt d'un avis (implémenté)** :
+- **Bouton « Laisser un avis » toujours visible** dans la section « Avis clients » de la
+  fiche produit → `?avis=1#avis`. Le formulaire n'est rendu qu'avec ce paramètre (`avis=1`),
+  il reste donc masqué tant que le visiteur n'ouvre pas le formulaire.
+- **Depuis le suivi d'une commande livrée** (`suivi.blade.php`) : lien « Donner mon avis »
+  par produit → `GET /shop/{slug}/produit/{id}/avis?commande={id}` (route **signée**
+  `shop.avis.form`, `BoutiqueController::formulaireAvis`) : vérifie que la commande
+  appartient à la boutique, est `livree` et contient le produit, mémorise le contact en
+  session (`avis_prefill_{institut}_{produit}`), puis redirige vers la fiche produit
+  `?avis=1#avis` avec le formulaire **prérempli** (nom, contact, `commande_id` caché).
+  Lien non signé → 403 ; commande non livrée → message d'erreur générique.
+- **E-mail « Comment s'est passé votre achat ? »** (`DemandeAvisProduitClient`, gabarit
+  `emails/commande/demande-avis-client.blade.php`) envoyé **une seule fois** quand la
+  commande passe en `livree` : dashboard (`CommandeController::updateStatut`) et livraison
+  restaurant (`RestaurantEnLigneService::avancerJusqua`). Chaque produit commandé porte un
+  bouton « Noter : {produit} » vers le lien signé `shop.avis.form`, plus un lien vers le
+  suivi. Garde : `commandes.avis_demande_le` + `App\Services\DemandeAvisService::envoyerSiLivre()`
+  (jamais bloquant : échec SMTP journalisé, e-mail marqué comme envoyé).
+- **Préremplissage de confort** : quand le client est connecté par lien magique
+  (`boutique_client_{institut}` en session), la fiche produit ouverte avec `?avis=1`
+  préremplit nom (prénom + nom) et contact (e-mail sinon téléphone). Le lien signé du
+  suivi reste prioritaire. Le serveur revalide toujours au dépôt.
+- Formulaire : `auteur_nom` (requis), `contact` (e-mail ou téléphone, requis), `note`
+  (1–5, requis), `commentaire` (max 1000), `commande_id` (caché, rempli par le lien signé),
+  honeypot anti-spam.
   - `POST /shop/{slug}/produit/{id}/avis` (throttle:5,1) : vérifie qu'il existe une
     **commande livrée** (`statut = livree`) de cet institut contenant ce produit
     (`commande_items.produit_id`) dont le `client_email` / `client_telephone` correspond au
     contact (même comparaison que `commandesPourContact` : 8 derniers chiffres du téléphone).
     Sinon → message générique « Seuls les clients ayant acheté ce produit peuvent laisser
-    un avis » (422 ou message).
+    un avis ».
   - Création en `statut = en_attente`, `ip_hash = hash('sha256', ip + produit_id)`, message
     « Merci ! Votre avis sera publié après validation par l'établissement. » (toast).
   - Un seul avis par commande/produit : si un avis existe déjà pour ce `commande_id` +
     `produit_id` → refus doux.
-- Depuis la page de suivi (`suivi.blade.php`) : lien « Donner mon avis » par produit livré
-  → fiche produit `?avis=1#avis` (préremplit le formulaire si le contact est connu dans
-  l'URL signée, ou laisse le formulaire simple).
-- Sans commande livrée : le formulaire n'est pas affiché (message informatif).
+- Sans commande livrée : le dépôt reste refusé côté serveur (le formulaire est visible, le
+  contrôle est la vérification du contact).
 
 **Affichage public** :
 - Fiche produit : note moyenne (`★ 4,5`), nombre d'avis publiés, liste des 5 plus récents

@@ -121,7 +121,7 @@
                                 <p class="font-medium">{{ $item->nom_snapshot }}</p>
                                 <p class="text-sm text-gray-500">Quantité : {{ $item->quantite }}</p>
                                 @if($commande->statut === 'livree' && $item->produit_id)
-                                <a href="{{ route('shop.produit', ['slug' => $institut->slug, 'id' => $item->produit_id]) }}?avis=1#avis"
+                                <a href="{{ \Illuminate\Support\Facades\URL::signedRoute('shop.avis.form', ['slug' => $institut->slug, 'id' => $item->produit_id, 'commande' => $commande->id]) }}#avis"
                                    class="text-xs font-semibold boutique-accent underline">Donner mon avis</a>
                                 @endif
                             </div>

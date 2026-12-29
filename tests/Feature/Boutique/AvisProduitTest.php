@@ -2,15 +2,19 @@
 
 namespace Tests\Feature\Boutique;
 
+use App\Mail\DemandeAvisProduitClient;
 use App\Models\Abonnement;
 use App\Models\AvisProduit;
 use App\Models\CategorieProduit;
+use App\Models\Client;
 use App\Models\Commande;
 use App\Models\PlanAbonnement;
 use App\Models\Produit;
 use App\Models\User;
+use App\Services\DemandeAvisService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
@@ -236,7 +240,7 @@ class AvisProduitTest extends TestCase
         $this->assertSame(1, AvisProduit::withoutGlobalScopes()->count());
     }
 
-    public function test_le_formulaire_d_avis_est_propose_par_le_lien_de_suivi(): void
+    public function test_le_bouton_d_avis_est_toujours_visible_et_ouvre_le_formulaire(): void
     {
         $commande = $this->commandeLivree();
 
@@ -245,18 +249,136 @@ class AvisProduitTest extends TestCase
             'id' => $this->produit->id,
         ]);
 
-        $this->get($url)->assertOk()->assertDontSee('Laisser un avis');
+        // Le bouton est proposé à tous ; le formulaire ne s'affiche qu'avec ?avis=1.
+        $this->get($url)
+            ->assertOk()
+            ->assertSee('Laisser un avis')
+            ->assertDontSee('name="site_web"', false);
 
         $this->get($url.'?avis=1')
             ->assertOk()
             ->assertSee('Laisser un avis')
             ->assertSee('name="site_web"', false);
 
-        // Le lien est aussi présent sur le suivi d'une commande livrée
+        // Le suivi d'une commande livrée porte le lien signé vers le formulaire
         $this->get(URL::signedRoute('shop.suivi', [
             'slug' => $this->owner->institut->slug,
             'numero' => $commande->numero,
         ]))->assertOk()->assertSee('Donner mon avis');
+    }
+
+    public function test_le_lien_signe_du_suivi_prefill_le_formulaire(): void
+    {
+        $commande = $this->commandeLivree();
+
+        $lien = URL::signedRoute('shop.avis.form', [
+            'slug' => $this->owner->institut->slug,
+            'id' => $this->produit->id,
+            'commande' => $commande->id,
+        ]);
+
+        $this->get($lien)
+            ->assertRedirect(route('shop.produit', [
+                'slug' => $this->owner->institut->slug,
+                'id' => $this->produit->id,
+            ]).'?avis=1#avis');
+
+        $this->get(route('shop.produit', [
+            'slug' => $this->owner->institut->slug,
+            'id' => $this->produit->id,
+        ]).'?avis=1')
+            ->assertOk()
+            ->assertSee('value="awa@example.com"', false)
+            ->assertSee('value="Awa Cliente"', false)
+            ->assertSee('name="commande_id"', false);
+
+        // Le contact prérempli suffit : l'avis est accepté
+        $this->deposer(['auteur_nom' => 'Awa Cliente', 'commande_id' => $commande->id])
+            ->assertSessionMissing('error')
+            ->assertSessionHas('success');
+    }
+
+    public function test_un_lien_d_avis_non_signe_est_refuse(): void
+    {
+        $commande = $this->commandeLivree();
+
+        $this->get(route('shop.avis.form', [
+            'slug' => $this->owner->institut->slug,
+            'id' => $this->produit->id,
+            'commande' => $commande->id,
+        ]))->assertForbidden();
+    }
+
+    public function test_un_lien_signe_sans_commande_livree_ne_prefill_rien(): void
+    {
+        $commande = $this->commandeLivree(false);
+
+        $lien = URL::signedRoute('shop.avis.form', [
+            'slug' => $this->owner->institut->slug,
+            'id' => $this->produit->id,
+            'commande' => $commande->id,
+        ]);
+
+        $this->get($lien)
+            ->assertRedirect(route('shop.produit', [
+                'slug' => $this->owner->institut->slug,
+                'id' => $this->produit->id,
+            ]))
+            ->assertSessionHas('error', 'Seuls les clients ayant acheté ce produit peuvent laisser un avis.');
+    }
+
+    public function test_le_compte_client_connecte_prefill_le_formulaire(): void
+    {
+        $client = Client::create([
+            'institut_id' => $this->owner->institut->id,
+            'type_client' => 'personne_physique',
+            'prenom' => 'Awa',
+            'nom' => 'Cliente',
+            'email' => 'awa@example.com',
+            'telephone' => '0701020304',
+        ]);
+
+        $this->withSession(['boutique_client_'.$this->owner->institut->id => $client->id])
+            ->get(route('shop.produit', [
+                'slug' => $this->owner->institut->slug,
+                'id' => $this->produit->id,
+            ]).'?avis=1')
+            ->assertOk()
+            ->assertSee('value="awa@example.com"', false)
+            ->assertSee('value="Awa Cliente"', false);
+    }
+
+    public function test_la_demande_d_avis_part_une_seule_fois_a_la_livraison(): void
+    {
+        Mail::fake();
+        $commande = $this->commandeLivree(false);
+        $commande->update(['statut' => 'en_livraison']);
+
+        $this->actingAs($this->owner)
+            ->post(route('dashboard.boutique.commandes.statut', $commande), ['statut' => 'livree'])
+            ->assertSessionHas('success');
+
+        Mail::assertSent(DemandeAvisProduitClient::class, 1);
+        Mail::assertSent(DemandeAvisProduitClient::class, function ($mail) {
+            return $mail->hasTo('awa@example.com')
+                && str_contains($mail->render(), 'Noter : Huile de coco');
+        });
+
+        $this->assertNotNull($commande->fresh()->avis_demande_le);
+
+        // Un second appel au service ne renvoie rien
+        $this->assertFalse(app(DemandeAvisService::class)->envoyerSiLivre($commande->fresh()));
+        Mail::assertSent(DemandeAvisProduitClient::class, 1);
+    }
+
+    public function test_aucune_demande_d_avis_pour_une_commande_non_livree(): void
+    {
+        Mail::fake();
+        $commande = $this->commandeLivree(false);
+
+        $this->assertFalse(app(DemandeAvisService::class)->envoyerSiLivre($commande));
+        Mail::assertNotSent(DemandeAvisProduitClient::class);
+        $this->assertNull($commande->fresh()->avis_demande_le);
     }
 
     public function test_la_liste_de_moderation_classe_les_avis_par_statut(): void

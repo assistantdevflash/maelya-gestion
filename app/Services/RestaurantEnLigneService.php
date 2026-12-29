@@ -377,6 +377,12 @@ class RestaurantEnLigneService
             $commande->changerStatut($suivant);
             $commande->refresh();
         }
+
+        // Commande livrée depuis le restaurant : même demande d'avis que la
+        // livraison faite depuis la boutique (un seul envoi).
+        if ($commande->statut === 'livree') {
+            app(\App\Services\DemandeAvisService::class)->envoyerSiLivre($commande);
+        }
     }
 
     /**

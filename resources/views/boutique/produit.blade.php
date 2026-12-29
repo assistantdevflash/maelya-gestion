@@ -398,12 +398,12 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                         <label for="avis-nom" class="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">Votre nom *</label>
-                        <input id="avis-nom" type="text" name="auteur_nom" value="{{ old('auteur_nom') }}" required
+                        <input id="avis-nom" type="text" name="auteur_nom" value="{{ old('auteur_nom', $avisPrefill['nom'] ?? '') }}" required
                                class="form-input w-full">
                     </div>
                     <div>
                         <label for="avis-contact" class="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">E-mail ou téléphone de la commande *</label>
-                        <input id="avis-contact" type="text" name="contact" value="{{ old('contact') }}" required
+                        <input id="avis-contact" type="text" name="contact" value="{{ old('contact', $avisPrefill['contact'] ?? '') }}" required
                                class="form-input w-full">
                     </div>
                 </div>
@@ -423,6 +423,10 @@
                               class="form-textarea w-full">{{ old('commentaire') }}</textarea>
                 </div>
 
+                @if(! empty($avisPrefill['commande_id']))
+                <input type="hidden" name="commande_id" value="{{ $avisPrefill['commande_id'] }}">
+                @endif
+
                 {{-- Honeypot : un humain laisse ce champ vide. --}}
                 <input type="text" name="site_web" tabindex="-1" autocomplete="off" class="hidden" aria-hidden="true">
 
@@ -430,15 +434,22 @@
                     Envoyer mon avis
                 </button>
                 <p class="text-xs text-gray-500 dark:text-slate-400">
-                    Votre avis est publié après validation par l'établissement.
+                    Réservé aux clients ayant une commande livrée de ce produit (indiquez l'e-mail ou le
+                    téléphone utilisé lors de la commande). Votre avis est publié après validation par l'établissement.
                 </p>
             </form>
             @else
-            <p class="mt-4 text-sm text-gray-500 dark:text-slate-400">
-                Vous avez commandé ce produit ?
-                <a href="{{ route('shop.commandes.form', $institut->slug) }}" class="underline boutique-accent">Retrouvez votre commande</a>
-                pour laisser un avis.
-            </p>
+            <div class="mt-6 flex flex-wrap items-center gap-3">
+                <a href="{{ route('shop.produit', ['slug' => $institut->slug, 'id' => $produit->id]) }}?avis=1#avis"
+                   class="boutique-btn px-5 py-3 rounded-xl font-semibold shadow-sm">
+                    Laisser un avis
+                </a>
+                <p class="text-sm text-gray-500 dark:text-slate-400">
+                    Vous avez commandé ce produit ?
+                    <a href="{{ route('shop.commandes.form', $institut->slug) }}" class="underline boutique-accent">Retrouvez votre commande</a>
+                    pour retrouver ce produit.
+                </p>
+            </div>
             @endif
         </section>
 

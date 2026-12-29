@@ -125,6 +125,12 @@ Route::prefix('shop')->name('shop.')->group(function () {
         ->middleware('signed')
         ->name('recommander');
 
+    // Formulaire d'avis prérempli, atteint depuis le suivi d'une commande
+    // livrée : le lien est signé (le numéro de commande est devinable).
+    Route::get('/{slug}/produit/{id}/avis', [BoutiqueController::class, 'formulaireAvis'])
+        ->middleware('signed')
+        ->name('avis.form');
+
     // Avis produit (modération a priori) : seuls les clients ayant une
     // commande livrée du produit peuvent déposer un avis.
     Route::post('/{slug}/produit/{id}/avis', [BoutiqueController::class, 'storeAvis'])

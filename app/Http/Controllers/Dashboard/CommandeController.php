@@ -215,6 +215,11 @@ class CommandeController extends Controller
             \Log::error('Erreur envoi email statut commande: ' . $e->getMessage());
         }
 
+        // Commande livrée : demande d'avis produit (un seul envoi).
+        if ($nouveauStatut === 'livree') {
+            app(\App\Services\DemandeAvisService::class)->envoyerSiLivre($commande->fresh());
+        }
+
         $this->oublierCaches($commande->institut_id);
 
         return $this->repondre($request, $commande, 'Statut de la commande mis à jour avec succès.');

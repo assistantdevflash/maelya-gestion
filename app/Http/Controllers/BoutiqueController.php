@@ -408,6 +408,7 @@ class BoutiqueController extends Controller
             'nbAvis' => $nbAvis,
             'noteMoyenne' => $noteMoyenne,
             'formulaireAvis' => $request->boolean('avis'),
+            'avisPrefill' => $this->prefillAvis($institut, $produit, $request->boolean('avis')),
             'paiementEnLigne' => $this->moyenPaiementEnLigne() !== null,
             'aZonesLivraison' => $zonesLivraison !== [],
             'ogTitle' => $produit->nom . ' - ' . $institut->nom,
@@ -697,9 +698,97 @@ class BoutiqueController extends Controller
             'ip_hash'     => hash('sha256', $request->ip() . '|' . $produit->id),
         ]);
 
+        session()->forget($this->clePrefillAvis($institut, $produit->id));
+
         return redirect()
             ->to(route('shop.produit', ['slug' => $institut->slug, 'id' => $produit->id]) . '#avis')
             ->with('success', 'Merci ! Votre avis sera publié après validation par l\'établissement.');
+    }
+
+    /**
+     * Formulaire d'avis prérempli depuis le suivi d'une commande livrée.
+     *
+     * Lien signé : on vérifie que la commande appartient bien à cette boutique,
+     * qu'elle est livrée et qu'elle contient le produit, puis on mémorise le
+     * contact du client pour préremplir le formulaire (le serveur revalide au
+     * dépôt, le préremplissage n'est qu'un confort).
+     */
+    public function formulaireAvis(Request $request, string $slug, string $id)
+    {
+        $institut = Institut::where('slug', $slug)->firstOrFail();
+
+        $this->verifierAcces($institut);
+
+        $produit = $this->produitsBoutique($institut, false)->where('produits.id', $id)->first()
+            ?: $this->produitsBoutique($institut, false)->where('produits.slug', $id)->first();
+
+        $commande = $produit
+            ? Commande::withoutGlobalScope(InstitutScope::class)
+                ->where('institut_id', $institut->id)
+                ->where('id', (string) $request->query('commande'))
+                ->where('statut', 'livree')
+                ->whereHas('items', fn ($q) => $q->where('produit_id', $produit->id))
+                ->first()
+            : null;
+
+        if (! $produit || ! $commande) {
+            return redirect()
+                ->route('shop.produit', ['slug' => $institut->slug, 'id' => $id])
+                ->with('error', 'Seuls les clients ayant acheté ce produit peuvent laisser un avis.');
+        }
+
+        $contact = $commande->client_email ?: $commande->client_telephone;
+
+        if ($contact) {
+            session()->put($this->clePrefillAvis($institut, $produit->id), [
+                'commande_id' => $commande->id,
+                'nom' => trim(($commande->client_prenom ?? '') . ' ' . ($commande->client_nom ?? '')),
+                'contact' => $contact,
+            ]);
+        }
+
+        return redirect()
+            ->to(route('shop.produit', ['slug' => $institut->slug, 'id' => $produit->id]) . '?avis=1#avis');
+    }
+
+    /** Clé de session du préremplissage d'avis (une par produit). */
+    private function clePrefillAvis(Institut $institut, string $produitId): string
+    {
+        return 'avis_prefill_' . $institut->id . '_' . $produitId;
+    }
+
+    /**
+     * Valeurs de préremplissage du formulaire d'avis : la commande du lien
+     * signé sinon le compte client connecté par lien magique.
+     */
+    private function prefillAvis(Institut $institut, Produit $produit, bool $formulaireAvis): array
+    {
+        if (! $formulaireAvis) {
+            return [];
+        }
+
+        $prefill = session()->get($this->clePrefillAvis($institut, $produit->id));
+
+        if (is_array($prefill) && ! empty($prefill['contact'])) {
+            return $prefill;
+        }
+
+        $client = $this->clientConnecte($institut);
+
+        if (! $client) {
+            return [];
+        }
+
+        $contact = $client->email ?: $client->telephone;
+
+        if (! $contact) {
+            return [];
+        }
+
+        return [
+            'nom' => trim(($client->prenom ?? '') . ' ' . ($client->nom ?? '')),
+            'contact' => $contact,
+        ];
     }
 
     /** Client connecté par lien magique pour cette boutique (session). */
