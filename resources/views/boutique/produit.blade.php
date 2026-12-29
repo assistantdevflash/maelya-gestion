@@ -388,9 +388,13 @@
             @endif
 
             {{-- Formulaire : accessible depuis le lien « Donner mon avis » du suivi
-                 de commande (`?avis=1`). La commande livrée est vérifiée côté serveur. --}}
+                 de commande (`?avis=1`). La commande livrée est vérifiée côté serveur.
+                 Envoyé en AJAX (`formulaireAvis()`), avec repli POST classique sans JS. --}}
             @if($formulaireAvis ?? false)
+            <div x-data="formulaireAvis()">
             <form method="POST" action="{{ route('shop.avis.store', ['slug' => $institut->slug, 'id' => $produit->id]) }}"
+                  @submit.prevent="soumettre($event)"
+                  x-show="! envoye"
                   class="mt-6 bg-white dark:bg-slate-800 rounded-2xl border border-gray-200 dark:border-slate-700 p-5 space-y-4">
                 @csrf
                 <h3 class="font-semibold text-gray-900 dark:text-white">Laisser un avis</h3>
@@ -430,7 +434,16 @@
                 {{-- Honeypot : un humain laisse ce champ vide. --}}
                 <input type="text" name="site_web" tabindex="-1" autocomplete="off" class="hidden" aria-hidden="true">
 
-                <button type="submit" class="boutique-btn px-5 py-3 rounded-xl font-semibold shadow-sm">
+                <div x-show="erreurs.length" x-cloak
+                     class="text-sm font-medium text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 rounded-xl px-4 py-3 space-y-1"
+                     role="alert">
+                    <template x-for="(erreur, i) in erreurs" :key="i">
+                        <p x-text="erreur"></p>
+                    </template>
+                </div>
+
+                <button type="submit" :disabled="envoi" :class="{ 'btn-chargement': envoi }"
+                        class="boutique-btn px-5 py-3 rounded-xl font-semibold shadow-sm disabled:opacity-70">
                     Envoyer mon avis
                 </button>
                 <p class="text-xs text-gray-500 dark:text-slate-400">
@@ -438,6 +451,16 @@
                     téléphone utilisé lors de la commande). Votre avis est publié après validation par l'établissement.
                 </p>
             </form>
+
+            {{-- Confirmation affichée sans rechargement après l'envoi AJAX. --}}
+            <div x-show="envoye" x-cloak
+                 class="mt-6 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-2xl px-5 py-4">
+                <p class="font-semibold text-emerald-800 dark:text-emerald-200">Merci ! Votre avis sera publié après validation par l'établissement.</p>
+                <p class="text-sm text-emerald-700 dark:text-emerald-300 mt-1">
+                    Il apparaîtra sur cette page dès son approbation.
+                </p>
+            </div>
+            </div>
             @else
             <div class="mt-6 flex flex-wrap items-center gap-3">
                 <a href="{{ route('shop.produit', ['slug' => $institut->slug, 'id' => $produit->id]) }}?avis=1#avis"
@@ -554,6 +577,63 @@
             'featured'         => $produit->featured ? true : false,
         ];
     @endphp
+    /**
+     * Dépôt d'un avis produit en AJAX : pas de rechargement de la fiche.
+     * Succès -> confirmation en place + toast ; refus -> messages sous le
+     * formulaire + toast. Le serveur reste seul juge (commande livrée, contact).
+     */
+    function formulaireAvis() {
+        return {
+            envoi: false,
+            envoye: false,
+            erreurs: [],
+
+            async soumettre(evenement) {
+                if (this.envoi) return;
+                this.envoi = true;
+                this.erreurs = [];
+
+                const formulaire = evenement.target;
+                // Le layout public n'a pas de <meta name="csrf-token"> : le jeton
+                // vient du champ caché `@csrf` du formulaire lui-même.
+                const jeton = formulaire.querySelector('input[name="_token"]')?.value
+                    || document.querySelector('meta[name="csrf-token"]')?.content
+                    || '';
+
+                try {
+                    const reponse = await fetch(formulaire.action, {
+                        method: 'POST',
+                        body: new FormData(formulaire),
+                        headers: {
+                            'Accept': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest',
+                            'X-CSRF-TOKEN': jeton,
+                        },
+                        credentials: 'same-origin',
+                    });
+
+                    const data = await reponse.json().catch(() => ({}));
+
+                    if (! reponse.ok || data.ok === false) {
+                        const messages = data.errors ? Object.values(data.errors).flat() : [];
+                        this.erreurs = messages.length ? messages : [data.message || 'Impossible d\'envoyer votre avis. Réessayez.'];
+
+                        window.boutiqueToast(this.erreurs[0], 'error');
+                        return;
+                    }
+
+                    this.envoye = true;
+                    window.boutiqueToast(data.message || 'Merci ! Votre avis sera publié après validation par l\'établissement.');
+                } catch (e) {
+                    this.erreurs = ['Connexion perdue. Vérifiez votre réseau puis réessayez.'];
+                    window.boutiqueToast(this.erreurs[0], 'error');
+                } finally {
+                    this.envoi = false;
+                }
+            },
+        };
+    }
+
     function ficheProduit() {
         return {
             quantite: 1,

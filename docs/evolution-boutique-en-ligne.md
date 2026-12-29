@@ -668,6 +668,12 @@ calculer = $code->calculerRemise($sousTotal)   // respecte type, plafond, minimu
 - Formulaire : `auteur_nom` (requis), `contact` (e-mail ou téléphone, requis), `note`
   (1–5, requis), `commentaire` (max 1000), `commande_id` (caché, rempli par le lien signé),
   honeypot anti-spam.
+  - **Envoi AJAX** (`formulaireAvis()` en Alpine, `produit.blade.php`) : `fetch` sur la même
+    route avec `Accept: application/json` ; la page n'est pas rechargée. Succès →
+    `{ ok: true, message }` : le formulaire disparaît, un bloc de confirmation s'affiche en
+    place et le message part en toast (`window.boutiqueToast`). Refus / validation →
+    `{ ok: false, message, errors }` en 422 : messages listés sous le formulaire + toast.
+    Repli POST classique (redirection + message de session) quand JS est désactivé.
   - `POST /shop/{slug}/produit/{id}/avis` (throttle:5,1) : vérifie qu'il existe une
     **commande livrée** (`statut = livree`) de cet institut contenant ce produit
     (`commande_items.produit_id`) dont le `client_email` / `client_telephone` correspond au

@@ -381,6 +381,72 @@ class AvisProduitTest extends TestCase
         $this->assertNull($commande->fresh()->avis_demande_le);
     }
 
+    public function test_le_depot_d_avis_en_ajax_repond_en_json_sans_redirection(): void
+    {
+        $this->commandeLivree();
+
+        $reponse = $this->postJson(route('shop.avis.store', [
+            'slug' => $this->owner->institut->slug,
+            'id' => $this->produit->id,
+        ]), [
+            'auteur_nom' => 'Awa Cliente',
+            'contact' => 'awa@example.com',
+            'note' => 4,
+            'commentaire' => 'Bien reçu, merci.',
+        ]);
+
+        $reponse->assertOk()->assertJson([
+            'ok' => true,
+            'message' => 'Merci ! Votre avis sera publié après validation par l\'établissement.',
+        ]);
+
+        $this->assertSame(AvisProduit::STATUT_EN_ATTENTE, AvisProduit::withoutGlobalScopes()->firstOrFail()->statut);
+    }
+
+    public function test_un_refus_en_ajax_repond_422_avec_le_message(): void
+    {
+        $this->postJson(route('shop.avis.store', [
+            'slug' => $this->owner->institut->slug,
+            'id' => $this->produit->id,
+        ]), [
+            'auteur_nom' => 'Awa Cliente',
+            'contact' => 'awa@example.com',
+            'note' => 5,
+        ])->assertStatus(422)->assertJson([
+            'ok' => false,
+            'message' => 'Seuls les clients ayant acheté ce produit peuvent laisser un avis.',
+        ]);
+
+        $this->assertSame(0, AvisProduit::withoutGlobalScopes()->count());
+    }
+
+    public function test_un_avis_en_ajax_invalide_renvoie_les_erreurs_par_champ(): void
+    {
+        $this->commandeLivree();
+
+        $this->postJson(route('shop.avis.store', [
+            'slug' => $this->owner->institut->slug,
+            'id' => $this->produit->id,
+        ]), [
+            'contact' => 'awa@example.com',
+            'note' => 9,
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['auteur_nom', 'note'])
+            ->assertJson(['ok' => false]);
+    }
+
+    public function test_le_formulaire_d_avis_est_branche_en_ajax(): void
+    {
+        $this->get(route('shop.produit', [
+            'slug' => $this->owner->institut->slug,
+            'id' => $this->produit->id,
+        ]).'?avis=1')
+            ->assertOk()
+            ->assertSee('x-data="formulaireAvis()"', false)
+            ->assertSee('@submit.prevent="soumettre($event)"', false)
+            ->assertSee('x-show="envoye"', false);
+    }
+
     public function test_la_liste_de_moderation_classe_les_avis_par_statut(): void
     {
         $this->commandeLivree();

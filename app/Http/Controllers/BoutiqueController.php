@@ -632,24 +632,40 @@ class BoutiqueController extends Controller
         $institut = Institut::where('slug', $slug)->firstOrFail();
 
         if (! $this->boutiqueAccessible($institut)) {
-            return back()->with('error', 'Cette boutique n\'est pas disponible.');
+            return $this->refusAvis($request, 'Cette boutique n\'est pas disponible.');
         }
 
         $produit = $this->produitsBoutique($institut, false)->where('produits.id', $id)->first();
 
         if (! $produit) {
-            return back()->with('error', 'Produit introuvable.');
+            return $this->refusAvis($request, 'Produit introuvable.');
         }
 
-        $data = $request->validate([
-            'auteur_nom'  => 'required|string|max:100',
-            'contact'     => 'required|string|max:255',
-            'note'        => 'required|integer|min:1|max:5',
-            'commentaire' => 'nullable|string|max:1000',
-            'commande_id' => 'nullable|uuid',
-            // Honeypot : un humain laisse ce champ vide.
-            'site_web'    => 'nullable|string|max:0',
-        ]);
+        try {
+            $data = $request->validate([
+                'auteur_nom'  => 'required|string|max:100',
+                'contact'     => 'required|string|max:255',
+                'note'        => 'required|integer|min:1|max:5',
+                'commentaire' => 'nullable|string|max:1000',
+                'commande_id' => 'nullable|uuid',
+                // Honeypot : un humain laisse ce champ vide.
+                'site_web'    => 'nullable|string|max:0',
+            ]);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            // L'AJAX attend `{ ok: false, message, errors }` comme les autres
+            // formulaires de la boutique : on complète la réponse de validation.
+            if ($request->expectsJson()) {
+                $erreurs = $e->errors();
+
+                return response()->json([
+                    'ok' => false,
+                    'message' => collect($erreurs)->flatten()->first(),
+                    'errors' => $erreurs,
+                ], 422);
+            }
+
+            throw $e;
+        }
 
         $contact = trim((string) $data['contact']);
         $chiffres = preg_replace('/\D+/', '', $contact);
@@ -671,9 +687,7 @@ class BoutiqueController extends Controller
             ->first();
 
         if (! $commande) {
-            return back()
-                ->withInput()
-                ->with('error', 'Seuls les clients ayant acheté ce produit peuvent laisser un avis.');
+            return $this->refusAvis($request, 'Seuls les clients ayant acheté ce produit peuvent laisser un avis.');
         }
 
         // Un seul avis par commande et par produit.
@@ -683,7 +697,7 @@ class BoutiqueController extends Controller
             ->exists();
 
         if ($dejaVu) {
-            return back()->with('error', 'Vous avez déjà laissé un avis sur ce produit.');
+            return $this->refusAvis($request, 'Vous avez déjà laissé un avis sur ce produit.');
         }
 
         \App\Models\AvisProduit::create([
@@ -700,9 +714,26 @@ class BoutiqueController extends Controller
 
         session()->forget($this->clePrefillAvis($institut, $produit->id));
 
+        $message = 'Merci ! Votre avis sera publié après validation par l\'établissement.';
+
+        // Réponse AJAX : pas de rechargement de la fiche, le message part en toast.
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => true, 'message' => $message]);
+        }
+
         return redirect()
             ->to(route('shop.produit', ['slug' => $institut->slug, 'id' => $produit->id]) . '#avis')
-            ->with('success', 'Merci ! Votre avis sera publié après validation par l\'établissement.');
+            ->with('success', $message);
+    }
+
+    /** Refus du dépôt d'avis : JSON 422 pour l'AJAX, redirection avec message sinon. */
+    private function refusAvis(Request $request, string $message)
+    {
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => false, 'message' => $message], 422);
+        }
+
+        return back()->withInput()->with('error', $message);
     }
 
     /**
