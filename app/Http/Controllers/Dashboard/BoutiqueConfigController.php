@@ -48,6 +48,10 @@ class BoutiqueConfigController extends Controller
             'boutique_banniere_texte' => 'nullable|string|max:255',
             // Colonnes `text` : une URL d'image ou un lien peut être long.
             'boutique_banniere_image' => 'nullable|string|max:2048',
+            // Image choisie sur l'appareil (ordinateur, téléphone) : prioritaire
+            // sur le champ « chemin ou adresse ».
+            'boutique_banniere_image_fichier' => ['nullable', 'image', 'max:4096'],
+            'boutique_banniere_supprimer_image' => 'nullable|boolean',
             'boutique_banniere_lien' => 'nullable|string|max:2048',
             'boutique_zones_livraison' => 'nullable|array',
             'boutique_zones_livraison.*.nom' => 'required|string|max:100',
@@ -58,7 +62,34 @@ class BoutiqueConfigController extends Controller
         // Si boutique_active n'est pas dans la requête, c'est false
         $data['boutique_active'] = $request->has('boutique_active');
 
+        // Image de la bannière : le fichier téléversé l'emporte sur l'adresse
+        // saisie ; la case « retirer » vide l'image.
+        $ancienneImage = $institut->boutique_banniere_image;
+
+        if ($request->hasFile('boutique_banniere_image_fichier')) {
+            $data['boutique_banniere_image'] = $request->file('boutique_banniere_image_fichier')
+                ->store('bannieres', 'public');
+        } elseif ($request->boolean('boutique_banniere_supprimer_image')) {
+            $data['boutique_banniere_image'] = null;
+        } elseif (filled($data['boutique_banniere_image'] ?? null)) {
+            $data['boutique_banniere_image'] = trim($data['boutique_banniere_image']);
+        } else {
+            // Champ « adresse » laissé vide : l'image déjà enregistrée (fichier
+            // stocké sur la boutique) est conservée.
+            $data['boutique_banniere_image'] = $ancienneImage;
+        }
+
+        unset($data['boutique_banniere_image_fichier'], $data['boutique_banniere_supprimer_image']);
+
         $institut->update($data);
+
+        // L'ancien fichier stocké est supprimé dès qu'il est remplacé ou retiré
+        // (une adresse distante n'est évidemment pas touchée).
+        if (filled($ancienneImage)
+            && $ancienneImage !== $institut->boutique_banniere_image
+            && ! preg_match('#^https?://#i', $ancienneImage)) {
+            \Illuminate\Support\Facades\Storage::disk('public')->delete($ancienneImage);
+        }
 
         // Vider le cache des produits de la boutique
         Cache::forget("boutique_{$institut->id}_produits");

@@ -276,7 +276,7 @@
     </div>
     @else
 
-    <form method="POST" action="{{ route('dashboard.boutique.config.update') }}" class="space-y-8">
+    <form method="POST" action="{{ route('dashboard.boutique.config.update') }}" enctype="multipart/form-data" class="space-y-8">
         @csrf
 
         {{-- Activation --}}
@@ -429,11 +429,63 @@
                            value="{{ old('boutique_banniere_texte', $institut->boutique_banniere_texte) }}"
                            class="input w-full" placeholder="Jusqu'à dimanche seulement">
                 </div>
-                <div>
-                    <label class="block text-sm font-semibold text-gray-700 dark:text-slate-300 mb-2">Image (chemin ou adresse)</label>
-                    <input type="text" name="boutique_banniere_image" maxlength="2048"
-                           value="{{ old('boutique_banniere_image', $institut->boutique_banniere_image) }}"
-                           class="input w-full" placeholder="bannieres/promo.jpg ou https://…">
+                {{-- Image : fichier choisi sur l'appareil (ordinateur, téléphone)
+                     ou adresse d'une image en ligne. --}}
+                <div class="sm:col-span-2 space-y-3"
+                     x-data="{ apercu: null }">
+                    <label for="banniere-fichier" class="block text-sm font-semibold text-gray-700 dark:text-slate-300">
+                        Image depuis votre appareil
+                    </label>
+                    <input id="banniere-fichier" type="file" name="boutique_banniere_image_fichier"
+                           accept="image/png,image/jpeg,image/webp"
+                           @change="apercu = $event.target.files && $event.target.files[0] ? URL.createObjectURL($event.target.files[0]) : null"
+                           class="block w-full text-sm text-gray-600 dark:text-slate-300
+                                  file:mr-3 file:px-4 file:py-2 file:rounded-xl file:border-0
+                                  file:bg-primary-50 file:text-primary-700 dark:file:bg-slate-700 dark:file:text-slate-100
+                                  file:text-sm file:font-semibold hover:file:bg-primary-100 cursor-pointer">
+                    <p class="text-xs text-gray-500 dark:text-slate-400">
+                        Choisissez une photo de votre ordinateur ou de votre téléphone (JPG, PNG ou WebP — 4 Mo max).
+                        Elle remplace l'image actuelle.
+                    </p>
+
+                    {{-- Aperçu du fichier choisi, avant d'enregistrer --}}
+                    <template x-if="apercu">
+                        <div>
+                            <p class="text-xs font-medium text-gray-500 dark:text-slate-400 mb-1">Nouvelle image (aperçu)</p>
+                            <img :src="apercu" alt="Aperçu de la bannière" class="w-full h-28 object-cover rounded-xl border border-gray-200 dark:border-slate-700">
+                        </div>
+                    </template>
+
+                    @php
+                        $imageBanniereActuelle = $institut->boutique_banniere_image
+                            ? (preg_match('#^https?://#i', $institut->boutique_banniere_image)
+                                ? $institut->boutique_banniere_image
+                                : asset('storage/' . $institut->boutique_banniere_image))
+                            : null;
+                    @endphp
+                    @if($imageBanniereActuelle)
+                    <div>
+                        <p class="text-xs font-medium text-gray-500 dark:text-slate-400 mb-1">Image actuelle</p>
+                        <img src="{{ $imageBanniereActuelle }}" alt="Bannière actuelle" class="w-full h-28 object-cover rounded-xl border border-gray-200 dark:border-slate-700">
+                        <label class="inline-flex items-center gap-2 mt-2 text-sm text-gray-600 dark:text-slate-300">
+                            <input type="checkbox" name="boutique_banniere_supprimer_image" value="1"
+                                   class="rounded border-gray-300 text-red-600 focus:ring-red-500">
+                            Retirer l'image de la bannière
+                        </label>
+                    </div>
+                    @endif
+
+                    <div>
+                        <label for="banniere-url" class="block text-sm font-semibold text-gray-700 dark:text-slate-300 mb-2">
+                            …ou adresse d'une image en ligne (optionnel)
+                        </label>
+                        <input id="banniere-url" type="text" name="boutique_banniere_image" maxlength="2048"
+                               value="{{ old('boutique_banniere_image', preg_match('#^https?://#i', (string) $institut->boutique_banniere_image) ? $institut->boutique_banniere_image : '') }}"
+                               class="input w-full" placeholder="https://…">
+                        <p class="text-xs text-gray-500 dark:text-slate-400 mt-1">
+                            Utile si l'image est déjà hébergée sur Internet. Si vous choisissez un fichier ci-dessus, c'est lui qui est utilisé.
+                        </p>
+                    </div>
                 </div>
             </div>
         </div>

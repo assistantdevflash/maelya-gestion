@@ -30,12 +30,19 @@
         @if(filled($institut->boutique_banniere_titre))
         <div class="mb-6 rounded-2xl overflow-hidden boutique-header text-white">
             @php
-                $imageBanniere = $institut->boutique_banniere_image
-                    ? (preg_match('#^https?://#i', $institut->boutique_banniere_image) ? $institut->boutique_banniere_image : asset('storage/' . $institut->boutique_banniere_image))
+                $cheminBanniere = $institut->boutique_banniere_image;
+                // Photo de téléphone : on sert la variante 800 px (et le srcset)
+                // plutôt que l'original de plusieurs mégaoctets.
+                $imageBanniere = $cheminBanniere
+                    ? (preg_match('#^https?://#i', $cheminBanniere)
+                        ? $cheminBanniere
+                        : \App\Services\ImageVariants::url($cheminBanniere, 'medium'))
                     : null;
             @endphp
             @if($imageBanniere)
-            <img src="{{ $imageBanniere }}" alt="" class="w-full h-36 object-cover">
+            <img src="{{ $imageBanniere }}"
+                 @if($srcsetBanniere = \App\Services\ImageVariants::srcset($cheminBanniere)) srcset="{{ $srcsetBanniere }}" sizes="100vw" @endif
+                 alt="" class="w-full h-36 object-cover" loading="lazy" decoding="async">
             @endif
             <div class="p-5 sm:p-6">
                 <p class="text-xl sm:text-2xl font-bold">{{ $institut->boutique_banniere_titre }}</p>

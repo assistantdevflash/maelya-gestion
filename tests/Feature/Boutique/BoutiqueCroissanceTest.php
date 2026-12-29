@@ -15,10 +15,12 @@ use App\Models\PlanAbonnement;
 use App\Models\Produit;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
@@ -380,6 +382,110 @@ class BoutiqueCroissanceTest extends TestCase
             'https://exemple.com/promotions?utm_source=boutique&utm_medium=banniere',
             $this->institut->boutique_banniere_lien
         );
+    }
+
+    public function test_la_banniere_accepte_une_image_choisie_sur_l_appareil(): void
+    {
+        Storage::fake('public');
+
+        $this->actingAs($this->owner)
+            ->post(route('dashboard.boutique.config.update'), [
+                'boutique_active' => 1,
+                'boutique_banniere_titre' => 'Soldes',
+                'boutique_banniere_image_fichier' => UploadedFile::fake()->image('promo.jpg', 1200, 400),
+            ])
+            ->assertSessionMissing('errors');
+
+        $this->institut->refresh();
+
+        $this->assertStringStartsWith('bannieres/', $this->institut->boutique_banniere_image);
+        Storage::disk('public')->assertExists($this->institut->boutique_banniere_image);
+
+        // Remplacer l'image supprime le fichier précédent
+        $ancienne = $this->institut->boutique_banniere_image;
+
+        $this->actingAs($this->owner)
+            ->post(route('dashboard.boutique.config.update'), [
+                'boutique_active' => 1,
+                'boutique_banniere_image_fichier' => UploadedFile::fake()->image('nouvelle.jpg', 1200, 400),
+            ])
+            ->assertSessionMissing('errors');
+
+        $this->institut->refresh();
+
+        $this->assertNotSame($ancienne, $this->institut->boutique_banniere_image);
+        Storage::disk('public')->assertMissing($ancienne);
+        Storage::disk('public')->assertExists($this->institut->boutique_banniere_image);
+    }
+
+    public function test_enregistrer_la_configuration_sans_toucher_a_l_image_la_conserve(): void
+    {
+        Storage::fake('public');
+
+        $this->actingAs($this->owner)->post(route('dashboard.boutique.config.update'), [
+            'boutique_active' => 1,
+            'boutique_banniere_titre' => 'Soldes',
+            'boutique_banniere_image_fichier' => UploadedFile::fake()->image('promo.jpg', 1200, 400),
+        ]);
+
+        $chemin = $this->institut->fresh()->boutique_banniere_image;
+        $this->assertNotNull($chemin);
+
+        // Le champ « adresse » est vide (l'image est un fichier de la boutique) :
+        // un simple changement de titre ne doit pas effacer la bannière.
+        $this->actingAs($this->owner)
+            ->post(route('dashboard.boutique.config.update'), [
+                'boutique_active' => 1,
+                'boutique_banniere_titre' => 'Soldes prolongées',
+                'boutique_banniere_image' => '',
+            ])
+            ->assertSessionMissing('errors');
+
+        $this->assertSame($chemin, $this->institut->fresh()->boutique_banniere_image);
+        Storage::disk('public')->assertExists($chemin);
+    }
+
+    public function test_l_image_de_banniere_peut_etre_retiree(): void
+    {
+        Storage::fake('public');
+
+        $this->actingAs($this->owner)->post(route('dashboard.boutique.config.update'), [
+            'boutique_active' => 1,
+            'boutique_banniere_titre' => 'Soldes',
+            'boutique_banniere_image_fichier' => UploadedFile::fake()->image('promo.jpg', 1200, 400),
+        ]);
+
+        $chemin = $this->institut->fresh()->boutique_banniere_image;
+
+        $this->actingAs($this->owner)
+            ->post(route('dashboard.boutique.config.update'), [
+                'boutique_active' => 1,
+                'boutique_banniere_titre' => 'Soldes',
+                'boutique_banniere_supprimer_image' => 1,
+            ])
+            ->assertSessionMissing('errors');
+
+        $this->assertNull($this->institut->fresh()->boutique_banniere_image);
+        Storage::disk('public')->assertMissing($chemin);
+    }
+
+    public function test_le_fichier_invalide_est_refuse_et_l_apercu_est_propose(): void
+    {
+        Storage::fake('public');
+
+        $this->actingAs($this->owner)
+            ->post(route('dashboard.boutique.config.update'), [
+                'boutique_active' => 1,
+                'boutique_banniere_image_fichier' => UploadedFile::fake()->create('document.pdf', 100, 'application/pdf'),
+            ])
+            ->assertSessionHasErrors('boutique_banniere_image_fichier');
+
+        $this->actingAs($this->owner)
+            ->get(route('dashboard.boutique.config.index'))
+            ->assertOk()
+            ->assertSee('name="boutique_banniere_image_fichier"', false)
+            ->assertSee('enctype="multipart/form-data"', false)
+            ->assertSee('Image depuis votre appareil');
     }
 
     public function test_la_banniere_s_affiche_quand_elle_est_configuree(): void
