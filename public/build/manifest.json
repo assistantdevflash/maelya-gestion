@@ -15,8 +15,12 @@
     "file": "assets/js/quill-B712n8lz.js",
     "name": "quill"
   },
+  "_toast-DA6fTdSG.js": {
+    "file": "assets/js/toast-DA6fTdSG.js",
+    "name": "toast"
+  },
   "resources/css/app.css": {
-    "file": "assets/css/app-BLmjzLcG.css",
+    "file": "assets/css/app-CY5ffCJ_.css",
     "src": "resources/css/app.css",
     "isEntry": true,
     "name": "app",
@@ -35,10 +39,13 @@
     ]
   },
   "resources/js/app.js": {
-    "file": "assets/js/app-Bt-OBvCO.js",
+    "file": "assets/js/app-lV5Gtp93.js",
     "name": "app",
     "src": "resources/js/app.js",
-    "isEntry": true
+    "isEntry": true,
+    "imports": [
+      "_toast-DA6fTdSG.js"
+    ]
   },
   "resources/js/chart-dashboard.js": {
     "file": "assets/js/chart-dashboard-BgRPSsJr.js",
@@ -50,13 +57,14 @@
     ]
   },
   "resources/js/public.js": {
-    "file": "assets/js/public-BcpIBDbX.js",
+    "file": "assets/js/public-DWVFQ2BZ.js",
     "name": "public",
     "src": "resources/js/public.js",
     "isEntry": true,
     "imports": [
       "_alpine-C_7Wj1QD.js",
-      "_module.esm-Djf1nhTu.js"
+      "_module.esm-Djf1nhTu.js",
+      "_toast-DA6fTdSG.js"
     ]
   },
   "resources/js/quill-editor.js": {

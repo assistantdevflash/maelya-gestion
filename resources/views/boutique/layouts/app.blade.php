@@ -1,26 +1,36 @@
+@php
+    $ogUrl = $ogUrl ?? url()->current();
+    $ogTitle = $ogTitle ?? ($institut->nom . ' - Boutique en ligne');
+    $ogDescription = $ogDescription ?? 'Découvrez nos produits et commandez en ligne avec livraison à domicile';
+    $ogImageBoutique = $ogImage ?? \App\Helpers\SeoHelper::imagePourInstitut($institut);
+    $canonical = $canonical ?? $ogUrl;
+    $robots = $robots ?? 'index, follow';
+    $description = $description ?? $ogDescription;
+
+    $paiementEnLigne = $paiementEnLigne ?? false;
+    $zonesLivraison = is_array($institut->boutique_zones_livraison ?? null) ? $institut->boutique_zones_livraison : [];
+    $aZonesLivraison = $aZonesLivraison ?? ($zonesLivraison !== []);
+    $seuilLivraisonGratuite = (float) ($institut->boutique_seuil_livraison_gratuite ?? 0);
+@endphp
 <!DOCTYPE html>
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
-    <title>@yield('title', $institut->nom . ' - Boutique en ligne')</title>
+    <title>@yield('title', $ogTitle)</title>
 
-    {{-- Meta tags de base --}}
-    <meta name="description" content="{{ $description ?? 'Boutique en ligne - ' . $institut->nom }}">
+    <meta name="description" content="{{ $description }}">
 
     {{-- SEO : URL de référence et indexation. Les pages de recherche et de tri
          sont en noindex pour éviter le contenu dupliqué. --}}
-    <link rel="canonical" href="{{ $canonical ?? url()->current() }}">
-    <meta name="robots" content="{{ $robots ?? 'index, follow' }}">
+    <link rel="canonical" href="{{ $canonical }}">
+    <meta name="robots" content="{{ $robots }}">
 
     {{-- Open Graph / Facebook --}}
-    <meta property="og:type" content="website">
-    <meta property="og:url" content="{{ url()->current() }}">
-    <meta property="og:title" content="{{ $ogTitle ?? $institut->nom . ' - Boutique en ligne' }}">
-    <meta property="og:description" content="{{ $ogDescription ?? 'Découvrez nos produits et passez commande en ligne' }}">
-    @php
-        $ogImageBoutique = $ogImage ?? \App\Helpers\SeoHelper::imagePourInstitut($institut);
-    @endphp
+    <meta property="og:type" content="@yield('og_type', 'website')">
+    <meta property="og:url" content="{{ $ogUrl }}">
+    <meta property="og:title" content="{{ $ogTitle }}">
+    <meta property="og:description" content="{{ $ogDescription }}">
     <meta property="og:image" content="{{ $ogImageBoutique }}">
     @if(\App\Helpers\SeoHelper::estImageDefaut($ogImageBoutique))
     <meta property="og:image:width" content="{{ \App\Helpers\SeoHelper::LARGEUR_DEFAUT }}">
@@ -31,38 +41,33 @@
 
     {{-- Twitter Card --}}
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:url" content="{{ url()->current() }}">
-    <meta name="twitter:title" content="{{ $ogTitle ?? $institut->nom . ' - Boutique en ligne' }}">
-    <meta name="twitter:description" content="{{ $ogDescription ?? 'Découvrez nos produits et passez commande en ligne' }}">
+    <meta name="twitter:url" content="{{ $ogUrl }}">
+    <meta name="twitter:title" content="{{ $ogTitle }}">
+    <meta name="twitter:description" content="{{ $ogDescription }}">
     <meta name="twitter:image" content="{{ $ogImageBoutique }}">
 
-    {{-- WhatsApp / Mobile --}}
     <meta property="og:image:alt" content="{{ $institut->nom }}">
     <meta name="theme-color" content="#6366f1">
 
-    {{-- Favicon --}}
     @include('partials.favicons')
 
-    {{-- Alpine bundlé LOCALEMENT (plus de dépendance à un CDN externe) --}}
+    {{-- Alpine est bundlé LOCALEMENT (plus de dépendance à un CDN externe) --}}
     @vite(['resources/css/app.css', 'resources/js/public.js'])
 
-    @stack('styles')
+    {{-- Couleurs de l'établissement --}}
+    @include('boutique.partials.couleurs', ['institut' => $institut])
 
-    @if($institut)
-    <style>
-        :root {
-            --couleur-primaire: {{ $institut->couleur_primaire }};
-            --couleur-secondaire: {{ $institut->couleur_secondaire }};
-            --couleur-accent: {{ $institut->couleur_accent }};
-        }
-        .boutique-header { background: linear-gradient(135deg, var(--couleur-primaire), var(--couleur-secondaire)); }
-        .boutique-btn { background: var(--couleur-primaire); }
-        .boutique-btn:hover { opacity: 0.9; }
-        .boutique-badge { background: var(--couleur-secondaire); }
-        .boutique-accent { color: var(--couleur-accent); }
-        .boutique-border { border-color: var(--couleur-primaire); }
-    </style>
-    @endif
+    {{-- Configuration du panier (lue par resources/js/boutique.js) --}}
+    <script>
+        window.boutiqueConfig = {
+            institutId: @json((string) $institut->id),
+            fraisLivraison: @json((float) ($institut->boutique_frais_livraison ?? 0)),
+            aZonesLivraison: @json((bool) $aZonesLivraison),
+            seuilLivraisonGratuite: @json($seuilLivraisonGratuite),
+        };
+    </script>
+
+    @stack('styles')
 
     {{-- Meta Pixel --}}
     @if($institut->facebook_pixel_id)
@@ -80,16 +85,34 @@
     fbq('init', '{{ $institut->facebook_pixel_id }}', { external_id: 'test-{{ $institut->facebook_test_code }}' });
     @endif
     fbq('track', 'PageView');
-    // Logger aussi côté Maëlya pour les stats dashboard
     fetch('{{ route('fb.event.log', $institut->slug) }}',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-TOKEN':'{{ csrf_token() }}'},body:JSON.stringify({event:'PageView'})}).catch(()=>{});
     </script>
     <noscript><img height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id={{ $institut->facebook_pixel_id }}&ev=PageView&noscript=1"/></noscript>
     @endif
+
+    @stack('head')
 </head>
-<body class="antialiased bg-gray-50 dark:bg-gray-900">
+{{-- `x-data` sur <body> : Alpine 3.15 n'initialise que les arbres enracinés
+     sur un élément `x-data`. Sans cela, l'en-tête et le tiroir du panier
+     (partagés par toutes les pages) restaient inertes. --}}
+<body class="@yield('body_class', 'antialiased boutique-soft dark:bg-slate-900 min-h-screen')" x-data="{}">
+    @include('boutique.partials.header')
+
+    @hasSection('sans_confiance')
+    @else
+        @include('boutique.partials.confiance')
+    @endif
+
     @yield('content')
 
+    @include('boutique.partials.footer')
+
+    @hasSection('sans_panier')
+    @else
+        @include('boutique.partials.panier')
+    @endif
+
     @stack('scripts')
-@include('partials.confirm-modal')
+    @include('partials.confirm-modal')
 </body>
 </html>

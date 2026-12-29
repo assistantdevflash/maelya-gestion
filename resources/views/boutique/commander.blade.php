@@ -1,6 +1,9 @@
 @extends('boutique.layouts.app')
 
 @section('title', 'Commander — ' . $institut->nom)
+{{-- Tunnel de commande : pas de bandeau de réassurance, il repousse le formulaire. --}}
+@section('sans_confiance')
+@endsection
 
 @php $zones = $zones ?? []; @endphp
 
@@ -160,6 +163,12 @@
             </button>
             <p class="text-center text-xs text-gray-400 dark:text-gray-500">{{ $institut->boutique_delai_livraison ? 'Livraison : ' . $institut->boutique_delai_livraison : 'Délai selon disponibilité' }}</p>
             <p class="text-center text-xs text-gray-400 dark:text-gray-500">
+                En confirmant, vous acceptez les
+                <a href="{{ route('shop.conditions', $institut->slug) }}" target="_blank" rel="noopener" class="underline font-medium">
+                    conditions de commande
+                </a>.
+            </p>
+            <p class="text-center text-xs text-gray-400 dark:text-gray-500">
                 Vous avez déjà commandé ?
                 <a href="{{ route('shop.commandes.form', $institut->slug) }}" class="underline font-medium">
                     Retrouver mes commandes
@@ -175,17 +184,17 @@
 <script>
 function checkout(zonesData, fraisDefaut) {
     return {
-        panier: [],
         submitting: false,
         zones: zonesData || [],
         zoneIndex: '',
         fraisLivraison: fraisDefaut || 0,
         alertePanier: '',
 
-        init() {
-            const raw = localStorage.getItem('panier_{{ $institut->id }}');
-            if (raw) { try { this.panier = JSON.parse(raw); } catch(e) {} }
+        // Le panier est le store global : tiroir, fiche produit et checkout
+        // manipulent le même état (plus de lecture/écriture parallèle).
+        get panier() { return Alpine.store('panier').articles; },
 
+        init() {
             this.reconcilierPanier();
         },
 
@@ -197,41 +206,10 @@ function checkout(zonesData, fraisDefaut) {
          * un prix modifié doit être appliqué avant l'envoi côté serveur.
          */
         reconcilierPanier() {
-            const catalogue = @json($catalogue ?? []);
-            const conserve = [];
-            const retires = [];
-            const prixChanges = [];
-
-            this.panier.forEach(item => {
-                const fiche = catalogue[item.id];
-
-                // Produit retiré de la boutique (ou plus visible)
-                if (!fiche) { retires.push(item.nom || 'un article'); return; }
-
-                // Rupture de stock
-                if (fiche.stock !== null && fiche.stock <= 0) {
-                    retires.push(fiche.nom);
-                    return;
-                }
-
-                // Prix modifié depuis l'ajout au panier
-                if (item.prix !== fiche.prix) {
-                    prixChanges.push(fiche.nom);
-                    item.prix = fiche.prix;
-                }
-
-                // Quantité plafonnée au stock disponible
-                if (fiche.stock !== null && item.quantite > fiche.stock) {
-                    item.quantite = fiche.stock;
-                }
-
-                item.nom = fiche.nom;
-                item.type = fiche.type || item.type || 'produit';
-                conserve.push(item);
-            });
-
-            this.panier = conserve;
-            localStorage.setItem('panier_{{ $institut->id }}', JSON.stringify(conserve));
+            const { retires, prixChanges } = Alpine.store('panier').synchroniser(
+                @json($catalogue ?? []),
+                { retirerInconnus: true }
+            );
 
             if (retires.length > 0) {
                 this.alertePanier = retires.length === 1
@@ -242,7 +220,7 @@ function checkout(zonesData, fraisDefaut) {
             }
         },
 
-        get sousTotal() { return this.panier.reduce((sum, item) => sum + (item.prix * item.quantite), 0); },
+        get sousTotal() { return Alpine.store('panier').sousTotal; },
         get total() { return this.sousTotal + this.fraisLivraison; },
 
         updateFrais() {

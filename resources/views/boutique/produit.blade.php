@@ -1,69 +1,25 @@
+@extends('boutique.layouts.app')
+
 @php
     $ogUrl = url('/shop/' . $institut->slug . '/produit/' . $produit->id);
+    $canonical = $ogUrl;
+    $robots = 'index, follow';
 @endphp
-<!DOCTYPE html>
-<html lang="fr">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ $produit->nom }} — {{ $institut->nom }}</title>
-    @include('partials.favicons')
 
-    <meta property="og:type" content="product">
-    <meta property="og:url" content="{{ $ogUrl }}">
-    <meta property="og:title" content="{{ $ogTitle ?? $produit->nom . ' — ' . $institut->nom }}">
-    <meta property="og:description" content="{{ $ogDescription ?? ($produit->description_courte ?: (\App\Support\HtmlRiche::texte($produit->description) ?: 'Commandez en ligne avec livraison à domicile')) }}">
-    @php
-        $ogImageBoutique = $ogImage ?? \App\Helpers\SeoHelper::imagePourProduit($produit->photo ?? null, $institut);
-    @endphp
-    <meta property="og:image" content="{{ $ogImageBoutique }}">
-    @if(\App\Helpers\SeoHelper::estImageDefaut($ogImageBoutique))
-    <meta property="og:image:width" content="{{ \App\Helpers\SeoHelper::LARGEUR_DEFAUT }}">
-    <meta property="og:image:height" content="{{ \App\Helpers\SeoHelper::HAUTEUR_DEFAUT }}">
-    @endif
-    <meta property="og:locale" content="fr_FR">
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:image" content="{{ $ogImageBoutique }}">
+@section('title', $produit->nom . ' — ' . $institut->nom)
+@section('og_type', 'product')
 
-    {{-- SEO : URL de référence (sans paramètre de suivi) --}}
-    <link rel="canonical" href="{{ $ogUrl }}">
-    <meta name="robots" content="index, follow">
-
-    {{-- Alpine est bundlé LOCALEMENT (plus de dépendance à unpkg/CDN) --}}
-    @vite(['resources/css/app.css', 'resources/js/public.js'])
-
-    {{-- Couleurs de l'établissement --}}
-    @include('boutique.partials.couleurs', ['institut' => $institut])
-
-    {{-- Meta Pixel --}}
+@push('head')
     @if($institut->facebook_pixel_id)
     <script>
-    !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
-    fbq('init','{{ $institut->facebook_pixel_id }}');
-    @if($institut->facebook_test_code)fbq('init','{{ $institut->facebook_pixel_id }}',{external_id:'test-{{ $institut->facebook_test_code }}'});@endif
-    fbq('track','PageView');
-    fbq('track','ViewContent',{content_name:'{{ $produit->nom }}',content_ids:['{{ $produit->id }}'],content_type:'product',value:{{ $produit->prix_promo ?: $produit->prix_vente }},currency:'XOF'});
-    fetch('{{ route('fb.event.log', $institut->slug) }}',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-TOKEN':'{{ csrf_token() }}'},body:JSON.stringify({event:'ViewContent',data:{content_name:'{{ $produit->nom }}',content_ids:['{{ $produit->id }}'],value:{{ $produit->prix_promo ?: $produit->prix_vente }}}})}).catch(()=>{});
+        fbq('track', 'ViewContent', { content_name: @json($produit->nom), content_ids: ['{{ $produit->id }}'], content_type: 'product', value: {{ $produit->prix_promo ?: $produit->prix_vente }}, currency: 'XOF' });
+        fetch('{{ route('fb.event.log', $institut->slug) }}', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '{{ csrf_token() }}' }, body: JSON.stringify({ event: 'ViewContent', data: { content_name: @json($produit->nom), content_ids: ['{{ $produit->id }}'], value: {{ $produit->prix_promo ?: $produit->prix_vente }} } }) }).catch(() => {});
     </script>
-    <noscript><img height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id={{ $institut->facebook_pixel_id }}&ev=PageView&noscript=1"/></noscript>
     @endif
-</head>
-<body class="boutique-soft dark:bg-slate-900 min-h-screen" x-data="ficheProduit()">
+@endpush
 
-    {{-- Toast --}}
-    <div x-show="toast.show"
-         x-transition:enter="transition ease-out duration-300"
-         x-transition:enter-start="opacity-0 translate-y-2"
-         x-transition:enter-end="opacity-100 translate-y-0"
-         x-transition:leave="transition ease-in duration-200"
-         x-transition:leave-start="opacity-100"
-         x-transition:leave-end="opacity-0"
-         class="fixed top-4 right-4 z-50 max-w-sm">
-        <div class="bg-emerald-500 text-white px-6 py-3 rounded-xl shadow-lg flex items-center gap-3">
-            <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-            <p class="font-medium" x-text="toast.message"></p>
-        </div>
-    </div>
+@section('content')
+<div x-data="ficheProduit()">
 
     {{-- Lightbox galerie --}}
     <div x-show="lightboxOpen" x-cloak
@@ -124,33 +80,6 @@
             </div>
         </div>
     </div>
-
-    {{-- Header --}}
-    <header class="bg-white dark:bg-slate-800 border-b border-gray-200 dark:border-slate-700 sticky top-0 z-40 shadow-sm">
-        <div class="container mx-auto px-4 sm:px-6 lg:px-8 py-3">
-            <div class="flex items-center justify-between gap-4">
-                <div class="flex items-center gap-2 min-w-0">
-                    <a href="{{ route('shop.index', $institut->slug) }}" class="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-xl transition-colors flex-shrink-0">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
-                    </a>
-                    <a href="{{ route('shop.index', $institut->slug) }}"
-                       class="flex items-center gap-3 min-w-0 rounded-xl hover:bg-gray-100 dark:hover:bg-slate-700/60 px-1.5 py-1 transition-colors flex-shrink-0">
-                        @if($institut->logo)
-                            <img src="{{ asset('storage/' . $institut->logo) }}" alt="{{ $institut->nom }}" class="w-9 h-9 rounded-xl object-cover flex-shrink-0">
-                        @endif
-                        <span class="font-bold text-gray-900 dark:text-white text-sm truncate">{{ $institut->nom }}</span>
-                    </a>
-                </div>
-                <a href="{{ route('shop.index', $institut->slug) }}?panier=1"
-                   class="boutique-btn relative inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-semibold shadow-lg transition-all hover:scale-105 flex-shrink-0">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
-                    <span class="hidden sm:inline">Panier</span>
-                    <span x-show="totalArticles > 0" x-text="totalArticles"
-                          class="absolute -top-2 -right-2 min-w-[1.5rem] h-6 px-1.5 bg-red-500 text-white text-xs font-bold rounded-full flex items-center justify-center border-2 border-white shadow"></span>
-                </a>
-            </div>
-        </div>
-    </header>
 
     <main class="container mx-auto px-4 sm:px-6 lg:px-8 py-8">
 
@@ -251,6 +180,14 @@
                     <span class="text-3xl font-bold text-red-500 dark:text-red-400">
                         {{ number_format($produit->prix_promo, 0, ',', ' ') }} <span class="text-xl font-normal">FCFA</span>
                     </span>
+                    @php
+                        $remisePct = $produit->prix_vente > 0
+                            ? (int) round((1 - $produit->prix_promo / $produit->prix_vente) * 100)
+                            : 0;
+                    @endphp
+                    @if($remisePct > 0)
+                    <span class="px-2 py-1 bg-red-500 text-white text-xs font-bold rounded-full">-{{ $remisePct }} %</span>
+                    @endif
                     @else
                     <span class="text-3xl font-bold boutique-accent">
                         {{ number_format($produit->prix_vente, 0, ',', ' ') }} <span class="text-xl font-normal">FCFA</span>
@@ -410,39 +347,38 @@
         </script>
     </main>
 
-    <script>
+</div>
+@endsection
+
+@push('scripts')
+<script>
     @php
+        $galleryArray = $galleryChemins->values()->toArray();
         $produitData = [
+            'type'             => 'produit',
             'id'               => $produit->id,
             'nom'              => $produit->nom,
             'prix'             => $produit->prix_promo ?: $produit->prix_vente,
             'prix_promo'       => $produit->prix_promo,
             'stock'            => $produit->stock,
-            'photo'            => $produit->photo,
+            'photo'            => ($premierVisuel = $galleryChemins->first())
+                ? \App\Services\ImageVariants::url($premierVisuel, 'thumb')
+                : null,
             'categorie'        => $produit->categorie?->nom,
             'categorie_id'     => $produit->categorie_id,
             'description_courte' => $produit->description_courte,
             'featured'         => $produit->featured ? true : false,
         ];
-
-        // Chemins d'images pour la galerie (lightbox)
-        $galleryArray = $galleryChemins->values()->toArray();
     @endphp
     function ficheProduit() {
         return {
             quantite: 1,
             produit: @json($produitData),
-            panier: JSON.parse(localStorage.getItem('panier_{{ $institut->id }}') || '[]'),
-            toast: { show: false, message: '' },
             copied: false,
             lightboxOpen: false,
             lightboxIndex: 0,
             gallery: @json($galleryArray),
             variantes: @json($galerieVariantes),
-
-            get totalArticles() {
-                return this.panier.reduce((sum, item) => sum + item.quantite, 0);
-            },
 
             /** Un visuel peut être un fichier local ou une adresse distante. */
             urlImage(chemin) {
@@ -522,49 +458,43 @@
             },
 
             ajouterEtRetourner() {
-                const index = this.panier.findIndex(item => item.id === this.produit.id);
-                if (index >= 0) {
-                    const newQty = this.panier[index].quantite + this.quantite;
-                    if (newQty > this.produit.stock) {
-                        this.showToast(`Stock insuffisant (max : ${this.produit.stock})`);
-                        return;
-                    }
-                    this.panier[index].quantite = newQty;
-                } else {
-                    this.panier.push({ ...this.produit, quantite: this.quantite });
-                }
-                localStorage.setItem('panier_{{ $institut->id }}', JSON.stringify(this.panier));
-                if(typeof fbq !== 'undefined') fbq('track','AddToCart',{content_name:this.produit.nom,content_ids:[this.produit.id],content_type:'product',value:this.produit.prix_promo||this.produit.prix_vente,currency:'XOF'});
-                fetch('{{ route('fb.event.log', $institut->slug) }}',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-TOKEN':'{{ csrf_token() }}'},body:JSON.stringify({event:'AddToCart',data:{content_name:this.produit.nom,content_ids:[this.produit.id],value:this.produit.prix_promo||this.produit.prix_vente}})}).catch(()=>{});
-                window.location.href = '{{ route('shop.index', $institut->slug) }}?panier=1';
+                if (! this.ajouterAuPanier()) return;
+                Alpine.store('panier').ouvrirPanier();
             },
 
             // Ajoute le produit au panier puis va directement au checkout
             acheterMaintenant() {
-                const index = this.panier.findIndex(item => item.id === this.produit.id);
-                if (index >= 0) {
-                    const newQty = this.panier[index].quantite + this.quantite;
-                    if (newQty > this.produit.stock) {
-                        this.showToast(`Stock insuffisant (max : ${this.produit.stock})`);
-                        return;
-                    }
-                    this.panier[index].quantite = newQty;
-                } else {
-                    this.panier.push({ ...this.produit, quantite: this.quantite });
-                }
-                localStorage.setItem('panier_{{ $institut->id }}', JSON.stringify(this.panier));
-                if(typeof fbq !== 'undefined') fbq('track','AddToCart',{content_name:this.produit.nom,content_ids:[this.produit.id],content_type:'product',value:this.produit.prix_promo||this.produit.prix_vente,currency:'XOF'});
-                fetch('{{ route('fb.event.log', $institut->slug) }}',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-TOKEN':'{{ csrf_token() }}'},body:JSON.stringify({event:'AddToCart',data:{content_name:this.produit.nom,content_ids:[this.produit.id],value:this.produit.prix_promo||this.produit.prix_vente}})}).catch(()=>{});
+                if (! this.ajouterAuPanier()) return;
                 window.location.href = '{{ route('shop.commander.form', $institut->slug) }}';
             },
 
-            showToast(message) {
-                this.toast.message = message;
-                this.toast.show = true;
-                setTimeout(() => { this.toast.show = false; }, 3000);
-            }
+            /** Ajout au panier partagé + pixel ; `false` si le stock bloque. */
+            ajouterAuPanier() {
+                if (! Alpine.store('panier').ajouter(this.produit, this.quantite)) return false;
+
+                window.boutiqueToast(`${this.produit.nom} ajouté au panier`);
+
+                if (typeof fbq !== 'undefined') {
+                    fbq('track', 'AddToCart', {
+                        content_name: this.produit.nom,
+                        content_ids: [this.produit.id],
+                        content_type: 'product',
+                        value: this.produit.prix,
+                        currency: 'XOF',
+                    });
+                }
+                fetch('{{ route('fb.event.log', $institut->slug) }}', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
+                    body: JSON.stringify({
+                        event: 'AddToCart',
+                        data: { content_name: this.produit.nom, content_ids: [this.produit.id], value: this.produit.prix },
+                    }),
+                }).catch(() => {});
+
+                return true;
+            },
         }
     }
-    </script>
-</body>
-</html>
+</script>
+@endpush

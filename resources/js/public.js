@@ -12,10 +12,19 @@
  */
 import Alpine from 'alpinejs';
 import AlpineCollapse from '@alpinejs/collapse';
+import { toast } from './toast.js';
+import { enregistrerBoutique } from './boutique.js';
 
 window.Alpine = Alpine;
 
+// Toasts publics (même rendu que dans le tableau de bord) : window.boutiqueToast(...)
+window.boutiqueToast = toast;
+
 // Directive x-collapse utilisée sur plusieurs pages (blocs repliables).
 Alpine.plugin(AlpineCollapse);
+
+// Panier de la boutique : store partagé par toutes les pages publiques.
+// La configuration est posée par le layout (`window.boutiqueConfig`).
+enregistrerBoutique(window.boutiqueConfig || {});
 
 Alpine.start();

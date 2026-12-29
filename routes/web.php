@@ -81,6 +81,9 @@ Route::get('/menu/{slug}', [\App\Http\Controllers\MenuPublicController::class, '
 Route::prefix('shop')->name('shop.')->group(function () {
     Route::get('/{slug}', [BoutiqueController::class, 'index'])->name('index');
     Route::get('/{slug}/produit/{id}', [BoutiqueController::class, 'produit'])->name('produit');
+    // Conditions de commande (CGV simplifiées) : la page était absente et le
+    // champ `boutique_conditions` n'était affiché nulle part.
+    Route::get('/{slug}/conditions', [BoutiqueController::class, 'conditions'])->name('conditions');
     Route::get('/{slug}/commander', [BoutiqueController::class, 'commanderForm'])->name('commander.form');
     Route::post('/{slug}/commander', [BoutiqueController::class, 'commander'])
         ->middleware('throttle:10,1')

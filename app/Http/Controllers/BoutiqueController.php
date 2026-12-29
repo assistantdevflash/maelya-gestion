@@ -217,6 +217,7 @@ class BoutiqueController extends Controller
                 'nom'   => $plat->nom,
                 'prix'  => $plat->prixBoutique(),
                 'stock' => null,
+                'photo' => \App\Models\Prestation::urlImage($plat->photo),
             ])
             ->values();
 
@@ -249,6 +250,7 @@ class BoutiqueController extends Controller
             // quand le tarif dépend de la zone de livraison.
             'paiementEnLigne' => $this->moyenPaiementEnLigne() !== null,
             'aZonesLivraison' => $zonesLivraison !== [],
+            'description'   => $description,
             'ogTitle'       => $institut->nom . ' - Boutique en ligne',
             'ogDescription' => \Illuminate\Support\Str::limit($description, 155),
             'ogImage'       => \App\Helpers\SeoHelper::imagePourInstitut($institut),
@@ -296,15 +298,50 @@ class BoutiqueController extends Controller
             ->limit(4)
             ->get();
 
+        $zonesLivraison = is_array($institut->boutique_zones_livraison)
+            ? $institut->boutique_zones_livraison
+            : [];
+
         return view('boutique.produit', [
             'institut' => $institut,
             'produit' => $produit,
             'produitsSimilaires' => $produitsSimilaires,
+            'paiementEnLigne' => $this->moyenPaiementEnLigne() !== null,
+            'aZonesLivraison' => $zonesLivraison !== [],
             'ogTitle' => $produit->nom . ' - ' . $institut->nom,
             // Meta description : texte brut, jamais de balisage.
             'ogDescription' => \App\Support\HtmlRiche::texte($produit->description_courte ?: $produit->description)
                 ?: 'Commandez ce produit en ligne',
             'ogImage' => \App\Helpers\SeoHelper::imagePourProduit($produit->photo, $institut),
+        ]);
+    }
+
+    /**
+     * Conditions de commande (CGV simplifiées) de la boutique.
+     *
+     * Le gérant saisit un texte libre dans `instituts.boutique_conditions` :
+     * ce champ n'était affiché nulle part, le client commandait donc sans
+     * jamais avoir vu les conditions de vente.
+     */
+    public function conditions(string $slug)
+    {
+        $institut = Institut::where('slug', $slug)->firstOrFail();
+
+        $this->verifierAcces($institut);
+
+        $zonesLivraison = is_array($institut->boutique_zones_livraison)
+            ? $institut->boutique_zones_livraison
+            : [];
+
+        return view('boutique.conditions', [
+            'institut' => $institut,
+            'conditions' => trim((string) ($institut->boutique_conditions ?? '')),
+            'paiementEnLigne' => $this->moyenPaiementEnLigne() !== null,
+            'aZonesLivraison' => $zonesLivraison !== [],
+            'ogTitle' => 'Conditions de commande - ' . $institut->nom,
+            'ogDescription' => 'Conditions de vente et de livraison de la boutique ' . $institut->nom,
+            'canonical' => route('shop.conditions', $institut->slug),
+            'robots' => 'noindex, follow',
         ]);
     }
 
