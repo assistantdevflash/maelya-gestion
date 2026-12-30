@@ -60,7 +60,7 @@
         @if(!$client->isEntreprise() && $client->date_naissance)<tr><td class="label">Né(e) le</td><td class="value">{{ $client->naissance_formatee }}</td></tr>@endif
         @if($client->isEntreprise() && $client->numero_registre_commerce)<tr><td class="label">RC</td><td class="value">{{ $client->numero_registre_commerce }}</td></tr>@endif
         @if($client->piece_identite)<tr><td class="label">Pièce ID</td><td class="value">{{ $client->piece_identite }}</td></tr>@endif
-        <tr><td class="label">Code</td><td class="value" style="font-family: monospace; font-size: 8pt;">{{ $client->code_client ?? substr($client->id,0,12) }}</td></tr>
+        @if($client->code_client)<tr><td class="label">Code client</td><td class="value" style="font-family: monospace; font-size: 8pt;">{{ $client->code_client }}</td></tr>@endif
         <tr><td class="label">Client depuis</td><td class="value">{{ $client->created_at->translatedFormat('d F Y') }}</td></tr>
         @if($client->notes)<tr><td class="label">Notes</td><td class="value" style="font-size:8pt;">{{ $client->notes }}</td></tr>@endif
     </table>

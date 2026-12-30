@@ -20,7 +20,7 @@ class Client extends Model
     }
 
     protected $fillable = [
-        'institut_id', 'type_client', 'est_patient', 'raison_sociale', 'numero_registre_commerce',
+        'institut_id', 'code_client', 'type_client', 'est_patient', 'raison_sociale', 'numero_registre_commerce',
         'adresse_entreprise', 'prenom', 'nom', 'telephone', 'adresse', 'piece_identite', 'email',
         'date_naissance', 'notes', 'points_fidelite', 'fidelite_token', 'actif',
         'credit_plafond',
@@ -38,7 +38,48 @@ class Client extends Model
             if (empty($c->fidelite_token)) {
                 $c->fidelite_token = \Illuminate\Support\Str::random(40);
             }
+
+            if (empty($c->code_client) && ! empty($c->institut_id)) {
+                $c->code_client = self::genererCodeClient($c->institut_id);
+            }
         });
+    }
+
+    /**
+     * Prochain code client de l'établissement : CL-0001, CL-0002…
+     *
+     * Numérotation séquentielle par établissement, courte et dictable au
+     * comptoir. L'index unique `(institut_id, code_client)` reste le garde-fou :
+     * en cas de création simultanée, le premier code libre est pris.
+     */
+    public static function genererCodeClient(?string $institutId): ?string
+    {
+        if (! $institutId) {
+            return null;
+        }
+
+        // Sans les scopes : un client archivé (supprimé logiquement) garde son
+        // code, sinon le numéro serait réattribué à un autre client.
+        $codes = self::withoutGlobalScopes()
+            ->where('institut_id', $institutId)
+            ->whereNotNull('code_client')
+            ->pluck('code_client');
+
+        $max = 0;
+
+        foreach ($codes as $code) {
+            if (preg_match('/^CL-(\d+)$/', (string) $code, $m)) {
+                $max = max($max, (int) $m[1]);
+            }
+        }
+
+        $suivant = $max + 1;
+
+        do {
+            $code = sprintf('CL-%04d', $suivant++);
+        } while ($codes->contains($code));
+
+        return $code;
     }
 
     public function lavagePassages()
@@ -160,7 +201,8 @@ class Client extends Model
                   ->orWhere('raison_sociale', 'like', $like)
                   ->orWhere('numero_registre_commerce', 'like', $like)
                   ->orWhere('telephone', 'like', $like)
-                  ->orWhere('email', 'like', $like);
+                  ->orWhere('email', 'like', $like)
+                  ->orWhere('code_client', 'like', $like);
             });
         }
 

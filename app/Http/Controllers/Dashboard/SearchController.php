@@ -36,10 +36,11 @@ class SearchController extends Controller
                     ->orWhere('nom', 'like', "%{$q}%")
                     ->orWhere('raison_sociale', 'like', "%{$q}%")
                     ->orWhere('telephone', 'like', "%{$q}%")
-                    ->orWhere('email', 'like', "%{$q}%");
+                    ->orWhere('email', 'like', "%{$q}%")
+                    ->orWhere('code_client', 'like', "%{$q}%");
             })
             ->limit($limit)
-            ->get(['id', 'prenom', 'nom', 'type_client', 'raison_sociale', 'telephone', 'email'])
+            ->get(['id', 'prenom', 'nom', 'type_client', 'raison_sociale', 'telephone', 'email', 'code_client'])
             ->map(fn ($c) => [
                 'id'         => $c->id,
                 'label'      => $c->nom_complet,

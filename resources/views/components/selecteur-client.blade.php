@@ -189,7 +189,7 @@
                     <div class="w-7 h-7 bg-gradient-to-br from-primary-100 to-secondary-100 dark:from-primary-900/40 dark:to-secondary-900/40 rounded-full flex items-center justify-center text-xs font-bold text-primary-700 dark:text-primary-400 flex-shrink-0" x-text="c.initiale"></div>
                     <div class="flex-1 min-w-0">
                         <p class="font-medium text-gray-900 dark:text-white truncate" x-text="c.nom"></p>
-                        <p class="text-xs text-gray-400 dark:text-slate-500" x-text="c.telephone"></p>
+                        <p class="text-xs text-gray-400 dark:text-slate-500" x-text="[c.code, c.telephone].filter(Boolean).join(' · ')"></p>
                     </div>
                     <svg x-show="selectedId === c.id" class="w-4 h-4 text-primary-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
                 </button>

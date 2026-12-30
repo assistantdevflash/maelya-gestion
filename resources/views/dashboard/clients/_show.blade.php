@@ -16,7 +16,7 @@
     $typesTimeline = $timeline->groupBy('type')->map->count();
     $libellesTimeline = ['vente' => 'Ventes', 'rdv' => 'RDV', 'lavage' => 'Lavages', 'pressing' => 'Pressing', 'avis' => 'Avis'];
     $whatsapp = preg_replace('/\D/', '', $client->telephone ?? '');
-    $codeClient = $client->code_client ?? substr($client->id, 0, 12);
+    $codeClient = $client->code_client;
 
     // Styles des puces de la carte « À retenir » (une par nature d'alerte).
     $stylesAlerte = [
@@ -208,10 +208,11 @@
                     <dd class="text-sm text-gray-700 dark:text-gray-300 mt-0.5">{{ $client->piece_identite }}</dd>
                 </div>
                 @endif
+                @if($codeClient)
                 <div>
                     <dt class="text-[11px] text-gray-400 dark:text-gray-500 uppercase tracking-wide">Code client</dt>
                     <dd class="flex items-center gap-1.5 mt-0.5">
-                        <span class="font-mono text-xs text-gray-600 dark:text-gray-400">{{ $codeClient }}</span>
+                        <span class="font-mono text-sm font-semibold text-gray-700 dark:text-gray-300">{{ $codeClient }}</span>
                         <button type="button" title="Copier le code client" aria-label="Copier le code client"
                                 x-data="{ copie: false }"
                                 @click="navigator.clipboard?.writeText(@js($codeClient)).then(() => { copie = true; setTimeout(() => copie = false, 1500); window.maelyaAjax?.toast('Code client copié'); })"
@@ -221,6 +222,7 @@
                         </button>
                     </dd>
                 </div>
+                @endif
                 <div>
                     <dt class="text-[11px] text-gray-400 dark:text-gray-500 uppercase tracking-wide">Client depuis</dt>
                     <dd class="text-sm text-gray-700 dark:text-gray-300 mt-0.5">{{ $client->created_at->translatedFormat('d F Y') }}</dd>

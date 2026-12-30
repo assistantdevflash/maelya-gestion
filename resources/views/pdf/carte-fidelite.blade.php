@@ -84,6 +84,9 @@
                 </td>
                 <td class="info-cell">
                     <p class="client">{{ $client->prenom }} {{ $client->nom }}</p>
+                    @if($client->code_client)
+                    <p class="client-code" style="font-family: monospace; font-size: 6.5px; letter-spacing: .08em; margin: 0 0 3px 0; opacity: .75;">{{ $client->code_client }}</p>
+                    @endif
                     <p class="solde-label">Solde points</p>
                     <p class="solde">{{ (int) $client->points_fidelite }} <span class="pts">pts</span></p>
                 </td>

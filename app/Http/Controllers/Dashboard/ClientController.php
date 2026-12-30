@@ -183,11 +183,13 @@ class ClientController extends Controller
                     ? '🏢'
                     : strtoupper(substr($c->prenom ?? $c->nom ?? '?', 0, 1)),
                 'telephone' => $c->telephone ?? '',
+                'code'      => $c->code_client ?? '',
                 'search'    => Str::lower(
                     ($c->prenom ?? '') . ' ' .
                     ($c->nom ?? '') . ' ' .
                     ($c->raison_sociale ?? '') . ' ' .
-                    ($c->telephone ?? '')
+                    ($c->telephone ?? '') . ' ' .
+                    ($c->code_client ?? '')
                 ),
             ])->values()
         );

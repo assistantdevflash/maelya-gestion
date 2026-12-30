@@ -274,6 +274,20 @@ public static function genererNumero(string $institutId): string
 }
 ```
 
+### 1 bis. Code client (CL-0001)
+**PROBLÈME RÉSOLU :** la fiche et le PDF affichaient `substr(clients.id, 0, 12)` — les
+12 premiers caractères d'un UUID v7, donc un horodatage hexadécimal tronqué : deux
+clients créés le même jour avaient un « code » quasi identique, illisible au téléphone
+et introuvable par la recherche (aucune colonne `code_client` n'existait).
+
+**Solution :** colonne `clients.code_client` (`CL-0001`, séquentiel **par établissement**,
+unique `(institut_id, code_client)`), générée par `Client::genererCodeClient()` dans le
+hook `creating` (migration `2027_02_01_100009` + reprise des clients existants dans
+l'ordre de création). Un client supprimé logiquement garde son code (pas de réattribution).
+Le code est repris dans `Client::scopeRecherche` (liste + caisse), dans la recherche
+globale (`SearchController`), la fiche client, le PDF `fiche-client` et la carte de
+fidélité ; le sélecteur de client l'affiche sous le nom.
+
 ### 2. Galerie Photos Produits (AJAX)
 **Architecture :** Séparée du formulaire principal pour éviter imbrication HTML invalide.
 
