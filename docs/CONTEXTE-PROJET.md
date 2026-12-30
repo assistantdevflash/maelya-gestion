@@ -400,9 +400,16 @@ pas JSON : toutes les actions se replient sur le comportement historique).
   injecté par `innerHTML` ne s'exécute pas) ; chaque réponse JSON porte donc
   `donnees` (carte des codes) et `clients`, et la page les recopie
   (`@maelya-ajax-succes="donnees = $event.detail.data.donnees; …"`) ;
-- **fiche client** : l'onglet affiché est un état Alpine du conteneur
-  (`tab`, `setTab`) : le fragment garde donc le même onglet après une action ;
-  le compteur de l'onglet Photos et la galerie sont dans la zone ;
+- **fiche client** : l'onglet affiché (`tab`, `setTab`), les sous-onglets
+  (`sous`, `setSous`) et le filtre d'activité (`filtreActivite`) sont des états
+  Alpine du conteneur de la page : le fragment `_show` re-rendu garde donc le
+  même état après une action ; la fiche comporte **6 onglets groupés** (Achats,
+  RDV, Documents, Finances, Activité, Photos) — les anciens liens
+  `?onglet=devis|factures|commandes|credits|remises|timeline` sont ramenés vers
+  leur groupe dans `show.blade.php` ; le compteur de l'onglet Photos et la
+  galerie sont dans la zone ; le formulaire d'archivage vit **hors** du menu
+  téléporté (`x-teleport="body"`) : téléporté, son `data-ajax` n'était pas
+  intercepté et la page se rechargeait ;
 - **menu du restaurant** : les bascules « menu du jour » et « activer /
   désactiver » gardent leur appel JSON local (`platLigneMenu`, sans
   rechargement) ; seul le reste (plats, sections) passe par le fragment. Les

@@ -300,6 +300,8 @@ class VenteController extends Controller
         return Vente::query()
             ->when($isEmploye, fn ($q) => $q->where('user_id', Auth::id()))
             ->when(! $isEmploye && $request->employe_id, fn ($q) => $q->where('user_id', $request->employe_id))
+            // Filtrer sur un client précis (lien « Voir tous les achats » de sa fiche).
+            ->when($request->filled('client_id'), fn ($q) => $q->where('client_id', $request->client_id))
             ->when($request->debut, fn ($q) => $q->whereDate('created_at', '>=', $request->debut))
             ->when($request->fin, fn ($q) => $q->whereDate('created_at', '<=', $request->fin))
             ->when($request->mode, fn ($q) => $q->where('mode_paiement', $request->mode))

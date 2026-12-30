@@ -307,7 +307,70 @@ class ClientController extends Controller
             $lavagePassages = $client->lavagePassages()->with('vehicule')->take(5)->get();
         }
 
-        return compact('client', 'ventes', 'rdvAVenir', 'rdvPasses', 'timeline', 'credits', 'devis', 'factures', 'commandes', 'codesReduction', 'avoirs', 'pressingDepots', 'lavagePassages');
+        // ── Synthèse de la fiche ─────────────────────────────────────────
+        // Un seul agrégat pour les tuiles (les accesseurs en feraient trois).
+        $agregat = $client->ventes()->where('statut', 'validee')
+            ->selectRaw('COUNT(*) as nb, COALESCE(SUM(total), 0) as total, MAX(created_at) as derniere')
+            ->first();
+
+        $nbVisites = (int) ($agregat->nb ?? 0);
+        $totalDepense = (float) ($agregat->total ?? 0);
+        $derniereVisite = $agregat?->derniere ? \Illuminate\Support\Carbon::parse($agregat->derniere) : null;
+        $panierMoyen = $nbVisites > 0 ? round($totalDepense / $nbVisites) : 0;
+
+        // « À retenir » : ce que le gérant doit voir avant d'agir (0 à 4 lignes).
+        $aRetenir = [];
+        $utilisateur = auth()->user();
+
+        if ($utilisateur?->aFonctionnalite('rdv') && ($prochainRdv = $rdvAVenir->first())) {
+            $aRetenir[] = [
+                'type'   => 'rdv',
+                'titre'  => 'Prochain RDV ' . $prochainRdv->debut_le->translatedFormat('D j M') . ' à ' . $prochainRdv->debut_le->format('H\hi'),
+                'detail' => (string) $prochainRdv->label_prestations,
+                'url'    => route('dashboard.rdv.show', $prochainRdv),
+            ];
+        }
+
+        if ($utilisateur?->aFonctionnalite('credits')) {
+            $retard = $client->credits()->where('statut', 'retard')
+                ->selectRaw('COUNT(*) as nb, COALESCE(SUM(reste_a_payer), 0) as reste')
+                ->first();
+
+            if ((int) ($retard->nb ?? 0) > 0) {
+                $nbRetard = (int) $retard->nb;
+                $aRetenir[] = [
+                    'type'   => 'credit',
+                    'titre'  => $nbRetard . ' crédit' . ($nbRetard > 1 ? 's' : '') . ' en retard · '
+                        . number_format((float) $retard->reste, 0, ',', ' ') . ' F',
+                    'detail' => 'Reste à encaisser',
+                    'url'    => route('dashboard.credits.index'),
+                ];
+            }
+        }
+
+        if ($client->isAnniversaire()) {
+            $aRetenir[] = [
+                'type'   => 'anniversaire',
+                'titre'  => 'Anniversaire aujourd\'hui',
+                'detail' => 'Proposer un cadeau ou un code anniversaire',
+                'url'    => route('dashboard.clients.index', ['mois_anniv' => now()->format('m')]),
+            ];
+        }
+
+        if ($client->notes) {
+            $aRetenir[] = [
+                'type'   => 'note',
+                'titre'  => 'Note client',
+                'detail' => $client->notes,
+                'url'    => null,
+            ];
+        }
+
+        return compact(
+            'client', 'ventes', 'rdvAVenir', 'rdvPasses', 'timeline', 'credits', 'devis', 'factures',
+            'commandes', 'codesReduction', 'avoirs', 'pressingDepots', 'lavagePassages',
+            'nbVisites', 'totalDepense', 'derniereVisite', 'panierMoyen', 'aRetenir'
+        );
     }
 
     public function update(Request $request, Client $client)
@@ -436,6 +499,17 @@ class ClientController extends Controller
         $msg = $client->actif ? 'Client réactivé.' : 'Client archivé.';
 
         if ($request->expectsJson()) {
+            // Depuis la fiche client, on renvoie la fiche : la liste des clients
+            // n'a pas sa place dans la zone de la fiche.
+            if ($request->input('fragment') === 'show') {
+                return response()->json(\App\Support\FragmentPage::charge(
+                    'dashboard.clients._show',
+                    self::donnees($client->fresh()),
+                    $msg,
+                    \App\Support\FragmentPage::cible('client', $client->id)
+                ));
+            }
+
             return response()->json(FragmentClients::charge(
                 $request,
                 $msg,

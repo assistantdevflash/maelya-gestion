@@ -1,15 +1,44 @@
 <x-dashboard-layout>
     @php
-        $currentTab = request('onglet', 'achats');
+        // Ouverture par lien : les anciens onglets (devis, factures, commandes,
+        // credits, remises, timeline) ramènent sur leur groupe + son sous-onglet.
+        $aliases = [
+            'devis'     => ['documents', 'devis'],
+            'factures'  => ['documents', 'factures'],
+            'commandes' => ['achats', 'commandes'],
+            'credits'   => ['finances', 'credits'],
+            'remises'   => ['finances', 'remises'],
+            'timeline'  => ['activite', null],
+        ];
+        $demande = (string) request('onglet', 'achats');
+        [$ongletInitial, $sousInitial] = $aliases[$demande] ?? [$demande, null];
+
+        $sousParDefaut = [
+            'achats'    => 'ventes',
+            'documents' => 'devis',
+            'finances'  => auth()->user()?->aFonctionnalite('credits') ? 'credits' : 'remises',
+        ];
+
+        if ($sousInitial) {
+            $sousParDefaut[$ongletInitial] = $sousInitial;
+        }
     @endphp
 
     {{-- Fiche client : photos (ajout / suppression) et régénération de la carte
          de fidélité renvoient la fiche re-rendue par le serveur, sans rechargement.
-         L'onglet affiché est conservé (état Alpine sur ce conteneur). --}}
-    <div x-data="{ ...maelyaAjax.page('[data-client-zone]'), tab: @js($currentTab), setTab(t) {
+         L'onglet, les sous-onglets et le filtre d'activité sont conservés (état
+         Alpine sur ce conteneur, hors zone remplacée). --}}
+    <div x-data="{ ...maelyaAjax.page('[data-client-zone]'),
+        tab: @js($ongletInitial),
+        sous: @js($sousParDefaut),
+        filtreActivite: 'tous',
+        setTab(t) {
             this.tab = t;
             history.replaceState(null, '', '?onglet=' + t);
             this.$nextTick(() => this.centrerOnglet());
+        },
+        setSous(groupe, valeur) {
+            this.sous[groupe] = valeur;
         },
         centrerOnglet() {
             const el = this.$refs.tabsScroll;
