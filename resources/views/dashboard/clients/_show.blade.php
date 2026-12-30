@@ -109,9 +109,9 @@
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
                 Modifier
             </button>
-            <div x-data="{open:false, ddStyle:{top:0,left:0}}" class="relative">
+            <div x-data="{open:false, ddStyle:{top:0,left:0}}" class="relative ml-auto lg:ml-0">
                 <button type="button" aria-label="Plus d'actions" title="Plus d'actions"
-                        @click="open=!open; if (open) { const r = $el.getBoundingClientRect(); ddStyle = {top: r.bottom + 8, left: Math.min(r.left - 180, window.innerWidth - 276)}; }"
+                        @click="open=!open; if (open) { const r = $el.getBoundingClientRect(); const l = Math.min(r.right - 256, window.innerWidth - 264); ddStyle = {top: Math.min(r.bottom + 8, window.innerHeight - 132), left: Math.max(8, l)}; }"
                         class="btn-icon">
                     <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 8a2 2 0 100-4 2 2 0 000 4zm0 6a2 2 0 100-4 2 2 0 000 4zm0 6a2 2 0 100-4 2 2 0 000 4z"/></svg>
                 </button>
