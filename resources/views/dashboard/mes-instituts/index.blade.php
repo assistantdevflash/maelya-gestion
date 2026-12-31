@@ -45,8 +45,8 @@
                         </div>
                         <div class="col-span-2 form-group mb-0">
                             <label class="form-label">Nom de l'établissement *</label>
-                            <input type="text" name="nom" required maxlength="100" class="form-input"
-                                   placeholder="Ex: Maëlya Cocody" value="{{ old('nom') }}">
+                            <input type="text" name="nom" required maxlength="100" minlength="3" class="form-input"
+                                   placeholder="Ex: Salon Beauté Awa" value="{{ old('nom') }}">
                         </div>
                         <div class="form-group mb-0">
                             <label class="form-label">Ville</label>

@@ -48,7 +48,10 @@ class InscriptionController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'nom_institut' => ['required', 'string', 'min:2', 'max:100'],
+            'nom_institut' => [
+                'required', 'string', 'min:2', 'max:100',
+                new \App\Rules\NomEtablissementValide(EtablissementType::libellePour($request->type_institut)),
+            ],
             'type_institut' => ['required', Rule::exists('etablissement_types', 'code')->where('actif', true)],
             'pays' => ['required', 'string', Rule::in(PaysAfriqueOuest::noms())],
             'ville' => ['required', 'string', 'max:100'],

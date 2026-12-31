@@ -43,6 +43,23 @@
                     <div class="min-w-0"><span class="text-gray-400">Inscrit le</span><p class="font-medium">{{ $institut->created_at->format('d/m/Y') }}</p></div>
                 </div>
 
+                {{-- Renommage : seul le super admin peut corriger un nom
+                     (le propriétaire passe par « Mes établissements »). --}}
+                <form action="{{ route('admin.instituts.renommer', $institut) }}" method="POST"
+                      class="pt-3 border-t border-gray-100 dark:border-slate-700 space-y-2">
+                    @csrf @method('PATCH')
+                    <label class="text-gray-400 text-xs block" for="admin-nom-institut">Nom de l'établissement</label>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <input id="admin-nom-institut" type="text" name="nom" required maxlength="100"
+                               value="{{ old('nom', $institut->nom) }}"
+                               class="form-input text-sm flex-1 min-w-[200px]">
+                        <button type="submit" class="btn-outline text-sm py-2 px-4 whitespace-nowrap">Renommer</button>
+                    </div>
+                    @error('nom')
+                        <p class="text-xs text-red-600 dark:text-red-400">{{ $message }}</p>
+                    @enderror
+                </form>
+
                 {{-- Le type d'activité n'est modifiable que par le super admin :
                      côté établissement, le champ est en lecture seule. --}}
                 <form action="{{ route('admin.instituts.type', $institut) }}" method="POST"

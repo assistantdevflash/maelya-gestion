@@ -160,10 +160,13 @@
                             <fieldset x-ref="etape1" class="space-y-4 border-0 p-0 m-0 min-w-0">
                                 <div>
                                     <label for="nom_institut" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Nom de l'établissement *</label>
-                                    <input type="text" id="nom_institut" name="nom_institut" required maxlength="100" autocomplete="organization"
+                                    <input type="text" id="nom_institut" name="nom_institut" required maxlength="100" minlength="3" autocomplete="organization"
                                            value="{{ old('nom_institut') }}"
                                            class="w-full px-4 py-3.5 rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white text-base placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:border-primary-400 focus:ring-2 focus:ring-primary-100 dark:focus:ring-primary-900 transition-all @error('nom_institut') border-red-400 @enderror"
-                                           placeholder="Nom de votre établissement">
+                                           placeholder="Salon Beauté Awa">
+                                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
+                                        Le nom sous lequel vos clients vous reconnaissent — pas un nom de test.
+                                    </p>
                                 </div>
 
                                 <div>

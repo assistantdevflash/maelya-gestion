@@ -100,7 +100,10 @@ class MesInstitutsController extends Controller
         }
 
         $data = $request->validate([
-            'nom' => ['required', 'string', 'max:100'],
+            'nom' => [
+                'required', 'string', 'max:100',
+                new \App\Rules\NomEtablissementValide(\App\Models\EtablissementType::libellePour($request->type)),
+            ],
             'ville' => ['nullable', 'string', 'max:100'],
             'adresse' => ['nullable', 'string', 'max:255'],
             'telephone' => ['nullable', 'string', 'max:20'],
@@ -135,8 +138,15 @@ class MesInstitutsController extends Controller
         $aAcces = $institut->proprietaire_id === $user->id || $user->institut_id === $institut->id;
         abort_unless($aAcces, 403, 'Accès refusé.');
 
+        // Le contrôle de contenu ne s'applique que si le nom change : un
+        // établissement déjà inscrit (nom historique) doit pouvoir modifier
+        // son adresse ou ses horaires sans être bloqué.
+        $regleNom = $request->input('nom') !== $institut->nom
+            ? [new \App\Rules\NomEtablissementValide(\App\Models\EtablissementType::libellePour($institut->type))]
+            : [];
+
         $data = $request->validate([
-            'nom' => ['required', 'string', 'max:100'],
+            'nom' => array_merge(['required', 'string', 'max:100'], $regleNom),
             'ville' => ['nullable', 'string', 'max:100'],
             'adresse' => ['nullable', 'string', 'max:255'],
             'telephone' => ['nullable', 'string', 'max:20'],

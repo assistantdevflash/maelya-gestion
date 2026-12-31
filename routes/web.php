@@ -842,6 +842,8 @@ Route::middleware(['auth', 'role:super_admin'])->prefix('admin')->name('admin.')
     Route::patch('instituts/{institut}/toggle', [AdminInstitutController::class, 'toggle'])->name('instituts.toggle');
     // Seul le super admin peut changer le type d'activité d'un établissement.
     Route::patch('instituts/{institut}/type', [AdminInstitutController::class, 'changerType'])->name('instituts.type');
+    // Renommage : corrige les noms de test ou fautifs laissés par un compte.
+    Route::patch('instituts/{institut}/renommer', [AdminInstitutController::class, 'renommer'])->name('instituts.renommer');
     Route::post('instituts/{institut}/offrir-abonnement', [AdminInstitutController::class, 'offrirAbonnement'])->name('instituts.offrir');
     Route::patch('instituts/{institut}/commercial', [AdminInstitutController::class, 'attribuerCommercial'])->name('instituts.commercial');
     Route::delete('instituts/{institut}', [AdminInstitutController::class, 'destroy'])->name('instituts.destroy');

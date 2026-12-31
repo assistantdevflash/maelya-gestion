@@ -230,6 +230,32 @@ class AdminInstitutController extends Controller
     }
 
     /**
+     * Renommer un établissement (super admin uniquement).
+     *
+     * Sert à corriger les noms de test ou fautifs (« Test ») qu'un
+     * propriétaire ne peut pas changer lui-même — la règle de contenu
+     * s'applique aussi ici : le nouveau nom doit être un vrai nom.
+     */
+    public function renommer(Request $request, Institut $institut)
+    {
+        $data = $request->validate([
+            'nom' => [
+                'required', 'string', 'min:2', 'max:100',
+                new \App\Rules\NomEtablissementValide(EtablissementType::libellePour($institut->type)),
+            ],
+        ], [
+            'nom.required' => "Le nom de l'établissement est requis.",
+        ]);
+
+        $ancien = $institut->nom;
+        $institut->update(['nom' => $data['nom']]);
+
+        return redirect()
+            ->route('admin.instituts.show', $institut)
+            ->with('success', "Établissement renommé : « {$ancien} » → « {$institut->nom} ».");
+    }
+
+    /**
      * Change le type d'activité d'un établissement (super admin uniquement).
      *
      * Seule voie de modification : côté établissement le type est en lecture

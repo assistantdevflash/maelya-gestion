@@ -20,7 +20,7 @@ class InscriptionCodeCommercialTest extends TestCase
     use RefreshDatabase;
 
     private array $base = [
-        'nom_institut'      => 'Salon Test',
+        'nom_institut'      => 'Salon Beauté Fatou',
         'type_institut'     => 'salon_coiffure',
         'pays'              => "Côte d'Ivoire",
         'ville'             => 'Abidjan',

@@ -288,6 +288,24 @@ Le code est repris dans `Client::scopeRecherche` (liste + caisse), dans la reche
 globale (`SearchController`), la fiche client, le PDF `fiche-client` et la carte de
 fidélité ; le sélecteur de client l'affiche sous le nom.
 
+### 1 ter. Contrôle du nom d'établissement
+**PROBLÈME RÉSOLU :** l'inscription n'imposait qu'une longueur (`min:2|max:100`) :
+« Test », « azerty » ou « Lavage auto » (le libellé du type) passaient, et la liste
+des établissements se retrouvait polluée de comptes de test.
+
+**Solution :** `App\Support\NomEtablissement::raisonRejet()` (exposé par la règle
+`App\Rules\NomEtablissementValide`) refuse, après normalisation (sans accent ni
+ponctuation) : caractères non autorisés (emoji, URL, e-mail), moins de 3 lettres, pas
+de voyelle, texte répété (« aaaaa », « testtest »), suite clavier (« azerty »),
+nom composé uniquement de mots de remplissage (« Test 1 », « Mon Institut », « Ma
+boutique »), et nom égal au libellé du type d'activité (« Lavage auto »).
+
+Branchements : `InscriptionController::store`, `MesInstitutsController::store` et
+`update` (la règle ne s'applique qu'au **changement** de nom — une fiche existante
+garde son nom historique quand on modifie son adresse), et `AdminInstitutController::renommer`
+(route `admin.instituts.renommer`, champ « Renommer » sur la fiche admin : le super
+admin corrige un « Test » laissé en production).
+
 ### 2. Galerie Photos Produits (AJAX)
 **Architecture :** Séparée du formulaire principal pour éviter imbrication HTML invalide.
 

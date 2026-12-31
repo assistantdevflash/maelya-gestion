@@ -102,7 +102,8 @@
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div class="sm:col-span-2">
                             <label class="form-label">Nom de l'établissement *</label>
-                            <input type="text" name="nom" required maxlength="100" class="form-input" value="{{ old('nom', $institut->nom) }}">
+                            <input type="text" name="nom" required maxlength="100" minlength="3" class="form-input" value="{{ old('nom', $institut->nom) }}">
+                            <p class="text-[11px] text-gray-400 mt-1">Le nom sous lequel vos clients vous reconnaissent — pas un nom de test.</p>
                         </div>
                         <div class="sm:col-span-2">
                             <label class="form-label">Type d'établissement</label>
