@@ -46,3 +46,9 @@ Schedule::command('audit:purge --days=90')->weeklyOn(0, '02:00');
 
 // Bilan financier du mois écoulé, envoyé le 1er de chaque mois
 Schedule::command('rapports:mensuel')->monthlyOn(1, '07:00');
+
+// Vœux de nouvel an aux établissements : un seul envoi par établissement et
+// par année, à partir du 1er janvier (la table `voeux_envoyes` évite les doublons).
+Schedule::command('voeux:nouvel-an')
+    ->dailyAt('08:00')
+    ->when(fn () => now()->month === 1);

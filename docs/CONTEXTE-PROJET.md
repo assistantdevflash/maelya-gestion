@@ -314,6 +314,21 @@ message + les recommandations sous le champ (`nomInvalide` dans l'état Alpine).
 de guillemet double dans le JS : utiliser des apostrophes ou un sélecteur sans
 guillemets (`input[name=_token]`).
 
+### 1 quater. Vœux de nouvel an (bannière + e-mail)
+**Bannière** : composant `resources/views/components/banniere-voeux-nouvel-an.blade.php`
+inclus dans `layouts/dashboard.blade.php` (hors caisse). Affiché à tous les utilisateurs
+du 1er au 7 janvier 2027 (`App\Support\VoeuxNouvelAn::estActif()`, constantes `ANNEE`,
+`DEBUT`, `FIN`), une seule fois par utilisateur et par appareil (`localStorage`,
+clé `maelya-voeux-{annee}-{userId}`), fermable au clic / Échap.
+
+**E-mail** : `App\Mail\VoeuxNouvelAn` + `resources/views/emails/voeux-nouvel-an.blade.php`
+(gabarit HTML festif, nom de l'établissement, 3 vœux, bouton « Accéder à mon espace »).
+Envoi par la commande `voeux:nouvel-an` (options `--annee=`, `--institut=`, `--dry-run`,
+`--force`), planifiée chaque jour de janvier à 08:00 (`routes/console.php`, `when(month === 1)`),
+refusée avant le 1er janvier sauf `--force`. Un seul e-mail par établissement et par année :
+table `voeux_envoyes` (unique `institut_id, annee`), destinataire =
+`Institut::proprietaireEffectif()`.
+
 ### 2. Galerie Photos Produits (AJAX)
 **Architecture :** Séparée du formulaire principal pour éviter imbrication HTML invalide.
 

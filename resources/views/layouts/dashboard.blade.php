@@ -1681,6 +1681,11 @@
 </script>
 @include('partials.push-init')
 @include('partials.sound-commande')
+{{-- Vœux de nouvel an (1er → 7 janvier) : masqué sur la caisse pour ne pas
+     interrompre un encaissement. --}}
+@unless(request()->routeIs('dashboard.caisse', 'dashboard.caisse.*'))
+    <x-banniere-voeux-nouvel-an />
+@endunless
 @include('partials.confirm-modal')
 @stack('scripts')
 
