@@ -55,6 +55,8 @@
                          paysIndicatifs: @js($paysIndicatifs),
                          paysModifie: @js((bool) old('pays')),
                          hauteurEtapes: null,
+                         nomInvalide: null,
+                         nomEnVerification: false,
                          init() {
                              // Présélection du pays d'après l'adresse IP du visiteur ;
                              // un pays déjà saisi (retour de validation) ou choisi à la
@@ -89,7 +91,9 @@
                              // respirer les ombres et anneaux de focus des champs.
                              if (panneau) this.hauteurEtapes = panneau.offsetHeight + 16;
                          },
-                         etapeSuivante(etape1) {
+                         async etapeSuivante(etape1) {
+                             if (this.nomEnVerification) return;
+
                              if (etape1) {
                                  const invalide = Array.from(etape1.querySelectorAll('input, select, textarea'))
                                      .find((champ) => !champ.checkValidity());
@@ -98,6 +102,46 @@
                                      return;
                                  }
                              }
+
+                             // Nom d'établissement : la même règle qu'à
+                             // l'enregistrement est vérifiée par le serveur. Un nom
+                             // refusé bloque le passage à l'étape 2 et affiche les
+                             // recommandations sous le champ.
+                             this.nomInvalide = null;
+                             this.nomEnVerification = true;
+
+                             try {
+                                 const formulaire = document.getElementById('inscription-form');
+                                 const reponse = await fetch(@js(route('inscription.nom', absolute: false)), {
+                                     method: 'POST',
+                                     headers: {
+                                         'Accept': 'application/json',
+                                         'Content-Type': 'application/json',
+                                         'X-CSRF-TOKEN': formulaire.querySelector('input[name=_token]')?.value || '',
+                                     },
+                                     body: JSON.stringify({
+                                         nom: this.$refs.nomInstitut?.value || '',
+                                         type_institut: this.$refs.typeInstitut?.value || '',
+                                     }),
+                                     credentials: 'same-origin',
+                                 });
+
+                                 const donnees = await reponse.json().catch(() => ({}));
+
+                                 if (donnees && donnees.ok === false) {
+                                     this.nomInvalide = donnees.message || 'Nom non autorisé.';
+                                     this.$nextTick(() => {
+                                         this.$refs.nomInstitut?.focus();
+                                         this.ajusterHauteurEtapes();
+                                     });
+                                     return;
+                                 }
+                             } catch (e) {
+                                 // Réseau indisponible : le serveur revalidera à l'envoi.
+                             } finally {
+                                 this.nomEnVerification = false;
+                             }
+
                              this.step = 2;
                          }
                      }">
@@ -160,18 +204,38 @@
                             <fieldset x-ref="etape1" class="space-y-4 border-0 p-0 m-0 min-w-0">
                                 <div>
                                     <label for="nom_institut" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Nom de l'établissement *</label>
-                                    <input type="text" id="nom_institut" name="nom_institut" required maxlength="100" minlength="3" autocomplete="organization"
+                                    <input type="text" id="nom_institut" name="nom_institut" x-ref="nomInstitut"
+                                           required maxlength="100" minlength="3" autocomplete="organization"
+                                           @input="nomInvalide = null"
+                                           :aria-invalid="nomInvalide ? 'true' : 'false'"
                                            value="{{ old('nom_institut') }}"
                                            class="w-full px-4 py-3.5 rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white text-base placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:border-primary-400 focus:ring-2 focus:ring-primary-100 dark:focus:ring-primary-900 transition-all @error('nom_institut') border-red-400 @enderror"
+                                           :class="nomInvalide ? 'border-red-400 focus:border-red-500 ring-2 ring-red-100 dark:ring-red-900/40' : ''"
                                            placeholder="Salon Beauté Awa">
-                                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
+                                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400" x-show="! nomInvalide">
                                         Le nom sous lequel vos clients vous reconnaissent — pas un nom de test.
                                     </p>
+
+                                    {{-- Nom refusé : message du serveur + recommandations,
+                                         l'étape 2 reste bloquée tant que le nom n'est pas valide. --}}
+                                    <div x-show="nomInvalide" x-cloak role="alert"
+                                         class="mt-2 rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-950/30 px-3.5 py-3 text-xs text-red-700 dark:text-red-300 space-y-2">
+                                        <p class="font-semibold" x-text="nomInvalide"></p>
+                                        <div>
+                                            <p class="font-semibold">À indiquer à la place :</p>
+                                            <ul class="mt-1 list-disc list-inside space-y-0.5">
+                                                <li>le nom réel de votre établissement, celui que voient vos clients ;</li>
+                                                <li>au moins 3 lettres — pas un nom de test (« Test », « Démo », « Mon institut »…) ;</li>
+                                                <li>ni adresse web, ni e-mail, ni emoji ;</li>
+                                                <li>exemples : « Salon Beauté Awa », « Chez Kofi », « Pressing du Plateau ».</li>
+                                            </ul>
+                                        </div>
+                                    </div>
                                 </div>
 
                                 <div>
                                     <label for="type_institut" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Type d'établissement *</label>
-                                    <select id="type_institut" name="type_institut" required
+                                    <select id="type_institut" name="type_institut" x-ref="typeInstitut" required
                                             class="w-full px-4 py-3.5 rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white text-base focus:border-primary-400 focus:ring-2 focus:ring-primary-100 dark:focus:ring-primary-900 transition-all @error('type_institut') border-red-400 @enderror">
                                         <option value="">Choisir...</option>
                                         @foreach($etablissementTypes as $type)
@@ -219,10 +283,12 @@
                             </fieldset>
 
                             <button type="button" @click="etapeSuivante($refs.etape1)"
-                                    class="w-full py-3.5 text-base font-bold rounded-xl text-white shadow-lg transition-all duration-200 hover:shadow-xl hover:brightness-110 active:scale-[0.98] mt-6 flex items-center justify-center gap-2"
+                                    :disabled="nomEnVerification"
+                                    class="w-full py-3.5 text-base font-bold rounded-xl text-white shadow-lg transition-all duration-200 hover:shadow-xl hover:brightness-110 active:scale-[0.98] mt-6 flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-wait"
                                     style="background: linear-gradient(135deg, #9333ea 0%, #ec4899 100%);">
-                                Étape suivante
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <span x-show="! nomEnVerification">Étape suivante</span>
+                                <span x-show="nomEnVerification" x-cloak>Vérification…</span>
+                                <svg x-show="! nomEnVerification" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
                                 </svg>
                             </button>

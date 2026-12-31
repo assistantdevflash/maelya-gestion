@@ -306,6 +306,14 @@ garde son nom historique quand on modifie son adresse), et `AdminInstitutControl
 (route `admin.instituts.renommer`, champ « Renommer » sur la fiche admin : le super
 admin corrige un « Test » laissé en production).
 
+Côté inscription, l'étape 2 est bloquée **avant l'envoi** : au clic sur « Étape suivante »,
+`POST /inscription/verifier-nom` (`inscription.nom`, throttle 30/min) applique la même
+règle et renvoie `{ok, message}` ; en cas de refus, l'étape 1 reste affichée avec le
+message + les recommandations sous le champ (`nomInvalide` dans l'état Alpine).
+⚠️ Dans un attribut `x-data="…"` (délimité par des guillemets doubles), ne jamais écrire
+de guillemet double dans le JS : utiliser des apostrophes ou un sélecteur sans
+guillemets (`input[name=_token]`).
+
 ### 2. Galerie Photos Produits (AJAX)
 **Architecture :** Séparée du formulaire principal pour éviter imbrication HTML invalide.
 

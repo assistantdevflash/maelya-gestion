@@ -246,6 +246,10 @@ Route::middleware('guest')->group(function () {
     Route::get('/inscription/pays', [InscriptionController::class, 'paysDepuisIp'])
         ->middleware('throttle:30,1')
         ->name('inscription.pays');
+    // Contrôle du nom d'établissement avant de passer à l'étape 2.
+    Route::post('/inscription/verifier-nom', [InscriptionController::class, 'verifierNom'])
+        ->middleware('throttle:30,1')
+        ->name('inscription.nom');
 });
 
 // ─── Vérification email ─────────────────────────────────────────────────────

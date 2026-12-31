@@ -45,6 +45,27 @@ class InscriptionController extends Controller
         ]);
     }
 
+    /**
+     * Vérification en direct du nom d'établissement (étape 1 de l'inscription).
+     *
+     * Appelée quand le visiteur clique sur « Étape suivante » : la même règle
+     * qu'à l'enregistrement est appliquée et l'étape 2 reste bloquée tant que
+     * le nom n'est pas acceptable. Le serveur reste seul juge.
+     */
+    public function verifierNom(Request $request): JsonResponse
+    {
+        $nom = trim((string) $request->input('nom', ''));
+        $type = (string) $request->input('type_institut', '');
+
+        $libelleType = $type !== '' ? EtablissementType::libellePour($type) : null;
+        $raison = \App\Support\NomEtablissement::raisonRejet($nom, $libelleType);
+
+        return response()->json([
+            'ok' => $raison === null,
+            'message' => $raison,
+        ]);
+    }
+
     public function store(Request $request)
     {
         $request->validate([
